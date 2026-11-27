@@ -1,11 +1,13 @@
-import '@popperjs/core';
 import { html } from 'lit';
-import { default as BootstrapPopover } from 'bootstrap/js/src/popover.js';
-import { api } from '@converse/headless';
+import { api, u } from '@converse/headless';
 import { CustomElement } from 'shared/components/element.js';
+import AnchoredPopover from 'utils/anchored-popover.js';
 
 import './styles/popover.scss';
 
+/**
+ * An info button with a hint, shown in a popover while the button has focus.
+ */
 class Popover extends CustomElement {
     static get properties() {
         return {
@@ -13,6 +15,11 @@ class Popover extends CustomElement {
             text: { type: String },
         };
     }
+
+    /** @type {AnchoredPopover|null} */
+    #hint = null;
+
+    #hint_id = u.getUniqueId();
 
     constructor() {
         super();
@@ -25,22 +32,26 @@ class Popover extends CustomElement {
      */
     firstUpdated(changedProperties) {
         super.firstUpdated(changedProperties);
-        new BootstrapPopover(this.firstElementChild, {
-            container: 'converse-root',
-            trigger: 'focus',
+        this.#hint = new AnchoredPopover(this.querySelector('.popover'), this.querySelector('button'), {
+            placement: 'right',
         });
     }
 
     render() {
         return html`<button
-            type="button"
-            class="btn p-0"
-            data-toggle="popover"
-            data-bs-title="${this.title}"
-            data-bs-content="${this.text}"
-        >
-            <converse-icon class="fa fa-info-circle" size="1.2em"></converse-icon>
-        </button>`;
+                type="button"
+                class="btn p-0"
+                aria-label="${this.title}"
+                aria-describedby="${this.#hint_id}"
+                @focus=${() => this.#hint?.show()}
+                @blur=${() => this.#hint?.hide()}
+            >
+                <converse-icon class="fa fa-info-circle" size="1.2em"></converse-icon>
+            </button>
+            <div class="popover" id="${this.#hint_id}" role="tooltip">
+                <h3 class="popover-header">${this.title}</h3>
+                <div class="popover-body">${this.text}</div>
+            </div>`;
     }
 }
 

@@ -17,7 +17,7 @@ export default class AddMUCModal extends BaseModal {
         super.initialize();
         this.requestUpdate();
         this.addEventListener(
-            'shown.bs.modal',
+            'converse:modal:shown',
             () => {
                 /** @type {HTMLInputElement} */ (this.querySelector('input[name="chatroom"]'))?.focus();
             },
@@ -114,7 +114,7 @@ export default class AddMUCModal extends BaseModal {
 
         api.trigger('openConversation', { view: 'room', jid, attrs: { ...settings, jid } });
         form.reset();
-        this.modal.hide();
+        this.close();
     }
 
     /**

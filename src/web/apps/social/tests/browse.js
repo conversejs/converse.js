@@ -184,7 +184,7 @@ describe('The Discover modal (browse a service)', function () {
             const opened = [];
             const handler = (/** @type {any} */ d) => opened.push(d);
             api.listen.on('openSocialFeed', handler);
-            const hide = vi.spyOn(modal.modal, 'hide').mockImplementation(() => {});
+            const hide = vi.spyOn(modal, 'close').mockImplementation(() => {});
 
             const item = browse.querySelector('.social-browse__item');
 
@@ -235,7 +235,7 @@ describe('The Discover modal (browse a service)', function () {
             const opened = [];
             const handler = (/** @type {any} */ d) => opened.push(d);
             api.listen.on('openSocialFeed', handler);
-            vi.spyOn(modal.modal, 'hide').mockImplementation(() => {});
+            vi.spyOn(modal, 'close').mockImplementation(() => {});
             link.click();
             await u.waitUntil(() => opened.length === 1);
             expect(opened[0]).toEqual({ jid: SERVICE, node: 'news' });

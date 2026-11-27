@@ -1,3 +1,4 @@
+import { userEvent } from 'vitest/browser';
 import mock from '../../../shared/tests/mock.js';
 import converse from '../../../../dist/converse.js';
 
@@ -5,20 +6,34 @@ const { u } = converse.env;
 
 describe('A modal', function () {
     it(
-        'no longer reacts to the Escape key once it has been removed',
+        'is a native modal dialog, which closes on Escape and returns focus to its opener',
         mock.initConverse(converse, ['chatBoxesFetched'], {}, async function (_converse) {
-            const modal = await mock.openAddMUCModal(_converse);
-            const close = vi.spyOn(modal, 'close');
+            const button = document.createElement('button');
+            button.textContent = 'Add groupchat';
+            button.addEventListener('click', () => _converse.api.modal.show('converse-add-muc-modal'));
+            document.body.append(button);
 
-            window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
-            expect(close).toHaveBeenCalledOnce();
+            const counts = /** @type {Record<string, number>} */ ({});
+            const count = (/** @type {Event} */ ev) => (counts[ev.type] = (counts[ev.type] ?? 0) + 1);
+            const names = ['shown', 'hide', 'hidden'].flatMap((n) => [`converse:modal:${n}`, `${n}.bs.modal`]);
+            names.forEach((name) => document.addEventListener(name, count));
 
-            // Closing it removed it. Mark it as shown again, so that a listener
-            // left behind would call close() a second time.
-            expect(modal.isConnected).toBe(false);
-            modal.ariaHidden = 'false';
-            window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
-            expect(close).toHaveBeenCalledOnce();
+            await userEvent.click(button);
+            const modal = _converse.api.modal.get('converse-add-muc-modal');
+            await u.waitUntil(() => modal.isOpen());
+            const dialog = modal.querySelector('dialog');
+            expect(dialog.matches(':modal')).toBe(true);
+            expect(dialog.contains(document.activeElement)).toBe(true);
+            expect(dialog.getAttribute('aria-labelledby')).toBe('converse-add-muc-modal-title');
+
+            await userEvent.keyboard('{Escape}');
+            await u.waitUntil(() => !modal.isConnected);
+            expect(document.activeElement).toBe(button);
+            expect(_converse.api.modal.get('converse-add-muc-modal')).toBeUndefined();
+
+            names.forEach((name) => document.removeEventListener(name, count));
+            expect(counts).toEqual(Object.fromEntries(names.map((n) => [n, 1])));
+            button.remove();
         }),
     );
 
@@ -28,21 +43,32 @@ describe('A modal', function () {
             const modal = await mock.openAddMUCModal(_converse);
             await _converse.api.user.logout();
             await u.waitUntil(() => !modal.isConnected);
-            expect(document.body.classList.contains('modal-open')).toBe(false);
         }),
     );
 });
 
 describe('A confirm modal', function () {
     it(
-        'is not confirmed by an Enter key outside of it',
+        'resolves with its fields when confirmed',
         mock.initConverse(converse, ['chatBoxesFetched'], {}, async function (_converse) {
             const result = _converse.api.confirm('Are you sure?');
             const modal = await u.waitUntil(() => document.querySelector('converse-confirm-modal'));
-            await u.waitUntil(() => modal.ariaHidden === 'false');
+            await u.waitUntil(() => modal.isOpen());
+
+            await userEvent.click(modal.querySelector('button[type="submit"]'));
+            expect(await result).toEqual([]);
+        }),
+    );
+
+    it(
+        'is rejected by Escape, and not confirmed by an Enter key outside of it',
+        mock.initConverse(converse, ['chatBoxesFetched'], {}, async function (_converse) {
+            const result = _converse.api.confirm('Are you sure?');
+            const modal = await u.waitUntil(() => document.querySelector('converse-confirm-modal'));
+            await u.waitUntil(() => modal.isOpen());
 
             window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
-            window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+            await userEvent.keyboard('{Escape}');
             expect(await result).toBe(false);
         }),
     );

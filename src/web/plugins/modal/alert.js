@@ -3,11 +3,6 @@ import tplAlertModal from './templates/alert.js';
 import { api } from '@converse/headless';
 
 class Alert extends BaseModal {
-    initialize() {
-        super.initialize();
-        this.addEventListener('hide.bs.modal', () => this.remove(), false);
-    }
-
     renderModal() {
         return tplAlertModal(this.state.toJSON());
     }

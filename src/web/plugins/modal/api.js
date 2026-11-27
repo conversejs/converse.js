@@ -66,9 +66,8 @@ const modal_api = {
          */
         removeAll() {
             Object.entries(modals_map).forEach(([name, modal]) => {
-                if (modal.classList.contains('show')) {
-                    // Once hidden, it removes itself. Removing it now would
-                    // leave Bootstrap's backdrop and scroll lock behind.
+                if (modal.isOpen()) {
+                    // It removes itself once closed.
                     modal.close();
                 } else {
                     this.remove(name);

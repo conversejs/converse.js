@@ -63,7 +63,7 @@ async function moderateThroughUI(_converse, view) {
     const sent_IQs = _converse.api.connection.get().IQ_stanzas;
     const retract_button = await u.waitUntil(() => view.querySelector('.chat-msg__content .chat-msg__action-retract'));
     retract_button.click();
-    await u.waitUntil(() => u.isVisible(document.querySelector('converse-confirm-modal.modal')));
+    await u.waitUntil(() => u.isVisible(document.querySelector('converse-confirm-modal')));
     document.querySelector('#converse-modals .modal input[name="reason"]').value = 'Spam';
     document.querySelector('#converse-modals .modal button[type="submit"]').click();
     const moderation_iqs = () => sent_IQs.filter((iq) => iq.querySelector('iq > moderate'));

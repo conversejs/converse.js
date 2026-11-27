@@ -37,7 +37,7 @@ describe('A sent presence stanza', function () {
 
             cbview.querySelector('.change-status').click();
             modal = _converse.api.modal.get('converse-profile-modal');
-            await u.waitUntil(() => modal.getAttribute('aria-hidden') === 'false', 1000);
+            await u.waitUntil(() => modal.isOpen(), 1000);
             modal.querySelector('label[for="radio-busy"]').click(); // Change status to "dnd"
             modal.querySelector('[type="submit"]').click();
 

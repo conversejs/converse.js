@@ -106,6 +106,8 @@
 - The source is exported as `converse.js/src/*`, for projects that bundle it
 - `dist/converse.js` can be bundled; serve `dist/chunkjs/` and libomemo with it
 - `localforage-webextensionstorage-driver` is no longer a dependency
+- Modals are native dialogs; the back gesture closes them on mobile
+- Modal `*.bs.modal` events are deprecated; listen to `converse:modal:*`
 - `strophe.js` is bumped to 6.0.0 and `@converse/log` to 0.1.0
 
 ## 14.0.1 (2026-10-17)

@@ -1,5 +1,4 @@
 import { html } from 'lit';
-import Modal from 'bootstrap/js/src/modal.js';
 import { CustomElement } from 'shared/components/element.js';
 import { ConnectionStateController } from 'shared/connection-state.js';
 import { api, u, Model, log } from '@converse/headless';
@@ -9,6 +8,18 @@ import tplModal from './templates/modal.js';
 
 import './styles/_modal.scss';
 
+/**
+ * A modal dialog. It renders a native `<dialog>`, opened with `showModal()`,
+ * so that the browser makes the page inert, keeps focus inside, closes it on
+ * Escape or the back gesture and returns focus to the opener.
+ *
+ * It dispatches `converse:modal:show`, `converse:modal:shown`,
+ * `converse:modal:hide` and `converse:modal:hidden` on itself. `show` and
+ * `hide` can be cancelled with `preventDefault()`.
+ *
+ * The same events are also dispatched under Bootstrap's names
+ * (`show.bs.modal` etc.). Those are deprecated and will be removed.
+ */
 class BaseModal extends CustomElement {
     /**
      * @typedef {import('lit').TemplateResult} TemplateResult
@@ -20,10 +31,11 @@ class BaseModal extends CustomElement {
         };
     }
 
-    /** @type {Modal} */
-    #modal;
     /** @type {ConnectionStateController|null} */
     #connection_state = null;
+
+    /** Whether `close()` closed the dialog and its `close` event is due. */
+    #closing = false;
 
     /**
      * @param {Record<string, any>} [options]
@@ -34,20 +46,15 @@ class BaseModal extends CustomElement {
         this.state = new Model();
         this.listenTo(this.state, 'change', () => this.requestUpdate());
 
-        this.className = u.isTestEnv() ? 'modal' : 'modal fade';
-        this.tabIndex = -1;
-        this.ariaHidden = 'true';
-
-        this.onKeyDown = /** @param {KeyboardEvent} ev */ (ev) => {
-            if (ev.key === 'Escape' && this.ariaHidden === 'false') {
-                this.close();
-            }
-        };
-
-        // Registered before Bootstrap's own listener, so that the Escape which cancels
-        // an IME conversion doesn't close the modal.
+        // The Escape which cancels an IME conversion mustn't close the modal.
         this.addEventListener('keydown', (ev) => {
-            if (ev.key === 'Escape' && isComposing(ev)) ev.stopImmediatePropagation();
+            if (ev.key === 'Escape' && isComposing(ev)) ev.preventDefault();
+        });
+
+        // Buttons marked up to dismiss the modal, as they were for Bootstrap.
+        this.addEventListener('click', (ev) => {
+            const target = /** @type {Element} */ (ev.target);
+            if (target.closest?.('[data-bs-dismiss="modal"]')) this.close();
         });
 
         /** @type {import('@converse/headless').OpenPromise} */
@@ -56,34 +63,20 @@ class BaseModal extends CustomElement {
         // Allow properties to be set via passed in options
         Object.assign(this, options);
         setTimeout(() => this.insertIntoDOM());
-
-        this.addEventListener('shown.bs.modal', () => {
-            this.ariaHidden = 'false';
-        });
-        this.addEventListener('hidden.bs.modal', () => {
-            this.ariaHidden = 'true';
-            api.modal.remove(this.nodeName.toLowerCase());
-        });
     }
 
-    connectedCallback() {
-        super.connectedCallback();
-        window.addEventListener('keydown', this.onKeyDown);
+    /**
+     * @returns {HTMLDialogElement|null}
+     */
+    get dialog() {
+        return this.querySelector(':scope > dialog');
     }
 
-    disconnectedCallback() {
-        window.removeEventListener('keydown', this.onKeyDown);
-        super.disconnectedCallback();
-    }
-
+    /**
+     * @deprecated Call `show()` and `close()` on the modal itself.
+     */
     get modal() {
-        if (!this.#modal) {
-            this.#modal = new Modal(this, {
-                backdrop: u.isTestEnv() ? false : true,
-                keyboard: true,
-            });
-        }
-        return this.#modal;
+        return { show: () => this.show(), hide: () => this.close() };
     }
 
     initialize() {
@@ -146,7 +139,10 @@ class BaseModal extends CustomElement {
     }
 
     render() {
-        return tplModal(this);
+        return tplModal(this, {
+            onCancel: (/** @type {Event} */ ev) => this.#onCancel(ev),
+            onClose: () => this.#onClose(),
+        });
     }
 
     /**
@@ -167,8 +163,80 @@ class BaseModal extends CustomElement {
         this.requestUpdate();
     }
 
-    close() {
-        this.modal.hide();
+    /**
+     * @returns {boolean} Whether the modal is open.
+     */
+    isOpen() {
+        return !!this.dialog?.open;
+    }
+
+    /**
+     * Dispatches a lifecycle event under its Converse name and, for the
+     * deprecation period, under Bootstrap's `*.bs.modal` name as well.
+     * @param {'show'|'shown'|'hide'|'hidden'} name
+     * @returns {boolean} False if a listener called `preventDefault()`.
+     */
+    #dispatch(name) {
+        const options = { bubbles: true, cancelable: true };
+        const converse_ok = this.dispatchEvent(new Event(`converse:modal:${name}`, options));
+        const bs_ok = this.dispatchEvent(new Event(`${name}.bs.modal`, options));
+        return converse_ok && bs_ok;
+    }
+
+    /**
+     * Escape or the back gesture asked the dialog to close. It's closed
+     * through `close()`, which finishes synchronously.
+     * @param {Event} ev
+     */
+    #onCancel(ev) {
+        ev.preventDefault();
+        this.close();
+    }
+
+    /**
+     * The dialog's `close` event, which fires asynchronously. Closes that
+     * `close()` started have already been dealt with.
+     */
+    #onClose() {
+        if (this.#closing) {
+            this.#closing = false;
+            return;
+        }
+        this.#dispatch('hide');
+        this.#afterClose();
+    }
+
+    #afterClose() {
+        const dialog = this.dialog;
+        const return_value = dialog?.returnValue ?? '';
+        if (dialog) dialog.returnValue = '';
+        this.onClosed(return_value);
+        this.#dispatch('hidden');
+
+        const name = this.nodeName.toLowerCase();
+        if (api.modal.get(name) === this) {
+            api.modal.remove(name);
+        } else {
+            this.remove();
+        }
+    }
+
+    /**
+     * Called once the modal has closed, before the `hidden` event.
+     * @param {string} _return_value - The value passed to `close()`, or an
+     *  empty string if the user dismissed the modal.
+     */
+    onClosed(_return_value) {}
+
+    /**
+     * @param {string} [return_value] - Handed to `onClosed()`.
+     */
+    close(return_value) {
+        if (!this.isOpen() || !this.#dispatch('hide')) return;
+
+        this.#closing = true;
+        this.dialog.close(return_value);
+        this.#afterClose();
     }
 
     insertIntoDOM() {
@@ -203,8 +271,12 @@ class BaseModal extends CustomElement {
 
     async show() {
         await this.initialized;
-        this.modal.show();
-        this.requestUpdate();
+        await this.updateComplete;
+        const dialog = this.dialog;
+        if (!dialog || dialog.open || !this.#dispatch('show')) return;
+
+        dialog.showModal();
+        this.#dispatch('shown');
     }
 }
 

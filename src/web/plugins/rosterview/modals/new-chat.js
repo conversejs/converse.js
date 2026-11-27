@@ -9,7 +9,7 @@ export default class NewChatModal extends BaseModal {
         this.listenTo(this.model, 'change', () => this.requestUpdate());
         this.requestUpdate();
         this.addEventListener(
-            'shown.bs.modal',
+            'converse:modal:shown',
             () => /** @type {HTMLInputElement} */ (this.querySelector('input[name="jid"]'))?.focus(),
             false,
         );
@@ -45,7 +45,7 @@ export default class NewChatModal extends BaseModal {
         // await or recover from at this call site.
         api.trigger('openConversation', { view: 'chat', jid });
         this.model.set('error', null);
-        this.modal.hide();
+        this.close();
     }
 
     /**

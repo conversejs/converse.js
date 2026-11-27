@@ -7,6 +7,8 @@ export default class Confirm extends BaseModal {
     constructor(options) {
         super(options);
         this.confirmation = u.getOpenPromise();
+        /** @type {import('./types').Field[]} */
+        this.fields = [];
 
         this.onEnterKey = /** @param {KeyboardEvent} ev */ (ev) => {
             if (ev.key === constants.KEYCODES.ENTER && !isComposing(ev)) {
@@ -21,15 +23,17 @@ export default class Confirm extends BaseModal {
     initialize() {
         super.initialize();
         this.listenTo(this.state, 'change', () => this.requestUpdate());
-        this.addEventListener(
-            'hide.bs.modal',
-            () => {
-                if (!this.confirmation.isResolved) {
-                    this.confirmation.reject();
-                }
-            },
-            false,
-        );
+    }
+
+    /**
+     * @param {string} return_value
+     */
+    onClosed(return_value) {
+        if (return_value === 'confirm') {
+            this.confirmation.resolve(this.fields);
+        } else {
+            this.confirmation.reject();
+        }
     }
 
     connectedCallback() {
@@ -78,8 +82,8 @@ export default class Confirm extends BaseModal {
             this.state.trigger('change');
             return;
         }
-        this.confirmation.resolve(fields);
-        this.modal.hide();
+        this.fields = fields;
+        this.close('confirm');
     }
 }
 

@@ -125,7 +125,7 @@ describe('The User Details Modal', function () {
             name_input.value = 'New Name';
             groups_input.value = 'Other';
             modal.querySelector('button[type="submit"]').click();
-            await u.waitUntil(() => modal.getAttribute('aria-hidden'));
+            await u.waitUntil(() => !modal.isOpen());
 
             const sent_IQ = await u.waitUntil(() => sent_stanzas.pop());
             expect(sent_IQ).toEqualStanza(stx`
@@ -162,7 +162,7 @@ describe('The User Details Modal', function () {
 
             modal = await u.waitUntil(() => document.querySelector('converse-confirm-modal'));
             modal.querySelector('.btn-primary').click();
-            await u.waitUntil(() => modal.getAttribute('aria-hidden'));
+            await u.waitUntil(() => !modal.isOpen());
 
             show_modal_button = view.querySelector('.show-msg-author-modal');
             show_modal_button.click();

@@ -63,12 +63,7 @@ class MUCBookmarkForm extends CustomElement {
      */
     closeBookmarkForm(ev) {
         ev.preventDefault();
-        this.dispatchEvent(
-            new Event('hide.bs.modal', {
-                bubbles: true,
-                cancelable: true,
-            }),
-        );
+        api.modal.get('converse-bookmark-form-modal')?.close();
     }
 }
 

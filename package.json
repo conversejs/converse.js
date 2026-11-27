@@ -158,6 +158,7 @@
     "@lexical/rich-text": "^0.53.0",
     "@lexical/utils": "^0.53.0",
     "@lit-labs/signals": "^0.3.0",
+    "@oddbird/popover-polyfill": "^0.7.3",
     "@popperjs/core": "^2.11.8",
     "bootstrap": "^5.3.3",
     "dayjs": "^1.11.8",

@@ -11,3 +11,6 @@ export type XFormFieldOptions = {
     fixed_username?: string;
     new_password?: boolean;
 };
+
+/** Where an anchored popover goes, relative to its anchor. */
+export type AnchoredPlacement = 'bottom-start' | 'left-start' | 'right';

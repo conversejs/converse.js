@@ -1,0 +1,14 @@
+// The browser centres a popover in the viewport. An anchored popover is
+// placed next to its anchor instead, by anchor positioning or Popper.
+.conversejs .anchored-popover {
+    position: fixed;
+    inset: auto;
+    margin: 0;
+    overflow: visible;
+}
+
+// Hidden while closed even if its own classes, such as Bootstrap's
+// `.popover`, say otherwise. The polyfill marks an open one with a class.
+.conversejs .anchored-popover:not(:is(:popover-open, .\:popover-open)) {
+    display: none;
+}

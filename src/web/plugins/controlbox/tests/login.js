@@ -189,4 +189,26 @@ describe('The Controlbox, while Converse starts up', function () {
             },
         ),
     );
+
+    it(
+        'shows the hint about trusted devices while its info button has focus',
+        mock.initConverse(converse, ['chatBoxesInitialized'], { auto_login: false }, async function (_converse) {
+            mock.toggleControlBox(_converse);
+            const info = await u.waitUntil(() => document.querySelector('converse-login-form converse-popover'));
+            const button = info.querySelector('button');
+            const hint = info.querySelector('.popover');
+            expect(button.getAttribute('aria-describedby')).toBe(hint.id);
+
+            button.focus();
+            await u.waitUntil(() => hint.matches(':popover-open'));
+            expect(hint.textContent).toContain('we cache your data in this browser');
+            const hint_rect = hint.getBoundingClientRect();
+            const button_rect = button.getBoundingClientRect();
+            expect(hint_rect.left).toBeGreaterThanOrEqual(button_rect.right - 0.5);
+
+            button.blur();
+            await u.waitUntil(() => !hint.matches(':popover-open'));
+            expect(u.isVisible(hint)).toBe(false);
+        }),
+    );
 });

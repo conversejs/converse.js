@@ -1,3 +1,4 @@
+import { userEvent } from 'vitest/browser';
 import mock from '../../../shared/tests/mock.js';
 import converse from '../../../../dist/converse.js';
 
@@ -131,10 +132,10 @@ describe('Emojis', function () {
 
                 // Focus sits in the message textarea (as it does when the picker was
                 // opened via the ":shortname" tab-autocomplete), NOT inside the
-                // dropdown, so only a document-level handler can see this keydown.
+                // dropdown.
                 const editable = view.querySelector('.chat-textarea');
                 editable.focus();
-                editable.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+                await userEvent.keyboard('{Escape}');
 
                 const dropdown = view.querySelector('converse-emoji-dropdown');
                 await u.waitUntil(() => !dropdown.querySelector('.dropdown-menu').classList.contains('show'), 1000);

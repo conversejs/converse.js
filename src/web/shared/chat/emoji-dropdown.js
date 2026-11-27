@@ -92,6 +92,14 @@ export default class EmojiDropdown extends DropdownBase {
         this.render_emojis = false;
     }
 
+    /**
+     * The picker spans the chat's toolbar.
+     */
+    getMenuAnchor() {
+        const toolbar = /** @type {HTMLElement|null} */ (this.closest('converse-chat-toolbar'));
+        return toolbar ? { anchor: toolbar, match_width: true } : super.getMenuAnchor();
+    }
+
     async onShown() {
         await this.initModel();
         if (!this.render_emojis) {

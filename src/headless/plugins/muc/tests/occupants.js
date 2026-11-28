@@ -501,6 +501,26 @@ describe('A MUC occupant', function () {
     );
 
     it(
+        "isn't announced as entering when it's our own, after rejoining",
+        mock.initConverse(converse, [], {}, async function (_converse) {
+            await mock.waitUntilBookmarksReturned(_converse);
+            const muc_jid = 'lounge@montague.lit';
+            const model = await mock.openAndEnterMUC(_converse, muc_jid, 'romeo', [], [], true, {}, 'member');
+
+            const { sent_stanzas, IQ_stanzas } = _converse.api.connection.get();
+            sent_stanzas.splice(0, sent_stanzas.length);
+            IQ_stanzas.splice(0, IQ_stanzas.length);
+            model.notifications.clear();
+            model.rejoin();
+            await mock.waitForMUCDiscoInfo(_converse, muc_jid);
+            await mock.receiveOwnMUCPresence(_converse, muc_jid, 'romeo', 'member', 'participant');
+            await u.waitUntil(() => model.session.get('connection_status') === converse.ROOMSTATUS.ENTERED);
+            expect(model.getOwnOccupant().get('presence')).toBe('online');
+            expect(model.notifications.get(converse.MUC_TRAFFIC_STATES.ENTERED) ?? []).not.toContain('romeo');
+        }),
+    );
+
+    it(
         "is matched by the real JID of a message with an occupant id it doesn't have",
         mock.initConverse(converse, [], {}, async function (_converse) {
             await mock.waitUntilBookmarksReturned(_converse);

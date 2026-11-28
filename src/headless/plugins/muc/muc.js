@@ -2111,6 +2111,16 @@ class MUC extends ModelWithVCard(ModelWithMessages(ColorAwareModel(ChatBoxBase))
                 this.get('occupant_id') !== attrs.occupant_id
             ) {
                 modified = true;
+                if (this.get('occupant_id')) {
+                    // Our occupant id changed, so the room was created anew
+                    // (e.g. a temporary one after everyone left). The room
+                    // sends our own presence last, so the occupants still
+                    // offline from before are gone.
+                    this.occupants
+                        .filter((o) => o !== occupant && o.get('presence') === 'offline')
+                        .forEach((o) => o.destroy());
+                    this.set('recreated_at', new Date().toISOString());
+                }
                 this.set('occupant_id', attrs.occupant_id);
             }
             modified && this.save();

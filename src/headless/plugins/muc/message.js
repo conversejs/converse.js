@@ -80,6 +80,15 @@ class MUCMessage extends BaseMessage {
     }
 
     /**
+     * Whether this message was sent before the MUC was created anew.
+     * @returns {boolean}
+     */
+    isFromEarlierRoom() {
+        const recreated_at = this.chatbox.get('recreated_at');
+        return !!recreated_at && new Date(this.get('time')) < new Date(recreated_at);
+    }
+
+    /**
      * @param {MUCOccupant} [occupant]
      * @return {MUCOccupant}
      */
@@ -97,7 +106,12 @@ class MUCMessage extends BaseMessage {
 
             const nick = Strophe.getResourceFromJid(this.get('from'));
             const occupant_id = this.get('occupant_id');
-            if (nick || occupant_id) {
+            if (this.isFromEarlierRoom()) {
+                // Only an occupant-id can tie the sender to someone in the
+                // room as it is now. A nick or JID match could be someone else.
+                this.occupant = occupant_id ? this.occupants.get(occupant_id) : undefined;
+                if (!this.occupant) return;
+            } else if (nick || occupant_id) {
                 const data = { nick, occupant_id, jid: this.get('from_real_jid') };
                 this.occupant = this.occupants.findOccupant(data);
                 if (!this.occupant) {

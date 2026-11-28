@@ -57,6 +57,7 @@ export type MUCAttributes = DefaultMUCAttributes & {
     jid: string;
     nick: string;
     password: string;
+    recreated_at?: string; // When the room was found to have been created anew (ISO 8601)
 };
 
 type ExtraMUCAttributes = {

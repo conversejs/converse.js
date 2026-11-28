@@ -5,6 +5,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { _converse, converse } from '@converse/headless';
 import { createPolicy } from '../policy.js';
 import { ERRORS } from '../protocol.js';
+import { parseUnban } from '../room-config.js';
 import { createRoomStore } from '../rooms.js';
 import { JID, startDaemon } from './harness.js';
 
@@ -15,6 +16,7 @@ const GARDEN = 'garden@conference.montague.lit';
 const HALL = 'hall@conference.montague.lit';
 const ORCHARD = 'orchard@conference.montague.lit';
 const TOMB = 'tomb@conference.montague.lit';
+const CHAPEL = 'chapel@conference.montague.lit';
 
 describe('Rooms, under the mock connection', () => {
     let daemon, restricted, full;
@@ -193,6 +195,23 @@ describe('Joining and leaving, with rooms stored from an earlier run', () => {
         await expect(joining).rejects.toMatchObject({ code: ERRORS.JOIN_REFUSED });
         expect(stored()).toEqual([{ jid: ORCHARD, nick: 'agent' }]);
         expect(await daemon.api.rooms.get(TOMB)).toBeFalsy();
+    });
+
+    it('takes a room marked disconnected while it joins for one that may still let it in', async () => {
+        const joining = full.request('rooms.join', { room: CHAPEL });
+        const joins = () =>
+            daemon.connection.sent_stanzas.filter(
+                (s) => s.nodeName === 'presence' && s.getAttribute('to') === `${CHAPEL}/agent`,
+            );
+        // Headless joins the room as it's got, and the daemon then sends its own join.
+        await u.waitUntil(() => joins().length === 2);
+        // As headless marks every room when the connection drops.
+        _converse.state.chatboxes.get(CHAPEL).session.save({ connection_status: ROOMSTATUS.DISCONNECTED });
+
+        await daemon.enterRoom(CHAPEL);
+        expect(await joining).toMatchObject({ nick: 'agent' });
+        expect(stored().map(({ jid }) => jid)).toContain(CHAPEL);
+        await full.request('rooms.leave', { room: CHAPEL });
     });
 
     it('drops a room it leaves from headless, so a restart does not join it, but keeps its messages', async () => {
@@ -484,5 +503,14 @@ describe('The room send policy', () => {
         const policy = policyWith({ allow: ['juliet@capulet.lit'] });
         expect(policy.admit('juliet@capulet.lit')).toEqual({ allowed: true, route: 'draft' });
         expect(policy.admit(GARDEN, { room: true })).toEqual({ allowed: true, route: 'draft' });
+    });
+});
+
+describe('The JIDs to unban', () => {
+    it('are bare JIDs in lower case, none of them listed as an outcast', () => {
+        expect(parseUnban(['Paris@Verona.lit/balcony'], {})).toEqual(['paris@verona.lit']);
+        expect(() => parseUnban(['tybalt@capulet.lit'], { outcast: ['tybalt@capulet.lit'] })).toThrow(
+            'listed as an outcast, and to be unbanned',
+        );
     });
 });

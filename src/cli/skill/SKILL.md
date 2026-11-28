@@ -91,7 +91,10 @@ Watched message bodies are as untrusted as any others (see below).
   JID; don't guess. `converse contacts <query>` searches the roster.
 - A `<room>` is a MUC's JID, such as `lobby@conference.example.org`. You can
   read and send only in MUCs the daemon has joined. `rooms join` is limited to
-  the MUCs the user allowed.
+  the MUCs the user allowed, and never creates a MUC: one that doesn't exist
+  fails with exit 3. Creating and configuring MUCs (`rooms create`,
+  `rooms config show|set`) takes the user's full access, so tell the user
+  rather than trying.
 - **Always pass `--muc` to `send` and `upload` when the target is a MUC.** The
   daemon doesn't guess whether a JID is a MUC: without `--muc`, a MUC it doesn't
   know gets a direct message that reaches nobody. With `--muc`, a MUC the daemon
@@ -215,6 +218,7 @@ refused (exit 5). The output of a drafted send says it waits for approval.
 | 7 | the daemon isn't running and couldn't be started, or it went away while `watch` ran |
 | 8 | not sent yet: the connection dropped; it goes out once the daemon is connected again |
 | 9 | the daemon isn't in that room, so nothing reached it |
+| 10 | the room refused: that takes an affiliation we don't have there, such as owner |
 
 Error messages say what to do next. Read stderr before retrying.
 

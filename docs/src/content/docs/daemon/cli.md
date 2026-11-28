@@ -403,8 +403,64 @@ agent, can read trust but never change it.
 Joins a room, and rejoins it after every restart until you leave it.
 
 - `--nick <name>`: the nickname to use in the room. The default is the consumer name, `agent` unless the config sets another.
+- `--create`: creates the room if it doesn't exist, without asking.
 
 Restricted access may join only the rooms listed in `policy.rooms`.
+
+A room that doesn't exist is not created, and the exit code is 3. With
+`--create`, or if you answer yes when asked at a terminal with full access, it
+is created as `rooms create` does, from its spec if it has one.
+
+### `rooms create <room>`
+
+Creates a room with the settings and affiliations given, and joins it as
+`rooms join` does. Full access only.
+
+- `--file <path>`: reads the settings and affiliations from this JSON file, or from stdin if it is `-`, instead of the room's spec: `{"settings": {"membersonly": true}, "affiliations": {"member": ["jid"]}}`.
+- `--set <name=value>`: sets one setting, overriding the file. Give it once for each setting. A setting that takes several values takes them comma-separated.
+- `--member <jid>`: makes this JID a member. Give it once for each JID.
+- `--nick <name>`: the nickname to use in the room, as for `rooms join`.
+
+Without `--file`, the settings and affiliations come from the room's spec,
+`<config dir>/rooms/<room>.json`, if it has one. Otherwise the server's
+defaults are kept. `--set` and `--member` add to either.
+
+Settings are named as the server's form names them, without
+`muc#roomconfig_`, such as `membersonly`, `whois`, `persistentroom` and
+`publicroom`. A setting the server lacks, or a value it doesn't take, is
+refused, and the new room is destroyed again. A password-protected room with
+no `roomsecret` gets the password under `rooms` in the config.
+
+A room that exists already is left as it is, whatever its settings, and the
+exit code is still 0, so a setup script can run the command every time. Change
+an existing room with `rooms config set`.
+
+### `rooms config show <room>`
+
+Shows a room's settings, one per line (name, value, and the server's label for
+it), and then its affiliation lists. Full access only. The room shows its
+settings only to its owners, but you needn't be in it.
+
+With `--json`, the output can be saved as the room's spec, or given to
+`rooms create` or `rooms config set` with `--file`.
+
+### `rooms config set <room>`
+
+Changes a room's settings, and gives JIDs affiliations there. Needs full
+access, and owner of the room.
+
+- `--file <path>`, `--set <name=value>`, `--member <jid>`: as for `rooms create`.
+- `--unban <jid>`: lifts this JID's ban, and gives it the affiliation the spec lists it under, or none. Give it once for each JID.
+- `--dry-run`: says what would change, and changes nothing.
+
+Run with none of `--file`, `--set` and `--member`, it makes the room match its
+spec. Only what's given changes: the other settings stay as they are. If any
+setting won't do, nothing is changed.
+
+A JID may be promoted, but nobody is demoted and nobody with an affiliation is
+banned: such a JID is left as it is, and the output says so. A ban is lifted
+only with `--unban`, or, for a banned JID that the spec lists under another
+affiliation, if you say yes when asked at a terminal.
 
 ### `rooms leave <room>`
 
@@ -506,3 +562,4 @@ Scripts and agents can branch on these. A code never changes its meaning.
 | 7 | The daemon isn't running, and couldn't be started, or it went away while `watch` ran |
 | 8 | Not sent yet: the connection dropped during the send. It goes out once the daemon is connected again |
 | 9 | Not in the room: the daemon isn't in it, or the room said so, and nothing reached it |
+| 10 | The room refused: that takes an affiliation we don't have there, such as owner |

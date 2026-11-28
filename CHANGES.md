@@ -31,6 +31,8 @@
 - #4201: Shareable links to contacts and groupchats, with a landing page
 - Full XEP-0172 User Nickname support
 - New `@converse/daemon` and `@converse/cli` packages for terminals and agents
+- `converse rooms create` and `rooms config` set up a groupchat from a spec file
+- The daemon never creates a groupchat on a join, nor with the server's defaults
 - 1:1 audio calls over Jingle (XEP-0167, XEP-0353 and XEP-0215)
 - Record and send voice messages with the opt-in `converse-voice-messages`
 - Search groupchats with XEP-0433; suggestions show their participant counts
@@ -53,6 +55,7 @@
 - New hooks for plugins: `getComposerPanels` and `getAttachmentMenuItems`
 - New `api.connection.remembered()`, `api.connection.retry()`
 - New `api.notifications.isNotable()` and `api.promises.renew()`
+- New `MUC.onCreated()`, called when our join created the groupchat, to override
 - New `api.rooms.config`, `exists`, `destroy` and `api.rooms.affiliations.grant`
 - `api.send` returns whether it sent; `api.settings.extend` can deep-merge
 
@@ -90,6 +93,8 @@
 - Fewer vCard fetches on session resumption and on groupchat presences
 - A rejected write to browser extension storage now fires an `error` event
 - A daemon that lost a simultaneous start no longer takes over later
+- A daemon refused by a members-only groupchat says why, not that it timed out
+- `api.rooms.get` creates groupchats with the chatboxes registry's MUC class
 - `auto_configure` refuses room settings the server lacks, rather than drop them
 - Five documented configuration defaults, such as `theme`, are corrected
 - Rejoining a groupchat no longer lists the same occupant twice

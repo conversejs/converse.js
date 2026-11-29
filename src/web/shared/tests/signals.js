@@ -28,6 +28,18 @@ describe('The signals adapter', function () {
         expect(models.get().length).toBe(0);
     });
 
+    it('stays current after silent changes', function () {
+        const model = new Model({ name: 'Romeo' });
+        const name = attrSignal(model, 'name');
+        model.set('name', 'Juliet', { silent: true });
+        expect(name.get()).toBe('Juliet');
+
+        const collection = new Collection();
+        const models = collectionSignal(collection);
+        collection.add({ id: 'a' }, { silent: true });
+        expect(models.get().length).toBe(1);
+    });
+
     it('memoizes the signal per collection', function () {
         const collection = new Collection();
         expect(collectionSignal(collection)).toBe(collectionSignal(collection));

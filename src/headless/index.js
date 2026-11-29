@@ -102,6 +102,10 @@ export { api, converse, _converse, i18n, log, u, constants, parsers, errors };
  * @typedef {import('./plugins/muc/types').MUCRoomInfo} MUCRoomInfo
  * @typedef {import('./plugins/muc/types').MUCAffiliation} MUCAffiliation
  * @typedef {import('./plugins/muc/types').NonOutcastAffiliation} NonOutcastAffiliation
+ * @typedef {import('./plugins/muc/types').AffiliationGrant} AffiliationGrant
+ * @typedef {import('./plugins/muc/types').AffiliationGrants} AffiliationGrants
+ * @typedef {import('./plugins/muc/types').AffiliationKept} AffiliationKept
+ * @typedef {import('./plugins/muc/types').AffiliationLists} AffiliationLists
  * @typedef {import('./plugins/muc/types').RoomConfigField} RoomConfigField
  * @typedef {import('./plugins/muc/types').RoomConfiguration} RoomConfiguration
  * @typedef {import('./plugins/muc/types').RoomConfigurationChange} RoomConfigurationChange

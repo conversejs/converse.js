@@ -53,7 +53,7 @@
 - New hooks for plugins: `getComposerPanels` and `getAttachmentMenuItems`
 - New `api.connection.remembered()`, `api.connection.retry()`
 - New `api.notifications.isNotable()` and `api.promises.renew()`
-- New `api.rooms.config`, `api.rooms.exists` and `api.rooms.destroy`
+- New `api.rooms.config`, `exists`, `destroy` and `api.rooms.affiliations.grant`
 - `api.send` returns whether it sent; `api.settings.extend` can deep-merge
 
 ### Fixes

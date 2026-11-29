@@ -11,8 +11,119 @@ import api from '../../../shared/api/index.js';
 import converse from '../../../shared/api/public.js';
 import log from '@converse/log';
 import { parseMemberListIQ } from '../parsers.js';
+import { sendRoomIQ } from '../utils.js';
+import { StanzaError, TimeoutError } from '../../../shared/errors.js';
+import { parseErrorStanza } from '../../../shared/parsers.js';
 
 const { Stanza, Strophe, u, stx } = converse.env;
+
+/** @type {import('../types').AffiliationListName[]} */
+export const AFFILIATION_LISTS = ['owner', 'admin', 'member', 'outcast'];
+
+/**
+ * The groupchat's affiliation lists that we may see: an admin sees the members
+ * and outcasts, an owner the owners and admins too. A list we may not see is
+ * left out.
+ * @param {string} muc_jid
+ * @returns {Promise<import('../types').AffiliationLists>}
+ */
+export async function fetchAffiliationLists(muc_jid) {
+    const lists = await Promise.all(
+        AFFILIATION_LISTS.map(async (affiliation) => {
+            try {
+                const result = await sendRoomIQ(stx`
+                    <iq to="${muc_jid}" type="get" xmlns="jabber:client">
+                        <query xmlns="${Strophe.NS.MUC_ADMIN}"><item affiliation="${affiliation}"/></query>
+                    </iq>`);
+                const jids = parseMemberListIQ(result)
+                    .filter((item) => item.jid)
+                    .map((item) => Strophe.getBareJidFromJid(item.jid).toLowerCase());
+                return [affiliation, jids.sort()];
+            } catch (e) {
+                if (isRefusal(e)) return null;
+                throw e;
+            }
+        }),
+    );
+    return Object.fromEntries(lists.filter(Boolean));
+}
+
+/**
+ * Whether a request was turned down for want of a higher affiliation.
+ * @param {unknown} e
+ */
+export const isRefusal = (e) =>
+    e instanceof StanzaError && ['forbidden', 'not-allowed', 'not-authorized'].includes(e.name);
+
+/** How far each affiliation reaches, above having none (0). */
+const RANK = { member: 1, admin: 2, owner: 3 };
+
+/**
+ * Whether a JID with an affiliation (or none) may be given another: only a
+ * promotion, a ban of a JID with none, or, if asked for explicitly, the lift
+ * of a ban. Nobody is demoted or banned who has an affiliation: a JID has only
+ * one affiliation, so giving it another would take the one it has away.
+ * @param {string|undefined} from - The JID's affiliation now, if any
+ * @param {string} to - The one asked for
+ * @param {boolean} unban - Whether its ban is to be lifted
+ */
+function mayGrant(from, to, unban) {
+    if (from === 'outcast') return unban;
+    if (to === 'outcast') return !from;
+    return RANK[to] > (RANK[from] ?? 0);
+}
+
+/**
+ * Gives each JID listed the affiliation it's listed under, where that's a
+ * promotion, a ban of a JID with no affiliation, or the lift of a ban asked
+ * for in `unban` (see {@link mayGrant}). Any other JID keeps its affiliation,
+ * and is reported as kept. A JID that isn't listed keeps its affiliation too,
+ * unless it's banned and in `unban`, which leaves it with none.
+ * @param {string} muc_jid
+ * @param {import('../types').AffiliationLists} wanted - Bare JIDs by affiliation
+ * @param {Object} [options]
+ * @param {string[]} [options.unban] - The bare JIDs whose ban may be lifted
+ * @param {boolean} [options.dry_run] - Say what would change, and change nothing
+ * @returns {Promise<import('../types').AffiliationGrants>}
+ */
+export async function grantAffiliations(muc_jid, wanted, { unban = [], dry_run = false } = {}) {
+    const current = await fetchAffiliationLists(muc_jid);
+    /** @type {Map<string, import('../types').MUCAffiliation>} */
+    const affiliation_of = new Map();
+    Object.entries(current).forEach(([a, jids]) =>
+        jids.forEach((j) => affiliation_of.set(j, /** @type {import('../types').MUCAffiliation} */ (a))),
+    );
+    const lifting = new Set(unban);
+    /** @type {import('../types').AffiliationGrant[]} */
+    const granted = [];
+    /** @type {import('../types').AffiliationKept[]} */
+    const kept = [];
+    for (const [name, jids] of Object.entries(wanted)) {
+        const affiliation = /** @type {import('../types').MUCAffiliation} */ (name);
+        for (const jid of jids) {
+            const has = affiliation_of.get(jid);
+            if (has === affiliation) continue;
+
+            if (mayGrant(has, affiliation, lifting.has(jid))) granted.push({ jid, affiliation });
+            else kept.push({ jid, affiliation: has, asked: affiliation });
+            lifting.delete(jid);
+        }
+    }
+    // Unbanned, but not listed under an affiliation to give it instead.
+    for (const jid of lifting) {
+        if (affiliation_of.get(jid) === 'outcast') granted.push({ jid, affiliation: 'none' });
+    }
+    if (!dry_run && granted.length) {
+        try {
+            await setAffiliations(muc_jid, granted);
+        } catch (e) {
+            // Rejected with null if nothing answered in time.
+            const error = await parseErrorStanza(/** @type {Element|Error|null} */ (e));
+            throw error ?? new TimeoutError(`${muc_jid} didn't answer`);
+        }
+    }
+    return { granted, kept };
+}
 
 /**
  * Sends an IQ stanza to the server, asking it for the relevant affiliation list .

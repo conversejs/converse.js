@@ -101,6 +101,30 @@ export type AffiliationChange = {
     reason?: string;
 };
 
+// The affiliations a groupchat keeps a list of
+export type AffiliationListName = 'owner' | 'admin' | 'member' | 'outcast';
+
+// A groupchat's affiliation lists, as bare JIDs. A list we may not see is left out.
+export type AffiliationLists = Partial<Record<AffiliationListName, string[]>>;
+
+// An affiliation given, as `api.rooms.affiliations.grant` gives them
+export type AffiliationGrant = {
+    jid: string;
+    affiliation: MUCAffiliation; // "none" for a lifted ban
+};
+
+// A JID that kept its affiliation, though listed under another
+export type AffiliationKept = {
+    jid: string;
+    affiliation: MUCAffiliation; // The one it kept
+    asked: MUCAffiliation; // The one it was listed under
+};
+
+export type AffiliationGrants = {
+    granted: AffiliationGrant[];
+    kept: AffiliationKept[];
+};
+
 // A field of a groupchat's configuration form (XEP-0045 § 10.2)
 export type RoomConfigField = {
     var: string; // The field's full name

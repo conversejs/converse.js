@@ -1,7 +1,7 @@
 /**
  * @typedef {import('../types').MemberListItem} MemberListItem
  */
-import { getAffiliationList, setAffiliations } from './utils.js';
+import { fetchAffiliationLists, getAffiliationList, grantAffiliations, setAffiliations } from './utils.js';
 
 export default {
     /**
@@ -50,6 +50,40 @@ export default {
          */
         get(affiliation, jid) {
             return getAffiliationList(affiliation, jid);
+        },
+
+        /**
+         * A groupchat's affiliation lists, as bare JIDs, as far as we may see
+         * them: an admin sees the members and outcasts, an owner the owners
+         * and admins too. A list we may not see is left out.
+         * @param {string} jid - The groupchat's JID
+         * @returns {Promise<import('../types').AffiliationLists>}
+         */
+        fetch(jid) {
+            return fetchAffiliationLists(jid);
+        },
+
+        /**
+         * Gives JIDs the affiliations they're listed under, but only where
+         * that takes nothing away: a JID may be promoted, and one with no
+         * affiliation banned, but nobody is demoted, nobody with an
+         * affiliation is banned, and a ban is lifted only for a JID in
+         * `unban`. Any other JID keeps its affiliation, and is reported as kept.
+         * A banned JID in `unban` that isn't listed is left with none.
+         * @param {string} jid - The groupchat's JID
+         * @param {import('../types').AffiliationLists} affiliations - Bare JIDs by affiliation
+         * @param {Object} [options]
+         * @param {string[]} [options.unban] - The bare JIDs whose ban may be lifted
+         * @param {boolean} [options.dry_run] - Say what would change, and change nothing
+         * @returns {Promise<import('../types').AffiliationGrants>}
+         *
+         * @example
+         * const { granted, kept } = await api.rooms.affiliations.grant('lounge@conference.example.org', {
+         *     member: ['juliet@capulet.lit', 'romeo@montague.lit'],
+         * });
+         */
+        grant(jid, affiliations, options) {
+            return grantAffiliations(jid, affiliations, options);
         },
     },
 };

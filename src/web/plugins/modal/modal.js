@@ -51,10 +51,23 @@ class BaseModal extends CustomElement {
             if (ev.key === 'Escape' && isComposing(ev)) ev.preventDefault();
         });
 
-        // Buttons marked up to dismiss the modal, as they were for Bootstrap.
+        // The dialog itself is only hit around the box, on the backdrop. A
+        // press that starts in the box, such as a text selection dragged
+        // out of it, doesn't count.
+        let pressed_on_backdrop = false;
+        this.addEventListener('mousedown', (ev) => {
+            pressed_on_backdrop = ev.target === this.dialog;
+        });
+
+        // Buttons marked up to dismiss the modal, as they were for Bootstrap,
+        // and a click on the backdrop close it.
         this.addEventListener('click', (ev) => {
             const target = /** @type {Element} */ (ev.target);
-            if (target.closest?.('[data-bs-dismiss="modal"]')) this.close();
+            if (target.closest?.('[data-bs-dismiss="modal"]')) {
+                this.close();
+            } else if (target === this.dialog && pressed_on_backdrop) {
+                this.close();
+            }
         });
 
         /** @type {import('@converse/headless').OpenPromise} */

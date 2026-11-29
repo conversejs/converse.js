@@ -38,6 +38,18 @@ describe('A modal', function () {
     );
 
     it(
+        'closes on a click on its backdrop, but not on one inside it',
+        mock.initConverse(converse, ['chatBoxesFetched'], {}, async function (_converse) {
+            const modal = await mock.openAddMUCModal(_converse);
+            await userEvent.click(modal.querySelector('.modal-body'));
+            expect(modal.isOpen()).toBe(true);
+
+            await userEvent.click(modal.querySelector('dialog'), { position: { x: 5, y: 5 } });
+            await u.waitUntil(() => !modal.isConnected);
+        }),
+    );
+
+    it(
         'is closed and removed when the user logs out',
         mock.initConverse(converse, ['chatBoxesFetched'], {}, async function (_converse) {
             const modal = await mock.openAddMUCModal(_converse);

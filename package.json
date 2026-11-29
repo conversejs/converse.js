@@ -175,7 +175,7 @@
   },
   "overrides": {
     "vite-plus": {
-      "@vitest/browser-playwright": "5.1.1"
+      "@vitest/browser-playwright": "$@vitest/browser-playwright"
     }
   }
 }

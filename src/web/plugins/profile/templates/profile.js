@@ -49,11 +49,7 @@ export default (el) => {
             <converse-controlbox-buttons></converse-controlbox-buttons>
         </div>
         <div class="d-flex xmpp-status">
-            <a
-                class="change-status"
-                title="${i18n_change_status}"
-                @click="${(ev) => el.showProfileModal(ev)}"
-            >
+            <a class="change-status" title="${i18n_change_status}" @click="${(ev) => el.showProfileModal(ev)}">
                 ${
                     // Nobody sees our status while we're not connected, so the
                     // connection's state takes its place. The indicator stays

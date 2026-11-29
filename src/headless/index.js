@@ -102,6 +102,11 @@ export { api, converse, _converse, i18n, log, u, constants, parsers, errors };
  * @typedef {import('./plugins/muc/types').MUCRoomInfo} MUCRoomInfo
  * @typedef {import('./plugins/muc/types').MUCAffiliation} MUCAffiliation
  * @typedef {import('./plugins/muc/types').NonOutcastAffiliation} NonOutcastAffiliation
+ * @typedef {import('./plugins/muc/types').RoomConfigField} RoomConfigField
+ * @typedef {import('./plugins/muc/types').RoomConfiguration} RoomConfiguration
+ * @typedef {import('./plugins/muc/types').RoomConfigurationChange} RoomConfigurationChange
+ * @typedef {import('./plugins/muc/types').RoomSetting} RoomSetting
+ * @typedef {import('./plugins/muc/types').RoomSettingChange} RoomSettingChange
  * @typedef {import('./plugins/omemo/types').OMEMOVersion} OMEMOVersion
  * @typedef {import('./shared/types').OpenPromise} OpenPromise
  * @typedef {import('./plugins/time/types').ContactTime} ContactTime

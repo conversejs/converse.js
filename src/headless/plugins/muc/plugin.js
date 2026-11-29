@@ -12,6 +12,8 @@ import MUC from './muc.js';
 import MUCOccupant from './occupant.js';
 import MUCOccupants from './occupants.js';
 import affiliations_api from './affiliations/api.js';
+import owner_api from './owner/api.js';
+import { RoomSettingsError } from './owner/utils.js';
 import muc_api from './api.js';
 import search_api, { ChannelSearchRefusedError, clearSearchState, parseChannelSearchError } from './search.js';
 import _converse from '../../shared/_converse.js';
@@ -130,6 +132,7 @@ converse.plugins.add('converse-muc', {
         converse.env.muc_utils = { computeAffiliationsDelta };
         Object.assign(api, muc_api);
         Object.assign(api.rooms, affiliations_api);
+        Object.assign(api.rooms, owner_api);
         Object.assign(api.rooms, search_api);
 
         /**
@@ -176,6 +179,7 @@ converse.plugins.add('converse-muc', {
 
         const exports = {
             ChannelSearchRefusedError,
+            RoomSettingsError,
             MUC,
             MUCMessage,
             MUCMessages,

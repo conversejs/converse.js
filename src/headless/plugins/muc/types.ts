@@ -101,6 +101,38 @@ export type AffiliationChange = {
     reason?: string;
 };
 
+// A field of a groupchat's configuration form (XEP-0045 § 10.2)
+export type RoomConfigField = {
+    var: string; // The field's full name
+    name: string; // Its name without the "muc#roomconfig_" prefix
+    type: string; // Its XEP-0004 type, "text-single" when the form gives none
+    label: string | null;
+    values: string[]; // What it's set to, as the form sends it
+    options: string[] | null; // The values a list field takes, if it says
+};
+
+// A setting's value: a boolean for a yes/no field, a list for one that takes several values,
+// else a string, or null if it's unset
+export type RoomSetting = boolean | string | string[] | null;
+
+export type RoomSettingChange = {
+    name: string;
+    from: RoomSetting;
+    to: RoomSetting;
+};
+
+// A groupchat's configuration, as its owner sees it
+export type RoomConfiguration = {
+    fields: RoomConfigField[];
+    settings: Record<string, RoomSetting>; // By name, but for a password, so that they can be given to another room as they are
+};
+
+// What setting a groupchat's configuration changed, or would change
+export type RoomConfigurationChange = RoomConfiguration & {
+    // The form and settings as they are, or would be, after the change
+    changes: RoomSettingChange[];
+};
+
 /**
  * Either the JID or the nickname (or both) will be available.
  */

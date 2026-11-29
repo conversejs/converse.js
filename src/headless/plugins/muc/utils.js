@@ -6,8 +6,27 @@ import { MUC_ROLE_WEIGHTS } from './constants.js';
 import { safeSave } from '../../utils/init.js';
 import { CHATROOMS_TYPE } from '../../shared/constants.js';
 import { addUnloadListener, isAppHidden } from '../../utils/environment.js';
+import { TimeoutError } from '../../shared/errors.js';
+import { parseErrorStanza } from '../../shared/parsers.js';
 
 const { Strophe, sizzle, u } = converse.env;
+
+/**
+ * Sends an IQ to a groupchat, or its service, and throws what it was turned
+ * down with as an error: a {@link StanzaError}, a {@link TimeoutError} if
+ * nothing answered, or the error {@link api.sendIQ} threw, such as one for
+ * being offline.
+ * @param {import('strophe.js').Builder} iq
+ * @returns {Promise<Element>} The result
+ */
+export async function sendRoomIQ(iq) {
+    try {
+        return await api.sendIQ(iq);
+    } catch (e) {
+        const error = await parseErrorStanza(/** @type {Element|Error|null} */ (e));
+        throw error ?? new TimeoutError(`${iq.tree().getAttribute('to')} didn't answer`);
+    }
+}
 
 /**
  * @returns {Promise<string|undefined>}

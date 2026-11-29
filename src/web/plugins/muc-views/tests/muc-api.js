@@ -241,12 +241,14 @@ describe('Groupchats', function () {
                 </query>
                 </iq>`;
 
-                mucview = _converse.chatboxviews.get('room@conference.example.org');
-                spyOn(mucview.model, 'sendConfiguration').and.callThrough();
                 _converse.api.connection.get()._dataRecv(mock.createRequest(_converse, node));
-                await u.waitUntil(() => mucview.model.sendConfiguration.calls.count() === 1);
-
-                const sent_stanza = IQ_stanzas.filter((s) => s.getAttribute('type') === 'set').pop();
+                const sent_stanza = await u.waitUntil(() =>
+                    IQ_stanzas.filter(
+                        (s) =>
+                            s.getAttribute('type') === 'set' &&
+                            sizzle(`query[xmlns="${Strophe.NS.MUC_OWNER}"]`, s).length,
+                    ).pop(),
+                );
                 expect(sizzle('field[var="muc#roomconfig_roomname"] value', sent_stanza).pop().textContent.trim()).toBe(
                     'Room',
                 );

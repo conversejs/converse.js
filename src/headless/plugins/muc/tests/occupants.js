@@ -613,4 +613,33 @@ describe('A MUC occupant', function () {
             expect(model.occupants.filter((o) => o.get('nick') === 'juliet').length).toBe(1);
         }),
     );
+
+    it(
+        'is removed when offline and no longer on the member list',
+        mock.initConverse(converse, [], {}, async function (_converse) {
+            await mock.waitUntilBookmarksReturned(_converse);
+            const muc_jid = 'lounge@montague.lit';
+            const members = [{ jid: 'juliet@capulet.lit', nick: 'juliet', affiliation: 'member' }];
+            const model = await mock.openAndEnterMUC(
+                _converse,
+                muc_jid,
+                'romeo',
+                [],
+                members,
+                true,
+                {},
+                'member',
+                'participant',
+            );
+            const juliet = model.getOccupantByNickname('juliet');
+            expect(juliet.get('presence')).toBe('offline');
+
+            const { IQ_stanzas } = _converse.api.connection.get();
+            IQ_stanzas.splice(0, IQ_stanzas.length);
+            const promise = model.occupants.fetchMembers();
+            await mock.returnMemberLists(_converse, muc_jid, []);
+            await promise;
+            expect(model.getOccupantByNickname('juliet')).toBeUndefined();
+        }),
+    );
 });

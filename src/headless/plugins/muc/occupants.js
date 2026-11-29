@@ -100,7 +100,7 @@ class MUCOccupants extends Collection {
         removed_members.forEach((occupant) => {
             if (occupant.get('jid') === bare_jid) {
                 return;
-            } else if (occupant.get('show') === 'offline') {
+            } else if (occupant.get('presence') === 'offline') {
                 occupant.destroy();
             } else {
                 occupant.save('affiliation', null);

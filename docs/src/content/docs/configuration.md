@@ -670,6 +670,7 @@ If `true`, links to 3rd party media sites, such as Spotify will be turned into e
 <!-- -->
 
     {
+      "popular": ":star:",
       "smileys": ":grinning:",
       "people": ":thumbsup:",
       "activity": ":soccer:",
@@ -696,6 +697,8 @@ To enable the `custom` category, set it to one of the keys under the `custom` se
 
 You can also listen for the `loadEmojis` hook, that allows you to modify `emojis.json` at runtime.
 
+<a id="emoji_categories_label"></a>
+
 ### emoji_category_labels
 
 - Default:
@@ -716,7 +719,7 @@ You can also listen for the `loadEmojis` hook, that allows you to modify `emojis
       "custom": "Stickers"
     }
 
-This setting lets you pass in the text value that goes into the <span class="title-ref">title</span> attribute for the emoji categories. These strings will be translated, but for your custom text to be translatable, you'll need to wrap it in <span class="title-ref">\_\_()</span>\` somewhere in your own code.
+This setting lets you set the labels of the emoji categories. They are shown as the category headings in the emoji picker and in the `title` attribute of the category tabs. These strings will be translated, but for your custom text to be translatable, you'll need to wrap it in `__()` somewhere in your own code.
 
 ### emoji_image_path
 

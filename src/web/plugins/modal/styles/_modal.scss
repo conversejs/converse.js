@@ -27,6 +27,16 @@ $prefix: 'converse-';
             display: block;
         }
 
+        // The same side margin for every modal, whether its body is a
+        // form, which has padding of its own, or not.
+        .modal-body {
+            padding-inline: clamp(1rem, 4vw, 2.2rem);
+
+            .converse-form {
+                padding-inline: 0;
+            }
+        }
+
         &:modal {
             // Scrolling inside the modal mustn't scroll the page behind it.
             overscroll-behavior: contain;

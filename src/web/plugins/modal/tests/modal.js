@@ -50,6 +50,19 @@ describe('A modal', function () {
     );
 
     it(
+        'shows the latest alert when another is raised while it is open',
+        mock.initConverse(converse, ['chatBoxesFetched'], {}, async function (_converse) {
+            _converse.api.alert('info', 'First', 'The first alert');
+            const modal = await u.waitUntil(() => _converse.api.modal.get('converse-alert-modal'));
+            await u.waitUntil(() => modal.isOpen());
+
+            _converse.api.alert('info', 'Second', 'The second alert');
+            await u.waitUntil(() => modal.querySelector('.modal-body').textContent.includes('The second alert'));
+            expect(modal.querySelector('.modal-title').textContent).toBe('Second');
+        }),
+    );
+
+    it(
         'is closed and removed when the user logs out',
         mock.initConverse(converse, ['chatBoxesFetched'], {}, async function (_converse) {
             const modal = await mock.openAddMUCModal(_converse);

@@ -26,9 +26,9 @@ const PLACEMENTS = {
 };
 
 /**
- * An element shown as an auto popover, in the top layer, next to the element
- * that anchors it. The browser closes it on Escape, on a click outside and
- * when another auto popover opens. It's placed with CSS anchor positioning,
+ * An element shown as a popover, in the top layer, next to the element that
+ * anchors it. Unless it's a manual one, the browser closes it on Escape, on a
+ * click outside and when another auto popover opens. It's placed with CSS anchor positioning,
  * flipping to stay in the viewport, or with Popper where that's missing.
  */
 export default class AnchoredPopover {
@@ -46,8 +46,10 @@ export default class AnchoredPopover {
      * @param {HTMLButtonElement} [options.invoker] - The button that opens it,
      *  so that pressing it doesn't count as a click outside.
      * @param {boolean} [options.match_width] - Whether it takes the anchor's width.
+     * @param {'auto'|'manual'} [options.type] - A `manual` popover is only
+     *  shown and hidden by its owner, never closed by the browser.
      */
-    constructor(el, anchor, { placement, onClose, invoker, match_width = false }) {
+    constructor(el, anchor, { placement, onClose, invoker, match_width = false, type = 'auto' }) {
         this.el = el;
         this.anchor = anchor;
         this.placement = placement;
@@ -55,7 +57,7 @@ export default class AnchoredPopover {
 
         // The attribute, not the `popover` property, which the polyfill
         // wouldn't see if it's still loading.
-        el.setAttribute('popover', 'auto');
+        el.setAttribute('popover', type);
         el.classList.add('anchored-popover');
         el.addEventListener('toggle', (ev) => {
             if (/** @type {ToggleEvent} */ (ev).newState === 'closed') {

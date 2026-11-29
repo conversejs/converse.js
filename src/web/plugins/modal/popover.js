@@ -34,6 +34,9 @@ class Popover extends CustomElement {
         super.firstUpdated(changedProperties);
         this.#hint = new AnchoredPopover(this.querySelector('.popover'), this.querySelector('button'), {
             placement: 'right',
+            // Focus shows it and blur hides it. As an auto popover, the click
+            // that focuses the button would also dismiss it.
+            type: 'manual',
         });
     }
 

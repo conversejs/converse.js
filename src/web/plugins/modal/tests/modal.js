@@ -50,6 +50,15 @@ describe('A modal', function () {
     );
 
     it(
+        "closes on its header's close button",
+        mock.initConverse(converse, ['chatBoxesFetched'], {}, async function (_converse) {
+            const modal = await mock.openAddMUCModal(_converse);
+            await userEvent.click(modal.querySelector('.modal-header [data-converse-dismiss]'));
+            await u.waitUntil(() => !modal.isConnected);
+        }),
+    );
+
+    it(
         'shows the latest alert when another is raised while it is open',
         mock.initConverse(converse, ['chatBoxesFetched'], {}, async function (_converse) {
             _converse.api.alert('info', 'First', 'The first alert');

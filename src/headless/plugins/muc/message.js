@@ -107,9 +107,13 @@ class MUCMessage extends BaseMessage {
             const nick = Strophe.getResourceFromJid(this.get('from'));
             const occupant_id = this.get('occupant_id');
             if (this.isFromEarlierRoom()) {
-                // Only an occupant-id can tie the sender to someone in the
-                // room as it is now. A nick or JID match could be someone else.
-                this.occupant = occupant_id ? this.occupants.get(occupant_id) : undefined;
+                // Only an occupant-id or real JID can tie the sender to
+                // someone in the room as it is now. A nick could be someone else.
+                const jid = this.get('from_real_jid');
+                this.occupant =
+                    (occupant_id && this.occupants.get(occupant_id)) ||
+                    (jid && this.occupants.findWhere({ jid: Strophe.getBareJidFromJid(jid) })) ||
+                    undefined;
                 if (!this.occupant) return;
             } else if (nick || occupant_id) {
                 const data = { nick, occupant_id, jid: this.get('from_real_jid') };

@@ -570,7 +570,7 @@ describe('A MUC occupant', function () {
                         _converse,
                         stx`<presence from="${muc_jid}/juliet" to="${_converse.jid}" xmlns="jabber:client">
                             <x xmlns="${Strophe.NS.MUC_USER}">
-                                <item affiliation="${affiliation}" role="participant"/>
+                                <item affiliation="${affiliation}" jid="juliet@capulet.lit/balcony" role="participant"/>
                             </x>
                             <occupant-id xmlns="${Strophe.NS.OCCUPANTID}" id="${occupant_id}"/>
                         </presence>`,
@@ -611,6 +611,18 @@ describe('A MUC occupant', function () {
             });
             expect(message.getOccupant()).toBeUndefined();
             expect(model.occupants.filter((o) => o.get('nick') === 'juliet').length).toBe(1);
+
+            // With the sender's real JID, it's matched to them in the room as it is now.
+            const message_with_jid = model.messages.create({
+                type: 'groupchat',
+                from: `${muc_jid}/juliet`,
+                from_real_jid: 'juliet@capulet.lit/balcony',
+                nick: 'juliet',
+                occupant_id: old_occupant_id,
+                body: 'Hello again from before',
+                time: new Date(Date.now() - 60000).toISOString(),
+            });
+            expect(message_with_jid.getOccupant()).toBe(model.getOccupantByNickname('juliet'));
         }),
     );
 

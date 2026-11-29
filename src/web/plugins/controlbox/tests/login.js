@@ -1,4 +1,5 @@
 import { vi } from 'vitest';
+import { userEvent } from 'vitest/browser';
 import mock from '../../../shared/tests/mock.js';
 import converse from '../../../../dist/converse.js';
 
@@ -209,6 +210,10 @@ describe('The Controlbox, while Converse starts up', function () {
             button.blur();
             await u.waitUntil(() => !hint.matches(':popover-open'));
             expect(u.isVisible(hint)).toBe(false);
+
+            // A click focuses the button too, and mustn't dismiss the hint it shows.
+            await userEvent.click(button);
+            await u.waitUntil(() => hint.matches(':popover-open'));
         }),
     );
 });

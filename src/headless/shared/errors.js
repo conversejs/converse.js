@@ -55,11 +55,16 @@ export class StanzaError extends Error {
      * @param {Record<string, any>} [extra] - Extra properties from plugin parsers
      */
     constructor(name, e, extra) {
-        super(e.querySelector('text')?.textContent ?? '');
+        super(name);
         /** @type {ErrorName|'unknown'} */
         this.name = name;
         /** @type {string} */
         this.message = name;
+        /**
+         * What the sender said about the error, in its own words, if anything.
+         * @type {string|null}
+         */
+        this.text = e.querySelector('text')?.textContent ?? null;
         /** @type {ErrorType} */
         this.type = /** @type {ErrorType} */ (e.getAttribute('type'));
         /** @type {Element} */

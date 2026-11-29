@@ -3,6 +3,7 @@ import { __ } from 'i18n';
 import { html } from 'lit';
 import { until } from 'lit/directives/until.js';
 import { _converse, api } from '@converse/headless';
+import 'shared/components/copy-button.js';
 
 import '../styles/occupant.scss';
 
@@ -56,20 +57,30 @@ export default (el) => {
                     width="120"
                 ></converse-avatar>
             </div>
-            <div class="col">
+            <div class="col-12 mt-3">
                 <ul class="occupant-details list-unstyled">
                     <li class="row mb-2">
-                        <div class="col text-start"><strong>${__('Nickname')}:</strong></div>
+                        <div class="col-auto text-start"><strong>${__('Nickname')}:</strong></div>
                         <div class="col text-end">${nick}</div>
                     </li>
                     <li class="row mb-2">
-                        <div class="col text-start"><strong>${__('XMPP Address')}:</strong></div>
+                        <div class="col-auto text-start"><strong>${__('XMPP Address')}:</strong></div>
                         <div class="col text-end">
-                            ${jid ? html`<a href="#" @click="${el.openChat}">${jid}</a>` : ''}
+                            ${
+                                jid
+                                    ? html`<span class="d-inline-flex align-items-center gap-1">
+                                          <a class="text-break" href="#" @click="${el.openChat}">${jid}</a>
+                                          <converse-copy-button
+                                              .text=${jid}
+                                              label="${__('Copy address to clipboard')}"
+                                          ></converse-copy-button>
+                                      </span>`
+                                    : ''
+                            }
                         </div>
                     </li>
                     <li class="row mb-2">
-                        <div class="col text-start"><strong>${__('Affiliation')}:</strong></div>
+                        <div class="col-auto text-start"><strong>${__('Affiliation')}:</strong></div>
                         <div class="col text-end">
                             ${affiliation}&nbsp;
                             ${
@@ -97,7 +108,7 @@ export default (el) => {
                         }
                     </li>
                     <li class="row mb-2">
-                        <div class="col text-start"><strong>${__('Role')}:</strong></div>
+                        <div class="col-auto text-start"><strong>${__('Role')}:</strong></div>
                         <div class="col text-end">
                             ${role}&nbsp;
                             ${
@@ -115,13 +126,22 @@ export default (el) => {
                         ${el.show_role_form ? html`<div class="row mt-2"><converse-muc-role-form jid=${jid} .muc=${muc} role=${role}></converse-muc-role-form></div>` : ''}
                     </li>
                     <li class="row mb-2">
-                        <div class="col text-start"><strong>${__('Hats')}:</strong></div>
+                        <div class="col-auto text-start"><strong>${__('Hats')}:</strong></div>
                         <div class="col text-end">${hats.map((hat) => hat.title).join(', ')}</div>
                     </li>
-                    <li class="row mb-2">
-                        <div class="col text-start"><strong>${__('Occupant Id')}:</strong></div>
-                        <div class="col text-end text-occupant-id">${occupant_id}</div>
-                    </li>
+                    ${
+                        occupant_id
+                            ? html`<li class="row mb-2">
+                                  <div class="col-auto text-start"><strong>${__('Occupant Id')}:</strong></div>
+                                  <div class="col occupant-id-value">
+                                      <span class="text-truncate text-occupant-id" title="${occupant_id}"
+                                          >${occupant_id}</span
+                                      >
+                                      <converse-copy-button .text=${occupant_id}></converse-copy-button>
+                                  </div>
+                              </li>`
+                            : ''
+                    }
                     ${until(add_to_contacts, '')}
                 </ul>
             </div>

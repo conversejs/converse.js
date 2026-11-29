@@ -1,3 +1,5 @@
+import { html } from 'lit';
+import { until } from 'lit/directives/until.js';
 import { _converse, api, converse, Model } from '@converse/headless';
 import { __ } from 'i18n';
 import BaseModal from 'plugins/modal/modal.js';
@@ -28,6 +30,33 @@ export default class OccupantModal extends BaseModal {
 
     renderModal() {
         return tplOccupantModal(this);
+    }
+
+    renderModalFooter() {
+        return html`${until(this.#renderAddToContacts(), '')}`;
+    }
+
+    /**
+     * A footer with a button to add the occupant to the contacts, if they
+     * can be added: their address is known, and they aren't a contact yet.
+     * @returns {Promise<import('lit').TemplateResult|''>}
+     */
+    async #renderAddToContacts() {
+        // In singleton mode there's no roster to add them to.
+        if (api.settings.get('singleton')) return '';
+
+        const model = this.model ?? this.message;
+        const jid = model?.get('jid');
+        const muc = this.model?.collection?.chatroom;
+        const can_see_real_jids = muc?.features.get('nonanonymous') || muc?.getOwnRole() === 'moderator';
+        if (!jid || !can_see_real_jids || jid === _converse.session.get('bare_jid')) return '';
+        if (await api.contacts.get(jid)) return '';
+
+        return html`<div class="modal-footer justify-content-end">
+            <button class="btn btn-primary" type="button" @click=${() => this.addToContacts()}>
+                ${__('Add to Contacts')}
+            </button>
+        </div>`;
     }
 
     /**

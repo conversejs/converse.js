@@ -52,8 +52,6 @@ export default (el) => {
             <a
                 class="change-status"
                 title="${i18n_change_status}"
-                data-toggle="modal"
-                data-target="#changeStatusModal"
                 @click="${(ev) => el.showProfileModal(ev)}"
             >
                 ${

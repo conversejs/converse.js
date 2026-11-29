@@ -185,7 +185,6 @@ export function tplUserDetailsModal(el) {
                 role="tab"
                 @click="${/** @param {MouseEvent} ev */ (ev) => el.switchTab(ev)}"
                 data-name="profile"
-                data-toggle="tab"
                 >${i18n_profile}</a
             >
         </li>`,
@@ -202,7 +201,6 @@ export function tplUserDetailsModal(el) {
                     role="tab"
                     @click="${/** @param {MouseEvent} ev */ (ev) => el.switchTab(ev)}"
                     data-name="edit"
-                    data-toggle="tab"
                     >${ii18n_edit}</a
                 >
             </li>`,
@@ -220,7 +218,6 @@ export function tplUserDetailsModal(el) {
                     role="tab"
                     @click="${/** @param {MouseEvent} ev */ (ev) => el.switchTab(ev)}"
                     data-name="omemo"
-                    data-toggle="tab"
                     >${i18n_omemo}</a
                 >
             </li>`,

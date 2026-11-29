@@ -15,7 +15,6 @@ export function tplRemoveButton(el) {
         role="button"
         @click="${(ev) => el.removeContact(ev)}"
         title="${i18n_remove}"
-        data-toggle="modal"
     >
         <converse-icon class="fa fa-trash-alt" size="1em"></converse-icon>
         ${__('Remove')}
@@ -55,7 +54,6 @@ export function tplDetailsButton(el) {
         role="button"
         @click="${(ev) => el.showUserDetailsModal(ev)}"
         title="${i18n_remove}"
-        data-toggle="modal"
     >
         <converse-icon class="fa fa-id-card" size="1em"></converse-icon>
         ${__('Details')}

@@ -28,7 +28,6 @@ const tplNavigation = (el) => {
                                         href="#about-tabpanel"
                                         aria-controls="about-tabpanel"
                                         role="tab"
-                                        data-toggle="tab"
                                         data-name="about"
                                         @click=${(/** @type {Event} */ ev) => el.switchTab(ev)}
                                         >${i18n_about}</a
@@ -45,7 +44,6 @@ const tplNavigation = (el) => {
                                         href="#commands-tabpanel"
                                         aria-controls="commands-tabpanel"
                                         role="tab"
-                                        data-toggle="tab"
                                         data-name="commands"
                                         @click=${(/** @type {Event} */ ev) => el.switchTab(ev)}
                                         >${i18n_commands}</a
@@ -62,7 +60,6 @@ const tplNavigation = (el) => {
                                         href="#server-tabpanel"
                                         aria-controls="server-tabpanel"
                                         role="tab"
-                                        data-toggle="tab"
                                         data-name="disco"
                                         @click=${(/** @type {Event} */ ev) => el.switchTab(ev)}
                                         >${i18n_services}</a

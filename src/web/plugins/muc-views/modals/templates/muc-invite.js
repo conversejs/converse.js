@@ -30,9 +30,7 @@ export default (el) => {
                 <textarea class="form-control" name="reason"></textarea>
             </fieldset>
 
-            <fieldset>
-                <input type="submit" class="btn btn-primary" value="${i18n_invite}" />
-            </fieldset>
+            <input type="submit" class="btn btn-primary" value="${i18n_invite}" />
         </form>
     `;
 };

@@ -6,7 +6,7 @@ import { __ } from 'i18n';
  */
 export default (el) => {
     const preview = el.preview;
-    return html`<div class="modal-body social-discover">
+    return html`<div class="social-discover">
         <section class="social-discover__section">
             <h4 class="social-discover__heading">${__('Find people to follow')}</h4>
             <p class="form-text text-muted">${__('Scan your contacts for anyone with a social feed.')}</p>

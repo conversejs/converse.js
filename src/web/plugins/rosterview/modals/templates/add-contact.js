@@ -21,7 +21,7 @@ export default (el) => {
     const i18n_xmpp_address = __('XMPP Address');
     const i18n_search_or_address = using_xhr ? __('Search name or XMPP address') : i18n_xmpp_address;
 
-    return html`<div class="modal-body">
+    return html`<div>
         <form class="converse-form add-xmpp-contact" @submit=${(/** @type {Event} */ ev) => el.addContactFromForm(ev)}>
             ${
                 el.contact

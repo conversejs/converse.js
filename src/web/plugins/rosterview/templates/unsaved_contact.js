@@ -15,7 +15,6 @@ function tplAddContactButton(el) {
         role="button"
         @click="${(ev) => el.addContact(ev)}"
         title="${i18n_add_contact}"
-        data-toggle="modal"
     >
         <converse-icon class="fa fa-user-plus" size="1.5em"></converse-icon>
         ${__('Save as contact')}

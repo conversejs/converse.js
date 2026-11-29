@@ -62,7 +62,6 @@ export default (el) => {
                 role="tab"
                 @click="${(ev) => el.switchTab(ev)}"
                 data-name="status"
-                data-toggle="tab"
                 >${i18n_status}</a
             >
         </li>`,
@@ -79,7 +78,6 @@ export default (el) => {
                 role="tab"
                 @click="${(ev) => el.switchTab(ev)}"
                 data-name="profile"
-                data-toggle="tab"
                 >${i18n_profile}</a
             >
         </li>`,
@@ -97,7 +95,6 @@ export default (el) => {
                     role="tab"
                     @click="${(ev) => el.switchTab(ev)}"
                     data-name="passwordreset"
-                    data-toggle="tab"
                     >${ii18n_reset_password}</a
                 >
             </li>`,
@@ -116,7 +113,6 @@ export default (el) => {
                     role="tab"
                     @click="${(ev) => el.switchTab(ev)}"
                     data-name="omemo"
-                    data-toggle="tab"
                     >${i18n_omemo}</a
                 >
             </li>`,

@@ -46,8 +46,6 @@ export default (el) => {
                 role="button"
                 @click="${(/** @type {MouseEvent} */ ev) => el.showAddContactModal(ev)}"
                 title="${i18n_title_add_contact}"
-                data-toggle="modal"
-                data-target="#add-contact-modal"
             >
                 <converse-icon class="fa fa-user-plus" size="1em"></converse-icon>
                 ${i18n_title_add_contact}
@@ -63,8 +61,6 @@ export default (el) => {
                 role="button"
                 @click="${(/** @type {MouseEvent} */ ev) => el.showNewChatModal(ev)}"
                 title="${i18n_title_new_chat}"
-                data-toggle="modal"
-                data-target="#new-chat-modal"
             >
                 <converse-icon class="fa fa-user-plus" size="1em"></converse-icon>
                 ${i18n_title_new_chat}

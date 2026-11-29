@@ -19,6 +19,8 @@
 - `routeToChat` and `routeToRoom` are removed; link to chats with `xmpp:` URIs
 - Stream Management state moved from `_converse.session` to the connection
 - Resource binding is skipped on stream resumption; listen to `streamResumed`
+- Modals no longer fire `*.bs.modal` events; listen to `converse:modal:*`
+- Modals close on `data-converse-dismiss`, no longer on `data-bs-dismiss`
 
 ### Features
 
@@ -57,6 +59,7 @@
 
 ### Fixes
 
+- #1440: Converse no longer clashes with Bootstrap on the hosting page
 - #4132: The emoji picker no longer crashes when emoji.json can't be loaded
 - Credentials that a plugin supplies log in to the account they name
 - `api.send` and `api.sendIQ` refuse to send before login has finished
@@ -100,8 +103,6 @@
 - `dist/converse.js` can be bundled; serve `dist/chunkjs/` and libomemo with it
 - `localforage-webextensionstorage-driver` is no longer a dependency
 - Modals are native dialogs; the back gesture closes them on mobile
-- Modal `*.bs.modal` events are deprecated; listen to `converse:modal:*`
-- Modals close on `data-converse-dismiss`, no longer on `data-bs-dismiss`
 - Menus are native popovers, so scrolling panes no longer clip them
 - `strophe.js` is bumped to 6.0.0 and `@converse/log` to 0.1.0
 

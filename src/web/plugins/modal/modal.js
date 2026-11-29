@@ -16,11 +16,9 @@ import './styles/_modal.scss';
  * `hide` can be cancelled with `preventDefault()`.
  *
  * A click on an element with the `data-converse-dismiss` attribute closes it.
- * Bootstrap's `data-bs-dismiss` isn't used, since a page that runs Bootstrap
- * would then close the dialog itself.
  *
- * The same events are also dispatched under Bootstrap's names
- * (`show.bs.modal` etc.). Those are deprecated and will be removed.
+ * Bootstrap's `data-bs-dismiss` and `*.bs.modal` events aren't used, since a
+ * page that runs Bootstrap would then act on this modal as if it were its own.
  */
 class BaseModal extends CustomElement {
     /**
@@ -188,16 +186,11 @@ class BaseModal extends CustomElement {
     }
 
     /**
-     * Dispatches a lifecycle event under its Converse name and, for the
-     * deprecation period, under Bootstrap's `*.bs.modal` name as well.
      * @param {'show'|'shown'|'hide'|'hidden'} name
      * @returns {boolean} False if a listener called `preventDefault()`.
      */
     #dispatch(name) {
-        const options = { bubbles: true, cancelable: true };
-        const converse_ok = this.dispatchEvent(new Event(`converse:modal:${name}`, options));
-        const bs_ok = this.dispatchEvent(new Event(`${name}.bs.modal`, options));
-        return converse_ok && bs_ok;
+        return this.dispatchEvent(new Event(`converse:modal:${name}`, { bubbles: true, cancelable: true }));
     }
 
     /**

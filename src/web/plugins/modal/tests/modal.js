@@ -15,7 +15,7 @@ describe('A modal', function () {
 
             const counts = /** @type {Record<string, number>} */ ({});
             const count = (/** @type {Event} */ ev) => (counts[ev.type] = (counts[ev.type] ?? 0) + 1);
-            const names = ['shown', 'hide', 'hidden'].flatMap((n) => [`converse:modal:${n}`, `${n}.bs.modal`]);
+            const names = ['shown', 'hide', 'hidden'].map((n) => `converse:modal:${n}`);
             names.forEach((name) => document.addEventListener(name, count));
 
             await userEvent.click(button);

@@ -101,6 +101,7 @@
 - `localforage-webextensionstorage-driver` is no longer a dependency
 - Modals are native dialogs; the back gesture closes them on mobile
 - Modal `*.bs.modal` events are deprecated; listen to `converse:modal:*`
+- Modals close on `data-converse-dismiss`, no longer on `data-bs-dismiss`
 - Menus are native popovers, so scrolling panes no longer clip them
 - `strophe.js` is bumped to 6.0.0 and `@converse/log` to 0.1.0
 

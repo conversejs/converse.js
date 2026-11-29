@@ -15,6 +15,10 @@ import './styles/_modal.scss';
  * `converse:modal:hide` and `converse:modal:hidden` on itself. `show` and
  * `hide` can be cancelled with `preventDefault()`.
  *
+ * A click on an element with the `data-converse-dismiss` attribute closes it.
+ * Bootstrap's `data-bs-dismiss` isn't used, since a page that runs Bootstrap
+ * would then close the dialog itself.
+ *
  * The same events are also dispatched under Bootstrap's names
  * (`show.bs.modal` etc.). Those are deprecated and will be removed.
  */
@@ -57,11 +61,11 @@ class BaseModal extends CustomElement {
             pressed_on_backdrop = ev.target === this.dialog;
         });
 
-        // Buttons marked up to dismiss the modal, as they were for Bootstrap,
-        // and a click on the backdrop close it.
+        // Buttons marked up to dismiss the modal, and a click on the
+        // backdrop, close it.
         this.addEventListener('click', (ev) => {
             const target = /** @type {Element} */ (ev.target);
-            if (target.closest?.('[data-bs-dismiss="modal"]')) {
+            if (target.closest?.('[data-converse-dismiss]')) {
                 this.close();
             } else if (target === this.dialog && pressed_on_backdrop) {
                 this.close();

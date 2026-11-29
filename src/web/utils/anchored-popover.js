@@ -66,6 +66,9 @@ export default class AnchoredPopover {
 
         if (invoker) invoker.popoverTargetElement = el;
 
+        // Popovers on the same anchor share its name, so that placing one
+        // doesn't cut another loose.
+        this.#anchor_name = anchor.style.getPropertyValue('anchor-name') || this.#anchor_name;
         anchor.style.setProperty('anchor-name', this.#anchor_name);
         el.style.setProperty('position-anchor', this.#anchor_name);
         el.style.setProperty('position-area', PLACEMENTS[placement].area);

@@ -341,6 +341,18 @@ describe('Message Reactions (XEP-0444)', function () {
                 await userEvent.keyboard('{Escape}');
                 await u.waitUntil(() => !picker_el.opened);
                 expect(picker_el.querySelector('.reaction-picker')).toBeNull();
+
+                // The actions menu shares the picker's anchor, and still opens beside it.
+                await userEvent.click(toggle_el);
+                const menu = await u.waitUntil(() =>
+                    msg_el.querySelector('.chat-msg__actions .dropdown-menu:popover-open'),
+                );
+                const menu_rect = menu.getBoundingClientRect();
+                const anchor_rect = toggle_el.getBoundingClientRect();
+                const beside =
+                    Math.abs(menu_rect.right - anchor_rect.left) < 1 ||
+                    Math.abs(menu_rect.left - anchor_rect.right) < 1;
+                expect(beside).toBe(true);
             }),
         );
     });

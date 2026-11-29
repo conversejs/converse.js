@@ -117,7 +117,6 @@
     "@rspack/cli": "^2.0.4",
     "@rspack/core": "^2.0.4",
     "@rspack/dev-server": "^2.0.1",
-    "@types/bootstrap": "^5.2.10",
     "@types/lodash-es": "^4.17.12",
     "@types/webappsec-credential-management": "^0.6.8",
     "@typescript/typescript6": "^6.0.2",

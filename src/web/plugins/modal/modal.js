@@ -1,9 +1,7 @@
-import { html } from 'lit';
 import { CustomElement } from 'shared/components/element.js';
 import { ConnectionStateController } from 'shared/connection-state.js';
 import { api, u, Model, log } from '@converse/headless';
 import { isComposing } from 'utils/keyboard.js';
-import { modal_close_button } from './templates/buttons.js';
 import tplModal from './templates/modal.js';
 
 import './styles/_modal.scss';
@@ -145,10 +143,12 @@ class BaseModal extends CustomElement {
     }
 
     /**
+     * The header's close button, Escape and a click on the backdrop close the
+     * modal, so by default it has no footer.
      * @returns {TemplateResult|string}
      */
     renderModalFooter() {
-        return html`<div class="modal-footer">${modal_close_button}</div>`;
+        return '';
     }
 
     render() {

@@ -17,6 +17,8 @@ const SUPPORTS_ANCHOR_POSITIONING = globalThis.CSS?.supports?.('anchor-name', '-
 const PLACEMENTS = {
     // Below the anchor, from its start edge.
     'bottom-start': { area: 'block-end span-inline-end', popper: 'bottom-start' },
+    // Below the anchor, up to its end edge.
+    'bottom-end': { area: 'block-end span-inline-start', popper: 'bottom-end' },
     // Beside the anchor at its start, from its top edge.
     'left-start': { area: 'inline-start span-block-end', popper: 'left-start' },
     // Beside the anchor at its end, centred on it.
@@ -102,7 +104,13 @@ export default class AnchoredPopover {
         this.#popper = createPopper(this.anchor, this.el, {
             strategy: 'fixed',
             placement: PLACEMENTS[this.placement].popper,
-            modifiers: [{ name: 'flip' }, { name: 'offset', options: { offset: [0, 4] } }],
+            modifiers: [
+                { name: 'flip' },
+                { name: 'offset', options: { offset: [0, 4] } },
+                // Placed with top and left, since an animated transform,
+                // such as the reaction picker's, would override Popper's.
+                { name: 'computeStyles', options: { gpuAcceleration: false } },
+            ],
         });
     }
 

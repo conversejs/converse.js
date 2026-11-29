@@ -27,7 +27,10 @@ describe('The pubsub API', function () {
                     ],
                     [
                         errors.ForbiddenError,
-                        stx`<error type='auth'><forbidden xmlns='urn:ietf:params:xml:ns:xmpp-stanzas'/></error>`,
+                        stx`<error type='auth'>
+                            <forbidden xmlns='urn:ietf:params:xml:ns:xmpp-stanzas'/>
+                            <text xmlns='urn:ietf:params:xml:ns:xmpp-stanzas'>Only the owner may configure it</text>
+                        </error>`,
                     ],
                     [
                         errors.ItemNotFoundError,
@@ -56,6 +59,9 @@ describe('The pubsub API', function () {
                     );
                     const e = await promise.catch((e) => e);
                     expect(e instanceof ErrorClass).toBe(true);
+                    expect(e.text).toBe(
+                        ErrorClass === errors.ForbiddenError ? 'Only the owner may configure it' : null,
+                    );
                 }
             }),
         );

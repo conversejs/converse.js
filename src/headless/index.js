@@ -3,7 +3,7 @@ import { _converse, api, constants as shared_constants, i18n, parsers } from './
 import u from './utils/index.js';
 import converse from './shared/api/public.js';
 
-export { Collection, EventEmitter, Model } from '@converse/skeletor';
+export { Collection, EventEmitter, Model, createSignals } from '@converse/skeletor';
 export { Builder, Stanza } from 'strophe.js';
 
 import BaseMessage from './shared/message.js';

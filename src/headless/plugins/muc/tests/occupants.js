@@ -619,7 +619,7 @@ describe('A MUC occupant', function () {
         mock.initConverse(converse, [], {}, async function (_converse) {
             await mock.waitUntilBookmarksReturned(_converse);
             const muc_jid = 'lounge@montague.lit';
-            const members = [{ jid: 'juliet@capulet.lit', nick: 'juliet', affiliation: 'member' }];
+            const members = [{ jid: 'juliet@capulet.lit', nick: 'juliet', affiliation: 'admin' }];
             const model = await mock.openAndEnterMUC(
                 _converse,
                 muc_jid,
@@ -633,6 +633,7 @@ describe('A MUC occupant', function () {
             );
             const juliet = model.getOccupantByNickname('juliet');
             expect(juliet.get('presence')).toBe('offline');
+            expect(juliet.get('affiliation')).toBe('admin');
 
             const { IQ_stanzas } = _converse.api.connection.get();
             IQ_stanzas.splice(0, IQ_stanzas.length);
@@ -640,6 +641,8 @@ describe('A MUC occupant', function () {
             await mock.returnMemberLists(_converse, muc_jid, []);
             await promise;
             expect(model.getOccupantByNickname('juliet')).toBeUndefined();
+            const info = model.messages.filter((m) => m.get('type') === 'info').map((m) => m.get('message'));
+            expect(info).toContain('juliet is no longer an admin of this groupchat');
         }),
     );
 });

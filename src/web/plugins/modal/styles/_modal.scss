@@ -35,6 +35,11 @@ $prefix: 'converse-';
             .converse-form {
                 padding-inline: 0;
             }
+
+            // Space between a form's last field and its submit button.
+            form > [type='submit']:last-child {
+                margin-top: 1rem;
+            }
         }
 
         &:modal {

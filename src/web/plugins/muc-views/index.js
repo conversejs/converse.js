@@ -69,5 +69,6 @@ converse.plugins.add('converse-muc-views', {
         api.listen.on('clearSession', clearRoomsCache);
         api.listen.on('parseMessageForCommands', parseMessageForMUCCommands);
         api.listen.on('confirmDirectMUCInvitation', confirmDirectMUCInvitation);
+        api.listen.on('roomConfigurationRequired', (model) => api.modal.show('converse-muc-config-modal', { model }));
     },
 });

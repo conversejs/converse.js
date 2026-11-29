@@ -206,8 +206,6 @@ describe('The "Groupchats" Add modal', function () {
                 IQ_stanzas.filter((s) => sizzle(`query[xmlns="${Strophe.NS.MUC_OWNER}"]`, s).length).pop(),
             );
 
-            spyOn(muc, 'sendConfiguration').and.callThrough();
-
             expect(iq).toEqualStanza(stx`
                 <iq id="${iq.getAttribute('id')}" to="${muc_jid}" type="get" xmlns="jabber:client">
                     <query xmlns="http://jabber.org/protocol/muc#owner"/>
@@ -257,9 +255,12 @@ describe('The "Groupchats" Add modal', function () {
                 ),
             );
 
-            await u.waitUntil(() => muc.sendConfiguration.calls.count() === 1);
-
-            const sent_stanza = IQ_stanzas.filter((s) => s.getAttribute('type') === 'set').pop();
+            const sent_stanza = await u.waitUntil(() =>
+                IQ_stanzas.filter(
+                    (s) =>
+                        s.getAttribute('type') === 'set' && sizzle(`query[xmlns="${Strophe.NS.MUC_OWNER}"]`, s).length,
+                ).pop(),
+            );
             expect(sizzle('field[var="muc#roomconfig_roomname"] value', sent_stanza).pop().textContent.trim()).toBe(
                 'The Lounge',
             );

@@ -53,6 +53,7 @@
 - New hooks for plugins: `getComposerPanels` and `getAttachmentMenuItems`
 - New `api.connection.remembered()`, `api.connection.retry()`
 - New `api.notifications.isNotable()` and `api.promises.renew()`
+- New `api.rooms.config`, `api.rooms.exists` and `api.rooms.destroy`
 - `api.send` returns whether it sent; `api.settings.extend` can deep-merge
 
 ### Fixes
@@ -89,6 +90,7 @@
 - Fewer vCard fetches on session resumption and on groupchat presences
 - A rejected write to browser extension storage now fires an `error` event
 - A daemon that lost a simultaneous start no longer takes over later
+- `auto_configure` refuses room settings the server lacks, rather than drop them
 - Five documented configuration defaults, such as `theme`, are corrected
 - Rejoining a groupchat no longer lists the same occupant twice
 

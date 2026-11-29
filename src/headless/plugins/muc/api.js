@@ -74,6 +74,9 @@ const rooms = {
      *     For a list of configuration values that can be passed in, refer to these values
      *     in the [XEP-0045 MUC specification](https://xmpp.org/extensions/xep-0045.html#registrar-formtype-owner).
      *     The values should be named without the `muc#roomconfig_` prefix.
+     *     They're checked against the room's configuration form, as by {@link api.rooms.config.set}:
+     *     if the server lacks a setting, or doesn't take a value, nothing is set, and the
+     *     configuration form is shown instead.
      * @param {boolean} [attrs.minimized] A boolean, indicating whether the room should be opened minimized or not.
      * @param {boolean} [force=false] - By default, a minimized
      *   room won't be maximized (in `overlayed` view mode) and in

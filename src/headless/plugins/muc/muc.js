@@ -32,7 +32,7 @@ import {
     PAUSED,
     PRES_SHOW_VALUES,
 } from '../../shared/constants.js';
-import { Strophe, Stanza, $build } from 'strophe.js';
+import { Strophe, Stanza } from 'strophe.js';
 import { TimeoutError, ItemNotFoundError, StanzaError } from '../../shared/errors.js';
 import { computeAffiliationsDelta, setAffiliations, getAffiliationList } from './affiliations/utils.js';
 import { initStorage, createStore } from '../../utils/storage.js';
@@ -1101,15 +1101,7 @@ class MUC extends ModelWithVCard(ModelWithMessages(ColorAwareModel(ChatBoxBase))
      * @param {string} [new_jid] - The JID of the new groupchat which replaces this one.
      */
     sendDestroyIQ(reason, new_jid) {
-        const iq = stx`
-            <iq to="${this.get('jid')}" type="set" xmlns="jabber:client">
-                <query xmlns="${Strophe.NS.MUC_OWNER}">
-                    <destroy ${new_jid ? Stanza.unsafeXML(`jid="${Strophe.xmlescape(new_jid)}"`) : ''}>
-                        ${reason ? stx`<reason>${reason}</reason>` : ''}
-                    </destroy>
-                </query>
-            </iq>`;
-        return api.sendIQ(iq);
+        return api.rooms.destroy(this.get('jid'), { reason, new_jid });
     }
 
     /**
@@ -1553,49 +1545,16 @@ class MUC extends ModelWithVCard(ModelWithMessages(ColorAwareModel(ChatBoxBase))
     }
 
     /**
-     * Given a <field> element, return a copy with a <value> child if
-     * we can find a value for it in this rooms config.
-     * @param {Element} field
-     * @returns {Element}
+     * Configures the groupchat with the settings in its `roomconfig`
+     * attribute, as {@link api.rooms.config.set} does: a setting that isn't
+     * in the configuration form, or a value its field doesn't take, is
+     * refused, and nothing is sent. The form is submitted even if it changes
+     * nothing, which unlocks a groupchat we've just created.
+     * @returns {Promise<import('./types').RoomConfigurationChange>}
+     * @throws {import('./owner/utils.js').RoomSettingsError} If any setting won't do
      */
-    addFieldValue(field) {
-        const type = field.getAttribute('type');
-        if (type === 'fixed') {
-            return field;
-        }
-        const fieldname = field.getAttribute('var').replace('muc#roomconfig_', '');
-        const config = this.get('roomconfig');
-        if (fieldname in config) {
-            let values;
-            switch (type) {
-                case 'boolean':
-                    values = [config[fieldname] ? 1 : 0];
-                    break;
-                case 'list-multi':
-                    values = config[fieldname];
-                    break;
-                default:
-                    values = [config[fieldname]];
-            }
-            field.innerHTML = values.map((v) => $build('value').t(v)).join('');
-        }
-        return field;
-    }
-
-    /**
-     * Automatically configure the groupchat based on this model's
-     * 'roomconfig' data.
-     * @returns {Promise<Element>}
-     * Returns a promise which resolves once a response IQ has
-     * been received.
-     */
-    async autoConfigureChatRoom() {
-        const stanza = await this.fetchRoomConfiguration();
-        const fields = sizzle('field', stanza);
-        const configArray = fields.map((f) => this.addFieldValue(f));
-        if (configArray.length) {
-            return this.sendConfiguration(configArray);
-        }
+    autoConfigureChatRoom() {
+        return api.rooms.config.set(this.get('jid'), this.get('roomconfig') ?? {}, { force: true });
     }
 
     /**
@@ -3170,9 +3129,11 @@ class MUC extends ModelWithVCard(ModelWithMessages(ColorAwareModel(ChatBoxBase))
      * Called when our join created the groupchat, which the server keeps
      * locked until its owner (us) configures it. The groupchat is configured
      * from its `roomconfig` if `auto_configure` is set, else given the server's
-     * defaults if `muc_instant_rooms` is set, else the configuration form is
-     * shown. Override it to decide differently, for example to cancel the
-     * configuration, which destroys the groupchat.
+     * defaults if `muc_instant_rooms` is set, else `roomConfigurationRequired`
+     * is triggered, for a UI to show the configuration form. It's triggered too
+     * if `roomconfig` has a setting the server doesn't take. With nothing
+     * listening, the groupchat stays locked. Override it to decide differently,
+     * for example to cancel the configuration, which destroys the groupchat.
      *
      * It's called synchronously once the groupchat has been entered, in the
      * same tick as the `change:connection_status` event that says so.
@@ -3180,13 +3141,27 @@ class MUC extends ModelWithVCard(ModelWithMessages(ColorAwareModel(ChatBoxBase))
      */
     async onCreated() {
         if (this.get('auto_configure')) {
-            await this.autoConfigureChatRoom().then(() => this.refreshDiscoInfo());
+            const configured = await this.autoConfigureChatRoom().then(
+                () => true,
+                (e) => {
+                    log.error(e);
+                    return false;
+                },
+            );
+            if (configured) return this.refreshDiscoInfo();
         } else if (api.settings.get('muc_instant_rooms')) {
             // Accept default configuration
             await this.sendConfiguration().then(() => this.refreshDiscoInfo());
-        } else {
-            api.modal.show('converse-muc-config-modal', { model: this });
+            return;
         }
+        /**
+         * Triggered when a groupchat we created is still locked, and needs
+         * its owner to configure it.
+         * @event _converse#roomConfigurationRequired
+         * @type {MUC}
+         * @example _converse.api.listen.on('roomConfigurationRequired', (room) => { ... });
+         */
+        api.trigger('roomConfigurationRequired', this);
     }
 
     /**

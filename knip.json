@@ -18,7 +18,14 @@
       "project": ["src/**/*.{js,ts,scss,sass}!", "!src/web/types/**"],
       "includeSubpathExports": true,
       "ignoreUnresolved": ["../../../../dist/converse.js"],
-      "ignoreDependencies": ["@converse/skeletor", "strophe.js", "lit-html", "@vitest/browser", "clean-css-cli"],
+      "ignoreDependencies": [
+        "@converse/skeletor",
+        "strophe.js",
+        "lit-html",
+        "@vitest/browser",
+        "clean-css-cli",
+        "bootstrap"
+      ],
       "rspack": {
         "config": ["rspack/rspack.*.js"]
       },

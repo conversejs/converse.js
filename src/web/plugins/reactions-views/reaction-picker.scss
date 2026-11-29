@@ -28,10 +28,9 @@ converse-reaction-picker {
 }
 
 .reaction-picker {
-    position: absolute;
-    z-index: 1000;
     width: max-content;
     pointer-events: auto;
+    color: var(--text-color);
 
     /* Match Bootstrap .dropdown-menu appearance */
     background: var(--background-color);
@@ -44,11 +43,6 @@ converse-reaction-picker {
     gap: 4px;
     animation: popIn 0.3s cubic-bezier(0.34, 1.56, 0.64, 1) forwards;
     transform-origin: top right;
-
-    /* Shifted left to avoid screen edge overflow */
-    &.shifted {
-        right: 0;
-    }
 
     &.popular {
         flex-direction: row;
@@ -110,51 +104,12 @@ converse-reaction-picker {
         min-width: 18rem;
         max-width: 22rem;
 
-        /* Fallback positioning for browsers without CSS anchor positioning */
-        position: absolute;
-        top: calc(100% + 8px);
-        left: 0;
-        z-index: 1000;
-
-        /* CSS Anchor Positioning (modern browsers) */
-        /* Anchor name defined in inline style of the button */
-        position-area: bottom span-right;
-        position-try-fallbacks:
-            flip-block,
-            flip-inline,
-            bottom span-left;
-        margin-top: 8px;
-
-        /* Bootstrap toggles "show" class to display */
         &.show {
             display: block;
         }
 
         li {
             width: 100%;
-        }
-    }
-
-    &.dropup {
-        top: auto;
-        bottom: 100%;
-        right: 0 !important;
-        left: auto !important;
-        margin-bottom: 8px;
-        transform-origin: bottom right;
-
-        .dropdown-menu {
-            top: auto;
-            bottom: calc(100% + 8px);
-            margin-top: 0;
-            margin-bottom: 8px;
-
-            /* CSS Anchor Positioning (modern browsers) */
-            position-area: top span-right;
-            position-try-fallbacks:
-                flip-block,
-                flip-inline,
-                top span-left;
         }
     }
 }

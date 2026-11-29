@@ -15,7 +15,7 @@ export default (el) => {
     };
 
     return html`
-        <div class="reaction-picker popular ${el.dropup ? 'dropup' : ''} ${el.shifted ? 'shifted' : ''}">
+        <div class="reaction-picker popular">
             ${until(renderReactions(), html``)}
             <converse-emoji-picker-dropdown
                 .message_model=${el.model}

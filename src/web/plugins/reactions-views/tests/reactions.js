@@ -1,3 +1,4 @@
+import { userEvent } from 'vitest/browser';
 import mock from '../../../shared/tests/mock.js';
 import converse from '../../../../dist/converse.js';
 
@@ -299,7 +300,7 @@ describe('Message Reactions (XEP-0444)', function () {
 
     describe('reaction picker', function () {
         it(
-            'closes when the user clicks outside it',
+            'opens under the actions button and closes on a click outside and on Escape',
             mock.initConverse(converse, ['chatBoxesFetched'], { popular_emojis }, async function (_converse) {
                 await mock.waitForRoster(_converse, 'current', 1);
                 const contact_jid = mock.cur_names[0].replace(/ /g, '.').toLowerCase() + '@montague.lit';
@@ -315,65 +316,31 @@ describe('Message Reactions (XEP-0444)', function () {
                         <body>Open picker test</body>
                     </message>`,
                 );
-                await u.waitUntil(() => view.querySelectorAll('.chat-msg__text').length);
-
-                // Open the reaction picker
                 const msg_el = await u.waitUntil(() => view.querySelector('.chat-msg[data-msgid="picker-close-msg"]'));
                 const toggle_el = await u.waitUntil(() =>
                     msg_el.querySelector('converse-message-actions converse-dropdown .dropdown-toggle'),
                 );
-                toggle_el.click();
-                const action_el = await u.waitUntil(() => msg_el.querySelector('.chat-msg__action-reaction'));
-                action_el.click();
-                const picker_el = await u.waitUntil(() => msg_el.querySelector('converse-reaction-picker'));
-                await u.waitUntil(() => picker_el.opened);
-                expect(picker_el.opened).toBeTrue();
+                const picker_el = msg_el.querySelector('converse-reaction-picker');
 
-                // Simulate a click outside the picker — the document listener attached by
-                // updated() should call close(). Wait for requestAnimationFrame to attach
-                // the listener before dispatching the outside click.
-                await new Promise((resolve) => requestAnimationFrame(resolve));
-                document.body.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+                const openPicker = async () => {
+                    await userEvent.click(toggle_el);
+                    await userEvent.click(msg_el.querySelector('.chat-msg__action-reaction'));
+                    return u.waitUntil(() => picker_el.querySelector('.reaction-picker:popover-open'));
+                };
+
+                const popup = await openPicker();
+                const popup_rect = popup.getBoundingClientRect();
+                const toggle_rect = toggle_el.getBoundingClientRect();
+                expect(Math.abs(popup_rect.right - toggle_rect.right)).toBeLessThan(1);
+                expect(popup_rect.top).toBeGreaterThanOrEqual(toggle_rect.bottom - 0.5);
+
+                await userEvent.click(view.querySelector('.chat-content'), { position: { x: 5, y: 5 } });
                 await u.waitUntil(() => !picker_el.opened);
-                expect(picker_el.opened).toBeFalse();
-            }),
-        );
 
-        it(
-            'stops listening for clicks once it has been removed',
-            mock.initConverse(converse, ['chatBoxesFetched'], { popular_emojis }, async function (_converse) {
-                await mock.waitForRoster(_converse, 'current', 1);
-                const contact_jid = mock.cur_names[0].replace(/ /g, '.').toLowerCase() + '@montague.lit';
-                await mock.openChatBoxFor(_converse, contact_jid);
-                const view = _converse.chatboxviews.get(contact_jid);
-
-                await _converse.handleMessageStanza(
-                    stx`<message xmlns="jabber:client"
-                                from="${contact_jid}"
-                                to="${_converse.jid}"
-                                type="chat"
-                                id="picker-removed-msg">
-                        <body>Removed picker test</body>
-                    </message>`,
-                );
-                const msg_el = await u.waitUntil(() =>
-                    view.querySelector('.chat-msg[data-msgid="picker-removed-msg"]'),
-                );
-                const toggle_el = await u.waitUntil(() =>
-                    msg_el.querySelector('converse-message-actions converse-dropdown .dropdown-toggle'),
-                );
-                toggle_el.click();
-                const action_el = await u.waitUntil(() => msg_el.querySelector('.chat-msg__action-reaction'));
-                action_el.click();
-                const picker_el = await u.waitUntil(() => msg_el.querySelector('converse-reaction-picker'));
-                await u.waitUntil(() => picker_el.opened);
-                await new Promise((resolve) => requestAnimationFrame(resolve));
-
-                picker_el.remove();
-                // The click handler starts by checking whether the click was inside.
-                const contains = vi.spyOn(picker_el, 'contains');
-                document.body.dispatchEvent(new MouseEvent('click', { bubbles: true }));
-                expect(contains).not.toHaveBeenCalled();
+                await openPicker();
+                await userEvent.keyboard('{Escape}');
+                await u.waitUntil(() => !picker_el.opened);
+                expect(picker_el.querySelector('.reaction-picker')).toBeNull();
             }),
         );
     });

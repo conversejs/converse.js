@@ -13,4 +13,4 @@ export type XFormFieldOptions = {
 };
 
 /** Where an anchored popover goes, relative to its anchor. */
-export type AnchoredPlacement = 'bottom-start' | 'left-start' | 'right';
+export type AnchoredPlacement = 'bottom-start' | 'bottom-end' | 'left-start' | 'right';

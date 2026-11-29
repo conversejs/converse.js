@@ -284,6 +284,9 @@ class BaseModal extends CustomElement {
 
     async show() {
         await this.initialized;
+        // `api.modal.show()` may have given an open modal new properties,
+        // such as a new `state`, which aren't reactive.
+        this.requestUpdate();
         await this.updateComplete;
         const dialog = this.dialog;
         if (!dialog || dialog.open || !this.#dispatch('show')) return;

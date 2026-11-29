@@ -2,4 +2,19 @@ converse-muc-occupant-modal {
     .text-occupant-id {
         font-size: 0.75rem;
     }
+
+    // Columns shrink to fit, so that a long value is cut short or wraps
+    // rather than pushing the details below the avatar.
+    .col {
+        min-width: 0;
+    }
+
+    // An opaque ID that's only ever copied: one line, cut short if need be.
+    .occupant-id-value {
+        display: flex;
+        align-items: center;
+        justify-content: flex-end;
+        gap: 0.25rem;
+        min-width: 0;
+    }
 }

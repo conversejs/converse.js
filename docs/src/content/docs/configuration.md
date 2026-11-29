@@ -670,6 +670,7 @@ If `true`, links to 3rd party media sites, such as Spotify will be turned into e
 <!-- -->
 
     {
+      "popular": ":star:",
       "smileys": ":grinning:",
       "people": ":thumbsup:",
       "activity": ":soccer:",
@@ -696,13 +697,16 @@ To enable the `custom` category, set it to one of the keys under the `custom` se
 
 You can also listen for the `loadEmojis` hook, that allows you to modify `emojis.json` at runtime.
 
-### emoji_categories_label
+<a id="emoji_categories_label"></a>
+
+### emoji_category_labels
 
 - Default:
 
 <!-- -->
 
     {
+      "popular": "Frequently used",
       "smileys": "Smileys and emotions",
       "people": "People",
       "activity": "Activities",
@@ -715,7 +719,7 @@ You can also listen for the `loadEmojis` hook, that allows you to modify `emojis
       "custom": "Stickers"
     }
 
-This setting lets you pass in the text value that goes into the <span class="title-ref">title</span> attribute for the emoji categories. These strings will be translated, but for your custom text to be translatable, you'll need to wrap it in <span class="title-ref">\_\_()</span>\` somewhere in your own code.
+This setting lets you set the labels of the emoji categories. They are shown as the category headings in the emoji picker and in the `title` attribute of the category tabs. These strings will be translated, but for your custom text to be translatable, you'll need to wrap it in `__()` somewhere in your own code.
 
 ### emoji_image_path
 
@@ -862,7 +866,7 @@ If the given value is negative or `0`, this feature is disabled.
 
 - Default: `null`
 
-Any URL in a message that matches the regex in this setting will be considered an image and rendered, if [show_images_inline](#show_images_inline) is set to `true`. If the image cannot be rendered, a hyperlink will be rendered instead.
+Any URL in a message that matches the regex in this setting will be considered an image and rendered, if [render_media](#render_media) allows it. If the image cannot be rendered, a hyperlink will be rendered instead.
 
 For example, to render Imgur images inline, you can use the following regex: `/^https?:\/\/(?:www.)?(?:imgur\.com\/\w{7})\/?$/i`
 
@@ -1777,14 +1781,6 @@ Requires the <span class="title-ref">src/converse-notification.js</span> plugin.
 - Default: `true`
 
 Whether chat messages should also render the author's avatar.
-
-### show_images_inline
-
-- Default: `true`
-
-If set to `false`, images won't be rendered in chats, instead only their links will be shown.
-
-Users will however still have the ability to render individual images via the message actions dropdown. If you want to disallow users from doing so, set the `allowed_image_domains` option to an empty array `[]`.
 
 ### show_retraction_warning
 

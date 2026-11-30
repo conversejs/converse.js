@@ -284,7 +284,8 @@ class MUC extends ModelWithVCard(ModelWithMessages(ColorAwareModel(ChatBoxBase))
         // Set this early, so we don't rejoin in onHiddenChange.
         // Reset `mam_initialized` too: we're entering afresh, so the post-entry
         // history fetch hasn't happened yet (see MUCSession defaults).
-        this.session.save({ connection_status: ROOMSTATUS.CONNECTING, mam_initialized: false });
+        // Clear `was_entered`, so that it isn't carried over to a later reconnection.
+        this.session.save({ connection_status: ROOMSTATUS.CONNECTING, mam_initialized: false, was_entered: false });
         // So that a join still looking the MUC up isn't taken for an unanswered one.
         this.#heard_at = Date.now();
 
@@ -528,7 +529,15 @@ class MUC extends ModelWithVCard(ModelWithMessages(ColorAwareModel(ChatBoxBase))
 
     async onReconnection() {
         log.info(`MUC ${this.get('jid')} onReconnection called, status: ${this.session.get('connection_status')}`);
-        await this.rejoin();
+        const was_entered = !!this.session.get('was_entered');
+        this.session.save('was_entered', false);
+        if (was_entered && api.connection.get().hasResumed()) {
+            // The resumed stream kept us in the MUC, and brings what we missed.
+            this.registerHandlers();
+            this.session.save('connection_status', ROOMSTATUS.ENTERED);
+        } else {
+            await this.rejoin();
+        }
         this.announceReconnection();
     }
 

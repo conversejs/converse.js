@@ -2,9 +2,10 @@ import _converse from '../../shared/_converse.js';
 import api from '../../shared/api/index.js';
 import converse from '../../shared/api/public.js';
 import log from '@converse/log';
+import { sendPing } from '../../shared/actions.js';
 import { setLastStanzaDate } from './utils.js';
 
-const { Strophe, u, stx } = converse.env;
+const { Strophe, u } = converse.env;
 
 export default {
     /**
@@ -30,15 +31,7 @@ export default {
         setLastStanzaDate(new Date());
         const bare_jid = _converse.session.get('bare_jid');
         jid = jid || Strophe.getDomainFromJid(bare_jid);
-        const iq = stx`
-            <iq type="get"
-                to="${jid}"
-                id="${u.getUniqueId('ping')}"
-                xmlns="jabber:client">
-                <ping xmlns="${Strophe.NS.PING}"></ping>
-            </iq>`;
-
-        const result = await api.sendIQ(iq, timeout || 10000, false);
+        const result = await sendPing(jid, timeout || 10000);
         if (result === null) {
             log.warn(`Timeout while pinging ${jid}`);
             if (jid === Strophe.getDomainFromJid(bare_jid)) {

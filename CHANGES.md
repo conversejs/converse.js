@@ -60,6 +60,7 @@
 - New `MUC.onCreated()`, called when our join created the groupchat, to override
 - New `api.rooms.config`, `exists`, `destroy` and `api.rooms.affiliations.grant`
 - `api.send` returns whether it sent; `api.settings.extend` can deep-merge
+- `muc_ping_interval` checks that silent groupchats still have us (XEP-0410)
 
 ### Fixes
 
@@ -70,6 +71,7 @@
 - Reconnecting no longer gives up when a retry fails before login
 - A failed connection is retried over the other transport, if configured
 - `connected`, not `reconnected`, fires when the first connection is a retry
+- A groupchat that has dropped us is rejoined, also when it says so only later
 - No password reset tab for logins without a password, such as anonymous
 - An open dialog no longer stays on screen after logging out
 - Logging out on a trusted device kept the chats open

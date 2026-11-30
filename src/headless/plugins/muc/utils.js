@@ -118,6 +118,38 @@ export function disconnectChatRooms() {
         .forEach((m) => m.session.save({ 'connection_status': converse.ROOMSTATUS.DISCONNECTED }));
 }
 
+let keep_entered_timer;
+
+/**
+ * Checks every so often that we're still in the MUCs we've entered, if
+ * `muc_ping_interval` is set.
+ */
+export function startKeepingEntered() {
+    stopKeepingEntered();
+    const interval = api.settings.get('muc_ping_interval');
+    if (!(interval > 0)) return;
+
+    // Caught, as an unhandled rejection would end a Node.js process.
+    keep_entered_timer = setInterval(
+        () => keepRoomsEntered().catch((e) => log.error(e)),
+        Math.min(interval, 60) * 1000,
+    );
+    // Mustn't keep Node.js running.
+    keep_entered_timer.unref?.();
+}
+
+export function stopKeepingEntered() {
+    clearInterval(keep_entered_timer);
+}
+
+async function keepRoomsEntered() {
+    if (!api.connection.authenticated()) return;
+
+    const silence = api.settings.get('muc_ping_interval') * 1000;
+    const rooms = /** @type {import('./muc.js').default[]} */ (await api.rooms.get());
+    rooms.filter((room) => room.session).forEach((room) => room.keepEntered(silence).catch((e) => log.error(e)));
+}
+
 export async function onWindowStateChanged() {
     if (!isAppHidden() && api.connection.authenticated()) {
         const rooms = await api.rooms.get();

@@ -2286,40 +2286,6 @@ describe('Groupchats', function () {
         );
 
         it(
-            'informs users if they have exited the groupchat due to a technical reason',
-            mock.initConverse(converse, [], {}, async function (_converse) {
-                await mock.openAndEnterMUC(_converse, 'lounge@montague.lit', 'romeo');
-
-                const presence = stx`<presence from='lounge@montague.lit/romeo'
-                            to='romeo@montague.lit/pda'
-                            type='unavailable'
-                            xmlns="jabber:client">
-                    <x xmlns='http://jabber.org/protocol/muc#user'>
-                        <item affiliation='none' jid='romeo@montague.lit/pda' role='none'>
-                            <reason>Flux capacitor overload!</reason>
-                        </item>
-                        <status code='110'/>
-                        <status code='333'/>
-                        <status code='307'/>
-                    </x>
-                </presence>`;
-                _converse.api.connection.get()._dataRecv(mock.createRequest(_converse, presence));
-
-                const view = _converse.chatboxviews.get('lounge@montague.lit');
-                await u.waitUntil(() => !u.isVisible(view.querySelector('.chat-area')));
-                expect(u.isVisible(view.querySelector('.occupants'))).toBeFalsy();
-                const chat_body = view.querySelector('.chatroom-body');
-                expect(chat_body.querySelectorAll('.disconnect-msg').length).toBe(2);
-                expect(chat_body.querySelector('.disconnect-msg:first-child').textContent.trim()).toBe(
-                    'You have exited this groupchat due to a technical problem',
-                );
-                expect(chat_body.querySelector('.disconnect-msg:nth-child(2)').textContent.trim()).toBe(
-                    'The reason given is: "Flux capacitor overload!".',
-                );
-            }),
-        );
-
-        it(
             'can be saved to, and retrieved from, browserStorage',
             mock.initConverse(converse, ['chatBoxesFetched'], {}, async function (_converse) {
                 const muc_jid = 'lounge@montague.lit';

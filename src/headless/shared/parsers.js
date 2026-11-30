@@ -17,6 +17,15 @@ const { dayjs } = converse.env;
 const { NS } = Strophe;
 
 /**
+ * @param {Element} error - An `<error>` element
+ * @returns {string|undefined} Its defined condition, such as `item-not-found`
+ */
+export function getErrorCondition(error) {
+    return Array.from(error?.children ?? []).find((c) => c.namespaceURI === NS.STANZAS && c.nodeName !== 'text')
+        ?.nodeName;
+}
+
+/**
  * @param {Element|Error|null} stanza - The stanza to be parsed. As a convenience,
  * an Error element can be passed in as well, so that this function can be
  * called in a catch block without first checking if a stanza or Error

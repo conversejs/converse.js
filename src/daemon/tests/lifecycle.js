@@ -198,6 +198,7 @@ describe('The daemon', () => {
             pid: process.pid,
             started: expect.any(String),
             uptime: expect.any(Number),
+            rooms: [],
         });
         expect(Date.now() - Date.parse(status.started)).toBeLessThan(10000);
     });

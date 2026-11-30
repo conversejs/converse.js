@@ -46,8 +46,9 @@ export const DAEMON_COMMANDS = {
         description:
             'Show whether the daemon is connected, as which JID, its pid, for how long it has ' +
             'been running, and the socket it was reached on, which tells a daemon on another host, ' +
-            "through a tunnel, from a local one. The JID is who you are to others. This doesn't " +
-            'start the daemon.\n\n' +
+            'through a tunnel, from a local one. The JID is who you are to others. It also names ' +
+            "the rooms the daemon is meant to be in but isn't, for example because a room dropped " +
+            "it and it hasn't got back in yet. This doesn't start the daemon.\n\n" +
             'With --all, list every running daemon instead, one line per account: its name, the JID ' +
             'it was started as, its pid and for how long it has been running.',
         options: [flag('all', "List every account's running daemon")],
@@ -90,6 +91,9 @@ async function printStatus(ctx, spawn) {
         let state = 'disconnected';
         if (status.connected) state = status.authenticated === false ? 'logging in' : `connected as ${status.jid}`;
         ctx.out(`${state}, pid ${status.pid}, up ${formatDuration(status.uptime)}, on ${ctx.socket_path}\n`);
+        // Older daemons don't say.
+        const left_out = (status.rooms ?? []).filter((room) => !room.entered).map((room) => room.jid);
+        if (left_out.length) ctx.out(`not in ${left_out.join(', ')}\n`);
     }
     return EXIT.OK;
 }

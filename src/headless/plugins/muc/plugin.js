@@ -36,6 +36,8 @@ import {
     onStatusInitialized,
     onWindowStateChanged,
     registerDirectInvitationHandler,
+    startKeepingEntered,
+    stopKeepingEntered,
 } from './utils.js';
 import { computeAffiliationsDelta } from './affiliations/utils.js';
 import {
@@ -103,6 +105,9 @@ converse.plugins.add('converse-muc', {
             muc_history_max_stanzas: undefined,
             muc_instant_rooms: true,
             muc_nickname_from_jid: false,
+            // Seconds of silence from a MUC after which we check, with a XEP-0410 self-ping,
+            // that we're still in it. Also how long a join may go unanswered. 0 turns it off.
+            muc_ping_interval: 0,
             // The JID of a XEP-0433 channel search service. Set to an empty string to disable search.
             muc_search_service: 'api@search.jabber.network',
             muc_send_probes: false,
@@ -209,6 +214,12 @@ converse.plugins.add('converse-muc', {
         api.listen.on('chatBoxesFetched', autoJoinRooms);
         api.listen.on('connected', enterOfflineRooms);
         api.listen.on('disconnected', disconnectChatRooms);
+        api.listen.on('connected', startKeepingEntered);
+        api.listen.on('reconnected', startKeepingEntered);
+        api.listen.on('disconnected', stopKeepingEntered);
+        api.settings.listen.on('change:muc_ping_interval', () => {
+            if (api.connection.authenticated()) startKeepingEntered();
+        });
         api.listen.on('statusInitialized', onStatusInitialized);
         api.listen.on('parsePresence', onParsePresence);
 

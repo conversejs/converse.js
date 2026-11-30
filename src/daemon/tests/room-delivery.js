@@ -202,6 +202,8 @@ describe('A send to a room', () => {
     it('fails a send that the room answers with not-acceptable as one to a room we are not in', async () => {
         daemon.setRoomEcho(false);
         const n = countSent();
+        // Those after this send's, rather than one from being removed from the room before.
+        const pings = daemon.connection.sent_stanzas.length;
         const sending = client.request('messages.send', { to: GARDEN, body: 'Hello?' });
         await sentToRoom(n + 1);
         const id = lastSent().getAttribute('id');
@@ -211,9 +213,11 @@ describe('A send to a room', () => {
             </message>`);
         // Headless pings the room, which still answers for us.
         const ping = await u.waitUntil(() =>
-            daemon.connection.sent_stanzas.find(
-                (s) => s.nodeName === 'iq' && s.getAttribute('to') === `${GARDEN}/romeo` && s.querySelector('ping'),
-            ),
+            daemon.connection.sent_stanzas
+                .slice(pings)
+                .find(
+                    (s) => s.nodeName === 'iq' && s.getAttribute('to') === `${GARDEN}/romeo` && s.querySelector('ping'),
+                ),
         );
         daemon.receive(stx`
             <iq xmlns="jabber:client" type="result" from="${GARDEN}/romeo" to="${JID}" id="${ping.getAttribute('id')}"/>`);

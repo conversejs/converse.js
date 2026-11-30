@@ -36,12 +36,12 @@ import { Strophe, Stanza } from 'strophe.js';
 import { TimeoutError, ItemNotFoundError, StanzaError } from '../../shared/errors.js';
 import { computeAffiliationsDelta, setAffiliations, getAffiliationList } from './affiliations/utils.js';
 import { initStorage, createStore } from '../../utils/storage.js';
-import { getStanzaIDsByJID, isArchived, parseErrorStanza } from '../../shared/parsers.js';
+import { getErrorCondition, getStanzaIDsByJID, isArchived, parseErrorStanza } from '../../shared/parsers.js';
 import { getUniqueId } from '../../utils/index.js';
 import { safeSave } from '../../utils/init.js';
 import { isUniView } from '../../utils/session.js';
 import { parseMUCMessage, parseMUCPresence } from './parsers.js';
-import { sendMarker } from '../../shared/actions.js';
+import { sendMarker, sendPing } from '../../shared/actions.js';
 import ChatBoxBase from '../../shared/chatbox.js';
 import ColorAwareModel from '../../shared/color.js';
 import ModelWithMessages from '../../shared/model-with-messages.js';
@@ -57,6 +57,9 @@ const DISCO_INFO_TIMEOUT_ON_JOIN = 30000;
  * Represents a groupchat conversation.
  */
 class MUC extends ModelWithVCard(ModelWithMessages(ColorAwareModel(ChatBoxBase))) {
+    /** When we last heard from the MUC, or sent it our join presence. */
+    #heard_at = 0;
+
     /**
      * @typedef {import('../../shared/message.js').default} BaseMessage
      * @typedef {import('./message.js').default} MUCMessage
@@ -282,6 +285,8 @@ class MUC extends ModelWithVCard(ModelWithMessages(ColorAwareModel(ChatBoxBase))
         // Reset `mam_initialized` too: we're entering afresh, so the post-entry
         // history fetch hasn't happened yet (see MUCSession defaults).
         this.session.save({ connection_status: ROOMSTATUS.CONNECTING, mam_initialized: false });
+        // So that a join still looking the MUC up isn't taken for an unanswered one.
+        this.#heard_at = Date.now();
 
         const result = await this.refreshDiscoInfo({ timeout: DISCO_INFO_TIMEOUT_ON_JOIN });
         const is_new = result instanceof ItemNotFoundError;
@@ -296,6 +301,7 @@ class MUC extends ModelWithVCard(ModelWithMessages(ColorAwareModel(ChatBoxBase))
             return;
         }
         log.info(`MUC ${this.get('jid')} sending join presence`);
+        this.#heard_at = Date.now();
         api.send(await this.constructJoinPresence(password, is_new));
         if (is_new) await this.refreshDiscoInfo();
     }
@@ -804,6 +810,7 @@ class MUC extends ModelWithVCard(ModelWithMessages(ColorAwareModel(ChatBoxBase))
         const connection = api.connection.get();
         this.presence_handler = connection.addHandler(
             /** @param {Element} stanza */ (stanza) => {
+                this.#heard_at = Date.now();
                 this.onPresence(stanza);
                 return true;
             },
@@ -829,6 +836,7 @@ class MUC extends ModelWithVCard(ModelWithMessages(ColorAwareModel(ChatBoxBase))
 
         this.message_handler = connection.addHandler(
             /** @param {Element} stanza */ (stanza) => {
+                this.#heard_at = Date.now();
                 this.handleMessageStanza(stanza);
                 return true;
             },
@@ -2286,7 +2294,7 @@ class MUC extends ModelWithVCard(ModelWithMessages(ColorAwareModel(ChatBoxBase))
      * Send a MUC-0410 MUC Self-Ping stanza to room to determine
      * whether we're still joined.
      * @param {boolean} [was_entered] - Whether we were in the MUC. If not, there's no need to ask.
-     * @returns {Promise<boolean>}
+     * @returns {Promise<boolean|null>} Null if the answer doesn't say, as when the MUC can't be reached
      */
     async isJoined(was_entered = this.isEntered()) {
         if (!was_entered) {
@@ -2296,7 +2304,46 @@ class MUC extends ModelWithVCard(ModelWithMessages(ColorAwareModel(ChatBoxBase))
         if (!api.connection.authenticated()) {
             await new Promise((resolve) => api.listen.once('reconnected', resolve));
         }
-        return api.ping(`${this.get('jid')}/${this.get('nick')}`);
+        const result = await sendPing(`${this.get('jid')}/${this.get('nick')}`, 10000);
+        if (result === null) {
+            log.warn(`isJoined: timeout while pinging MUC ${this.get('jid')}`);
+            return null;
+        }
+        if (!u.isErrorStanza(result)) return true;
+
+        const condition = getErrorCondition(result.querySelector('error'));
+        if (condition === 'item-not-found') {
+            // Our nickname has just changed (XEP-0410), or the MUC no longer
+            // exists, as when a server restart lost it.
+            return !((await this.refreshDiscoInfo({ timeout: 10000 })) instanceof ItemNotFoundError);
+        }
+        if (['remote-server-not-found', 'remote-server-timeout'].includes(condition)) {
+            // The MUC can't be reached at the moment (XEP-0410).
+            return null;
+        }
+        // The MUC passed the ping on to one of our clients, which doesn't answer pings.
+        return ['service-unavailable', 'feature-not-implemented'].includes(condition);
+    }
+
+    /**
+     * Makes sure we're still in the MUC, after it has been silent for the given
+     * time: we may have been dropped from it without being told. A join that
+     * hasn't been answered in that time is tried again.
+     * @param {number} silence - Milliseconds
+     * @returns {Promise<void>}
+     */
+    async keepEntered(silence) {
+        if (Date.now() - this.#heard_at < silence) return;
+
+        const status = this.session.get('connection_status');
+        if (status === ROOMSTATUS.ENTERED) {
+            // Not pinged again while the answer is awaited.
+            this.#heard_at = Date.now();
+            await this.rejoinIfNecessary();
+        } else if (status === ROOMSTATUS.CONNECTING) {
+            log.info(`MUC ${this.get('jid')} didn't answer our join, joining again`);
+            await this.rejoin();
+        }
     }
 
     /**
@@ -2320,14 +2367,20 @@ class MUC extends ModelWithVCard(ModelWithMessages(ColorAwareModel(ChatBoxBase))
 
     /**
      * Check whether we're still joined and re-join if not
+     * @param {boolean} [was_entered] - Whether we were in the MUC. If not, there's no need to ask.
      */
-    async rejoinIfNecessary() {
+    async rejoinIfNecessary(was_entered = this.isEntered()) {
         if (this.isRAICandidate()) {
             log.debug(`rejoinIfNecessary: not rejoining hidden MUC "${this.get('jid')}" since we're using RAI`);
             return true;
         }
 
-        if (!(await this.isJoined())) {
+        const status = this.session.get('connection_status');
+        // If the answer doesn't say, we're asked again later.
+        if ((await this.isJoined(was_entered)) === false) {
+            // Left, or joined again, while we were asking.
+            if (this.session.get('connection_status') !== status) return false;
+
             this.rejoin();
             return true;
         }
@@ -2972,6 +3025,20 @@ class MUC extends ModelWithVCard(ModelWithMessages(ColorAwareModel(ChatBoxBase))
         const error = stanza.querySelector('error');
         const error_type = error.getAttribute('type');
         const reason = sizzle(`text[xmlns="${Strophe.NS.STANZAS}"]`, error).pop()?.textContent;
+        const condition = getErrorCondition(error);
+        log.warn(
+            `MUC ${this.get('jid')} answered a presence with an error: ${condition}${reason ? ` (${reason})` : ''}`,
+        );
+
+        // Not the answer to a nickname change, which comes from the new nickname.
+        const from = stanza.getAttribute('from');
+        const to_us = from === this.get('jid') || Strophe.getResourceFromJid(from) === this.get('nick');
+        if (this.isEntered() && to_us && ['item-not-found', 'not-acceptable'].includes(condition)) {
+            // The answer to a presence update, from a MUC that has dropped us
+            // without telling us, so we go back in.
+            this.rejoinIfNecessary(true);
+            return;
+        }
 
         if (error_type === 'modify') {
             this.handleModifyError(stanza);
@@ -3103,7 +3170,21 @@ class MUC extends ModelWithVCard(ModelWithMessages(ColorAwareModel(ChatBoxBase))
         await this.occupants.fetched;
 
         if (attrs['type'] === 'unavailable') {
+            const was_entered = this.isEntered();
             this.handleDisconnection(attrs);
+            if (!was_entered) return;
+
+            if (attrs.codes.includes('333')) {
+                // Removed because of a technical problem, such as a stanza to us that bounced.
+                log.warn(`MUC ${this.get('jid')} removed us because of a technical problem, rejoining`);
+                await this.rejoin();
+            } else if (!attrs.codes.some((c) => c === '303' || DISCONNECT_CODES.includes(c))) {
+                // With no reason given, as when an earlier session with our
+                // JID ends after we've rejoined from a new one, so we may
+                // still be in.
+                log.warn(`MUC ${this.get('jid')} removed us without saying why, checking whether to rejoin`);
+                await this.rejoinIfNecessary(true);
+            }
             return;
         }
 

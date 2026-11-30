@@ -1122,6 +1122,14 @@ When set to `true`, then users will not be prompted to provide nicknames for cha
 
 So, for example, if <john@example.com> joins a chatroom, his nickname will automatically be "john". If now <john@differentdomain.com> tries to join the room, his nickname will be "john-2", and if <john@somethingelse.com> joins, then his nickname will be "john-3", and so forth.
 
+### muc_ping_interval
+
+- Default: `0`
+
+How many seconds a groupchat we're in may stay silent before Converse checks, with a self-ping ([XEP-0410](https://xmpp.org/extensions/xep-0410.html)), that the groupchat still has us. A server restart or a lost connection between servers can drop us from a groupchat without telling us. If the groupchat no longer has us, Converse joins it again. A join that the groupchat leaves unanswered for this long is also tried again.
+
+Set to `0` to turn this off. The Converse daemon sets it to `300`.
+
 ### muc_search_service
 
 - Default: `'api@search.jabber.network'`

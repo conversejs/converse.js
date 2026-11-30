@@ -292,7 +292,17 @@ export function onBeforeTearDown() {
         .where({ 'type': CHATROOMS_TYPE })
         // A MUC loaded while there was no connection is still waiting to be entered.
         .filter((muc) => muc.session?.get('connection_status') !== converse.ROOMSTATUS.OFFLINE)
-        .forEach((muc) => safeSave(muc.session, { 'connection_status': converse.ROOMSTATUS.DISCONNECTED }));
+        .forEach((muc) =>
+            safeSave(muc.session, {
+                connection_status: converse.ROOMSTATUS.DISCONNECTED,
+                // So that a resumed stream finds us still in it, also after a
+                // reconnection that took more than one attempt.
+                was_entered:
+                    muc.session.get('connection_status') === converse.ROOMSTATUS.ENTERED ||
+                    (muc.session.get('connection_status') === converse.ROOMSTATUS.DISCONNECTED &&
+                        !!muc.session.get('was_entered')),
+            }),
+        );
 }
 
 /**

@@ -197,6 +197,60 @@ describe('XEP-0198 Stream Management', function () {
     );
 
     it(
+        'keeps us in our groupchats when a session is resumed, without joining them again',
+        mock.initConverse(
+            converse,
+            ['chatBoxesInitialized'],
+            {
+                ...SETTINGS,
+                blacklisted_plugins: ['converse-blocklist', 'converse-reactions'],
+            },
+            async function (_converse) {
+                await _converse.api.user.login('romeo@montague.lit/orchard', 'secret');
+                const conn = _converse.api.connection.get();
+                const { sent_stanzas } = conn;
+                await u.waitUntil(() => sent_stanzas.filter((s) => s.tagName === 'enable').pop(), 1000);
+                conn._dataRecv(
+                    mock.createRequest(
+                        _converse,
+                        stx`<enabled xmlns="urn:xmpp:sm:3" id="some-long-sm-id" resume="true"/>`,
+                    ),
+                );
+                await mock.waitUntilDiscoConfirmed(_converse, 'montague.lit', [], [Strophe.NS.CARBONS]);
+                await mock.waitForRoster(_converse, 'current', 1);
+
+                const muc_jid = 'lounge@montague.lit';
+                const muc = await mock.openAndEnterMUC(_converse, muc_jid, 'romeo');
+                // By id, since stanzas the server hasn't acknowledged are sent again on resumption.
+                const joins = () =>
+                    new Set(
+                        sent_stanzas
+                            .filter((s) => s.nodeName === 'presence' && s.getAttribute('to') === `${muc_jid}/romeo`)
+                            .map((s) => s.getAttribute('id')),
+                    ).size;
+                const joined = joins();
+
+                await _converse.api.connection.reconnect();
+                // As when the first attempt fails, and the next one tears the session down again.
+                await _converse.api.trigger('beforeTearDown', { synchronous: true });
+                await u.waitUntil(() => sent_stanzas.filter((s) => s.tagName === 'resume').pop(), 1000);
+                const reconnected = new Promise((resolve) => _converse.api.listen.once('reconnected', resolve));
+                conn._dataRecv(
+                    mock.createRequest(
+                        _converse,
+                        stx`<resumed xmlns="urn:xmpp:sm:3" h="another-sequence-number" previd="some-long-sm-id"/>`,
+                    ),
+                );
+                await reconnected;
+
+                await u.waitUntil(() => muc.session.get('connection_status') === converse.ROOMSTATUS.ENTERED);
+                expect(joins()).toBe(joined);
+                expect(muc.occupants.findWhere({ nick: 'romeo' })).toBeTruthy();
+            },
+        ),
+    );
+
+    it(
         'might not resume and the session will then be reset',
         mock.initConverse(converse, ['chatBoxesInitialized'], { ...SETTINGS }, async function (_converse) {
             await _converse.api.user.login('romeo@montague.lit/orchard', 'secret');

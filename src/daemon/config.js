@@ -399,6 +399,7 @@ function getPaths(account, env, restricted_dir) {
         audit: path.join(state_dir, 'audit.jsonl'),
         drafts: path.join(state_dir, 'drafts.json'),
         rooms: path.join(state_dir, 'rooms.json'),
+        stream: path.join(state_dir, 'stream.json'),
     };
 }
 

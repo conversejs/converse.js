@@ -62,6 +62,9 @@ export function serve({
         const disco_info = iq.querySelector(`query[xmlns="${Strophe.NS.DISCO_INFO}"]`);
         const disco_items = iq.querySelector(`query[xmlns="${Strophe.NS.DISCO_ITEMS}"]`);
 
+        if (iq.querySelector('ping[xmlns="urn:xmpp:ping"]') && to === domain) {
+            return stx`<iq xmlns="jabber:client" type="result" from="${to}" to="${jid}" id="${id}"/>`;
+        }
         if (disco_info && (to === domain || to === bare_jid)) {
             const [identity, advertised_features] =
                 to === domain ? [['server', 'im'], server_features] : [['account', 'registered'], account_features];

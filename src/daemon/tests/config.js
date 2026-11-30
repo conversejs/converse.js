@@ -81,6 +81,7 @@ describe('The account configuration', () => {
                 audit: expect.stringMatching(/\/converse\/accounts\/default\/audit\.jsonl$/),
                 drafts: expect.stringMatching(/\/converse\/accounts\/default\/drafts\.json$/),
                 rooms: expect.stringMatching(/\/converse\/accounts\/default\/rooms\.json$/),
+                stream: expect.stringMatching(/\/converse\/accounts\/default\/stream\.json$/),
             },
         });
     });

@@ -119,6 +119,7 @@ export type Status = {
     pid: number;
     started: string; // ISO 8601
     uptime: number; // Seconds
+    rooms: { jid: string; entered: boolean }[]; // The rooms the daemon is meant to be in, and whether it's in each now
 };
 
 /**

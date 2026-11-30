@@ -139,6 +139,8 @@ async function serve(config, gid) {
         allow_bookmarks: false,
         // The daemon outlives outages, including one that's going on when it starts.
         retry_initial_connection: true,
+        // Agents rely on their rooms, so a room that drops us without saying so is noticed.
+        muc_ping_interval: 300,
         ...config.settings,
     });
 
@@ -189,6 +191,12 @@ async function serve(config, gid) {
             pid: process.pid,
             started: started.toISOString(),
             uptime: Math.floor((Date.now() - started.getTime()) / 1000),
+            rooms: rooms.list().map(({ jid }) => ({
+                jid,
+                entered: !!(
+                    /** @type {import('@converse/headless').MUC} */ (_converse.state.chatboxes?.get(jid))?.isEntered()
+                ),
+            })),
         }),
         'daemon.stop': () => {
             // Reply first; the response can't be written once the socket is closed.

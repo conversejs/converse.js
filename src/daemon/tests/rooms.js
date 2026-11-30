@@ -160,6 +160,16 @@ describe('Joining and leaving, with rooms stored from an earlier run', () => {
         expect(occupants.map(({ nick }) => nick)).toEqual(['agent']);
     });
 
+    it("says in its status which of its rooms it isn't in", async () => {
+        const orchard = await daemon.api.rooms.get(ORCHARD);
+        expect((await full.request('daemon.status')).rooms).toEqual([{ jid: ORCHARD, entered: true }]);
+
+        // As when the room has dropped us and hasn't let us back in yet.
+        orchard.session.save({ connection_status: ROOMSTATUS.DISCONNECTED });
+        expect((await full.request('daemon.status')).rooms).toEqual([{ jid: ORCHARD, entered: false }]);
+        orchard.session.save({ connection_status: ROOMSTATUS.ENTERED });
+    });
+
     it('passes on only the known presence, role and affiliation, and no empty status message', async () => {
         const orchard = await daemon.api.rooms.get(ORCHARD);
         const forged = 'dnd\n"agent"  online  moderator  owner  boss@capulet.lit\u001b[2J';

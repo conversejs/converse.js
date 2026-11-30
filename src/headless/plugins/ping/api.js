@@ -15,11 +15,13 @@ export default {
      *  If the ping is sent out to the user's bare JID and no response is received it will attempt to reconnect.
      * @param {number} [timeout] - The amount of time in
      *  milliseconds to wait for a response. The default is 10000;
+     * @param {Object} [options]
+     * @param {boolean} [options.reconnect=true] - Whether a ping of our server that times out reconnects
      * @returns {Promise<boolean|null>}
      *  Whether the pinged entity responded with a non-error IQ stanza.
      *  If we already know we're not connected, no ping is sent out and `null` is returned.
      */
-    async ping(jid, timeout) {
+    async ping(jid, timeout, { reconnect = true } = {}) {
         if (!api.connection.authenticated()) {
             log.debug("Not pinging when we know we're not authenticated");
             return null;
@@ -34,7 +36,7 @@ export default {
         const result = await sendPing(jid, timeout || 10000);
         if (result === null) {
             log.warn(`Timeout while pinging ${jid}`);
-            if (jid === Strophe.getDomainFromJid(bare_jid)) {
+            if (reconnect && jid === Strophe.getDomainFromJid(bare_jid)) {
                 api.connection.reconnect();
             }
             return false;

@@ -12,6 +12,7 @@ export type Paths = {
     audit: string; // Every send, draft and refusal, one JSON line each
     drafts: string; // Drafts not yet sent or withdrawn, and the id each was given
     rooms: string; // The rooms the daemon is meant to be in, and the nickname it uses in each
+    stream: string; // What resuming the XEP-0198 stream takes, kept across restarts
 };
 
 // A configured account: a file in the accounts directory.

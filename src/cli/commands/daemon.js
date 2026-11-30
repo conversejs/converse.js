@@ -59,6 +59,8 @@ export const DAEMON_COMMANDS = {
         summary: 'Log out and stop the daemon',
         description:
             'Log out and stop the daemon. Your contacts see you go offline, and rooms see you leave. ' +
+            "If the server doesn't answer, the session is kept instead, for the next start to resume, " +
+            'and the server ends it later if nothing does. ' +
             'A daemon reached through a socket the config names may be on another host, so for that ' +
             'one this returns once the daemon has closed the connection, and says it was asked to stop.',
         examples: ['converse daemon stop'],

@@ -26,6 +26,7 @@ import { createSendRouter } from './routing.js';
 import { scheduleMethods } from './schedules.js';
 import { getPassword, getRoomPasswords } from './secrets.js';
 import { whileStarting } from './session.js';
+import { createStreamStore } from './stream-store.js';
 import { TIMED_OUT, withTimeout } from './timeout.js';
 import { createLineBudget, listen, serveClient } from './transport.js';
 
@@ -33,6 +34,9 @@ import { createLineBudget, listen, serveClient } from './transport.js';
  * How long shutdown waits for the server to see us leave before giving up.
  */
 const SHUTDOWN_TIMEOUT = 5000;
+
+/** How long a stop waits for the server to answer a ping, before it takes the connection for dead. */
+const STOP_PING_TIMEOUT = 3000;
 
 /**
  * How the daemon's connection identifies itself to contacts, as a bot. This
@@ -127,6 +131,8 @@ async function serve(config, gid) {
     const password = await getPassword(config);
     const room_passwords = getRoomPasswords(config);
     const started = new Date();
+    const stream = createStreamStore(paths.stream);
+    const connection_options = /** @type {Record<string, any>} */ (config.settings.connection_options ?? {});
 
     await converse.initialize({
         websocket_url: config.websocket_url,
@@ -142,6 +148,11 @@ async function serve(config, gid) {
         // Agents rely on their rooms, so a room that drops us without saying so is noticed.
         muc_ping_interval: 300,
         ...config.settings,
+        // So that a daemon started again resumes the stream it had.
+        connection_options: {
+            ...connection_options,
+            streamManagement: { ...connection_options.streamManagement, storage: stream },
+        },
     });
 
     const events = createEvents({ mode: config.mode });
@@ -246,6 +257,15 @@ async function serve(config, gid) {
             servers.forEach((server) => server.close());
             clients.forEach((socket) => socket.end());
             try {
+                const answered = api.connection.authenticated()
+                    ? await api.ping(null, STOP_PING_TIMEOUT, { reconnect: false })
+                    : null;
+                if (answered === false) {
+                    // Nothing we send now would arrive, so the stream is kept as it is, for the
+                    // next start to resume. Until then, the server holds our session.
+                    log.warn("The server doesn't answer, so the stream is kept for the next start to resume");
+                    stream.keep();
+                }
                 if (api.connection.connected()) {
                     if ((await withTimeout(leave(), SHUTDOWN_TIMEOUT)) === TIMED_OUT) {
                         log.warn(`Gave up waiting to leave after ${SHUTDOWN_TIMEOUT}ms`);
@@ -256,6 +276,7 @@ async function serve(config, gid) {
                 log.error(`Couldn't leave cleanly: ${/** @type {Error} */ (e).message}`);
             } finally {
                 cursors.flush();
+                stream.flush();
                 await fs.rm(paths.socket, { force: true });
                 await fs.rm(paths.restricted_socket, { force: true });
                 await removeRecord(config);

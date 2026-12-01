@@ -3170,6 +3170,12 @@ class MUC extends ModelWithVCard(ModelWithMessages(ColorAwareModel(ChatBoxBase))
         await this.occupants.fetched;
 
         if (attrs['type'] === 'unavailable') {
+            if (attrs.destroyed) {
+                const { moved_jid, reason } = attrs.destroyed;
+                this.save({ moved_jid, destroyed_reason: reason });
+                this.session.save({ connection_status: ROOMSTATUS.DESTROYED });
+                return;
+            }
             const was_entered = this.isEntered();
             this.handleDisconnection(attrs);
             if (!was_entered) return;

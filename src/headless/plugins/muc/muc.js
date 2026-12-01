@@ -3191,7 +3191,9 @@ class MUC extends ModelWithVCard(ModelWithMessages(ColorAwareModel(ChatBoxBase))
 
             if (attrs.codes.includes('333')) {
                 // Removed because of a technical problem, such as a stanza to us that bounced.
-                log.warn(`MUC ${this.get('jid')} removed us because of a technical problem, rejoining`);
+                // The status text names the error, e.g. "Kicked: recipient unavailable".
+                const why = attrs.status ? ` (${attrs.status})` : '';
+                log.warn(`MUC ${this.get('jid')} removed us because of a technical problem${why}, rejoining`);
                 await this.rejoin();
             } else if (!attrs.codes.some((c) => c === '303' || DISCONNECT_CODES.includes(c))) {
                 // With no reason given, as when an earlier session with our

@@ -1,7 +1,7 @@
 import mock from '../../../tests/mock.js';
 import converse from '../../../dist/converse-headless.js';
 
-const { stx } = converse.env;
+const { stx, u } = converse.env;
 
 describe('XMPP Ping', function () {
     describe('An IQ stanza', function () {
@@ -32,6 +32,24 @@ describe('XMPP Ping', function () {
                             <ping xmlns="urn:xmpp:ping"/>
                         </iq>`,
                 );
+            }),
+        );
+
+        it(
+            'shows our server is there when it answers with an error',
+            mock.initConverse(converse, ['statusInitialized'], {}, async (_converse) => {
+                const pinged = _converse.api.ping(null, 1000, { reconnect: false });
+                const { IQ_stanzas } = _converse.api.connection.get();
+                const ping = await u.waitUntil(() => IQ_stanzas.find((iq) => iq.querySelector('ping')));
+                _converse.api.connection.get()._dataRecv(
+                    mock.createRequest(
+                        _converse,
+                        stx`<iq type="error" id="${ping.getAttribute('id')}" from="montague.lit" to="${_converse.jid}" xmlns="jabber:client">
+                            <error type="cancel"><service-unavailable xmlns="urn:ietf:params:xml:ns:xmpp-stanzas"/></error>
+                        </iq>`,
+                    ),
+                );
+                expect(await pinged).toBe(true);
             }),
         );
 

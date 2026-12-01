@@ -18,7 +18,8 @@ export default {
      * @param {Object} [options]
      * @param {boolean} [options.reconnect=true] - Whether a ping of our server that times out reconnects
      * @returns {Promise<boolean|null>}
-     *  Whether the pinged entity responded with a non-error IQ stanza.
+     *  Whether the pinged entity responded with a non-error IQ stanza. For our own server,
+     *  whether it responded at all, since an error from it still shows the connection works.
      *  If we already know we're not connected, no ping is sent out and `null` is returned.
      */
     async ping(jid, timeout, { reconnect = true } = {}) {
@@ -43,7 +44,7 @@ export default {
         } else if (u.isErrorStanza(result)) {
             log.error(`Error while pinging ${jid}`);
             log.error(result);
-            return false;
+            return jid === Strophe.getDomainFromJid(bare_jid);
         }
         return true;
     },

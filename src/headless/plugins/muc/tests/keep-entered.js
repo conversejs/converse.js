@@ -75,6 +75,33 @@ describe('A MUC that may have dropped us', function () {
     );
 
     it(
+        'is not joined again after it has been destroyed',
+        mock.initConverse(converse, ['chatBoxesFetched'], {}, async function (_converse) {
+            const muc = await mock.openAndEnterMUC(_converse, muc_jid, nick);
+            const rejoin = vi.spyOn(muc, 'rejoin').mockResolvedValue(undefined);
+
+            _converse.api.connection.get()._dataRecv(
+                mock.createRequest(
+                    _converse,
+                    stx`<presence from="${muc_jid}/${nick}" to="${_converse.jid}" type="unavailable" xmlns="jabber:client">
+                        <x xmlns="http://jabber.org/protocol/muc#user">
+                            <item affiliation="none" role="none"/>
+                            <status code="110"/>
+                            <destroy jid="parlour@montague.lit"><reason>Moved</reason></destroy>
+                        </x>
+                    </presence>`,
+                ),
+            );
+            await u.waitUntil(() => muc.session.get('connection_status') === converse.ROOMSTATUS.DESTROYED);
+            expect(muc.get('moved_jid')).toBe('parlour@montague.lit');
+            expect(muc.get('destroyed_reason')).toBe('Moved');
+            expect(rejoin).not.toHaveBeenCalled();
+            const { IQ_stanzas } = _converse.api.connection.get();
+            expect(IQ_stanzas.some((iq) => iq.querySelector('ping'))).toBe(false);
+        }),
+    );
+
+    it(
         'is joined again if it answers a presence update by saying we are not in it',
         mock.initConverse(converse, ['chatBoxesFetched'], {}, async function (_converse) {
             const muc = await mock.openAndEnterMUC(_converse, muc_jid, nick);

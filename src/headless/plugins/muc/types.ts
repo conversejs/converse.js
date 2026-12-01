@@ -187,8 +187,14 @@ export type MUCPresenceItemAttributes = {
     role?: MUCRole;
 };
 
+export type MUCDestroyed = {
+    moved_jid?: string; // Where the MUC's occupants are asked to go instead
+    reason?: string;
+};
+
 export type MUCPresenceAttributes = MUCPresenceItemAttributes & {
     codes: MUCStatusCode[];
+    destroyed?: MUCDestroyed; // Set if the MUC has been destroyed
     from: string; // The sender JID (${muc_jid}/${nick})
     hats: Array<MUCHat>; // An array of XEP-0317 hats
     image_hash?: string;

@@ -433,6 +433,20 @@ export function parseRoomInfo(stanza) {
 }
 
 /**
+ * @param {Element} stanza - A presence that may tell us the MUC was destroyed
+ * @returns {import('./types').MUCDestroyed|undefined}
+ */
+function parseDestroy(stanza) {
+    const destroy = sizzle(`presence > x[xmlns="${Strophe.NS.MUC_USER}"] > destroy`, stanza).pop();
+    if (!destroy) return;
+
+    return {
+        moved_jid: destroy.getAttribute('jid') ?? undefined,
+        reason: destroy.querySelector('reason')?.textContent ?? undefined,
+    };
+}
+
+/**
  * @param {Element} stanza - The presence stanza
  * @param {string} nick
  * @returns {import('./types').MUCPresenceItemAttributes}
@@ -495,6 +509,7 @@ export async function parseMUCPresence(stanza, chatbox) {
         ),
         ...getStatusCodes(stanza, 'presence'),
         ...parsePresenceUserItem(stanza, nick),
+        destroyed: parseDestroy(stanza),
     });
 
     /**

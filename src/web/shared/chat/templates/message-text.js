@@ -56,7 +56,15 @@ export default (el, tpl_time = '') => {
         : '';
     const text = el.model.getMessageText();
     const show_oob = el.model.get('oob_url') && text !== el.model.get('oob_url');
-    const render_media = api.settings.get('render_media');
+    // Follow the message's Show/Hide media toggle if the user used it. Otherwise
+    // `false` turns OOB media off, and undefined lets the media settings decide.
+    const hide_url_previews = el.model.get('hide_url_previews');
+    const oob_media =
+        typeof hide_url_previews === 'boolean'
+            ? !hide_url_previews
+            : api.settings.get('render_media') === false
+              ? false
+              : undefined;
 
     return html`
         ${el.model.get('is_spoiler') ? tplSpoilerHint : ''}
@@ -80,9 +88,9 @@ export default (el, tpl_time = '') => {
                       <converse-texture
                           text="${el.model.get('oob_url')}"
                           .onImgClick="${/** @param {MouseEvent} ev */ (ev) => el.onImgClick(ev)}"
-                          ?embed_audio="${render_media}"
-                          ?embed_videos="${render_media}"
-                          ?show_images="${render_media}"
+                          .embed_audio="${oob_media}"
+                          .embed_videos="${oob_media}"
+                          .show_images="${oob_media}"
                       />
                   </div>`
                 : ''

@@ -3,7 +3,7 @@ import { until } from 'lit/directives/until.js';
 import { api, log, _converse, u, constants } from '@converse/headless';
 import { CustomElement } from 'shared/components/element.js';
 import { __ } from 'i18n';
-import { isMediaURLDomainAllowed, isDomainWhitelisted } from 'utils/url.js';
+import { isAllowedProtocolForMedia, isMediaURLDomainAllowed, isDomainWhitelisted } from 'utils/url.js';
 
 import './styles/message-actions.scss';
 
@@ -11,10 +11,6 @@ const { getMediaURLs } = u;
 const { CHATROOMS_TYPE } = constants;
 
 class MessageActions extends CustomElement {
-    /**
-     * @typedef {import('@converse/headless').MediaURLMetadata} MediaURLMetadata
-     */
-
     static get properties() {
         return {
             is_retracted: { type: Boolean },
@@ -270,9 +266,24 @@ class MessageActions extends CustomElement {
         // Use the displayed message text rather than `body`: for an encrypted
         // (OMEMO) message the media URL lives in the decrypted `plaintext`, and
         // the `media_urls` offsets are relative to that text, not to `body`.
-        const url_strings = getMediaURLs(this.model.get('media_urls') || [], this.model.getMessageText());
-        const media_urls = /** @type {MediaURLMetadata[]} */ (url_strings.filter((o) => isMediaURLDomainAllowed(o)));
-        return [...new Set([...media_urls.map((o) => o.url), ...unfurls_to_show.map((o) => o.url)])];
+        const text = this.model.getMessageText();
+        /** @type {Array<{ url: string, is_audio?: boolean, is_image?: boolean, is_video?: boolean }>} */
+        const url_objs = getMediaURLs(this.model.get('media_urls') || [], text);
+
+        // An OOB URL that differs from the text is rendered below it, so it counts too.
+        const oob_url = this.model.get('oob_url');
+        if (oob_url && oob_url !== text) {
+            url_objs.push({
+                url: oob_url,
+                is_audio: u.isAudioURL(oob_url),
+                is_image: u.isImageURL(oob_url),
+                is_video: u.isVideoURL(oob_url),
+            });
+        }
+        const media_urls = url_objs.filter((o) => isMediaURLDomainAllowed(o));
+        return [...new Set([...media_urls.map((o) => o.url), ...unfurls_to_show.map((o) => o.url)])].filter((url) =>
+            isAllowedProtocolForMedia(url),
+        );
     }
 
     /**

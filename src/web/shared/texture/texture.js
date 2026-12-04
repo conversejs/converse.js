@@ -59,13 +59,13 @@ export class Texture extends String {
      * @param {string} [options.nick] - The current user's nickname (only relevant if the message is in a XEP-0045 MUC)
      * @param {boolean} [options.render_styling] - Whether XEP-0393 message styling should be applied to the message
      * @param {boolean} [options.embed_audio] - Whether audio URLs should be rendered as <audio> elements.
-     *  If set to `true`, then audio files will always be rendered with an
-     *  audio player. If set to `false`, they won't, and if not defined, then the `embed_audio` setting
-     *  is used to determine whether they should be rendered as playable audio or as hyperlinks.
+     *  If set to `false`, they won't be. If set to `true`, the `render_media` setting is ignored,
+     *  but the `allowed_audio_domains` setting and the URL scheme still apply. If not defined,
+     *  all the settings apply.
      * @param {boolean} [options.embed_videos] - Whether video URLs should be rendered as <video> elements.
-     *  If set to `true`, then videos will always be rendered with a video
-     *  player. If set to `false`, they won't, and if not defined, then the `embed_videos` setting
-     *  is used to determine whether they should be rendered as videos or as hyperlinks.
+     *  If set to `false`, they won't be. If set to `true`, the `render_media` setting is ignored,
+     *  but the `allowed_video_domains` setting and the URL scheme still apply. If not defined,
+     *  all the settings apply.
      * @param {import('./types').Mention[]} [options.mentions] - An array of mention references
      * @param {MediaURLMetadata[]} [options.media_urls] - An array of {@link MediaURLMetadata} objects,
      *  used to render media such as images, videos and audio. It might not be
@@ -111,10 +111,7 @@ export class Texture extends String {
         } else if (type === 'video') {
             override = this.embed_videos;
         }
-        if (typeof override === 'boolean') {
-            return override;
-        }
-        return shouldRenderMediaFromURL(url, type);
+        return shouldRenderMediaFromURL(url, type, typeof override === 'boolean' ? override : undefined);
     }
 
     /**

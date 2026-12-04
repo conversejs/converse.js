@@ -6,6 +6,7 @@
 import { html } from 'lit';
 import { api, u } from '@converse/headless';
 import { CustomElement } from 'shared/components/element.js';
+import { isSafeMediaHref } from 'utils/url.js';
 import { __ } from 'i18n';
 
 import 'shared/components/icons.js';
@@ -375,7 +376,7 @@ class AudioPlayer extends CustomElement {
                         ? html`<figcaption class="audio-player__caption">
                               ${this.title ? html`<span class="audio-player__title">${this.title}</span>` : ''}
                               ${
-                                  this.hide_url || !hostname
+                                  this.hide_url || !hostname || !isSafeMediaHref(this.src)
                                       ? ''
                                       : html`<a
                                             class="audio-player__link"

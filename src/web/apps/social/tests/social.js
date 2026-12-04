@@ -259,6 +259,41 @@ describe('The social feed', function () {
     );
 
     it(
+        'renders an image in rich Atom content as a link when render_media is false',
+        mock.initConverse(converse, [], { render_media: false }, async function (_converse) {
+            await mock.waitForRoster(_converse, 'current', 0);
+            const bare_jid = _converse.bare_jid;
+            const el = mountSocialFeed();
+            await u.waitUntil(() => el.querySelector('.social-rich__editable'));
+
+            const src = 'https://tracker.example/p.png';
+            receive(
+                _converse,
+                stx`
+                <message xmlns="jabber:client" from="${bare_jid}" to="${bare_jid}" type="headline">
+                  <event xmlns="http://jabber.org/protocol/pubsub#event">
+                    <items node="${MICROBLOG_NODE}">
+                      <item id="rich-img-1" publisher="${bare_jid}">
+                        <entry xmlns="${ATOM}">
+                          <title>Pixel</title>
+                          <content type="xhtml">
+                            <div xmlns="http://www.w3.org/1999/xhtml"><p>Look <img src="${src}" alt="a pixel"/></p></div>
+                          </content>
+                          <published>2026-06-28T16:39:45Z</published>
+                          <updated>2026-06-28T16:39:45Z</updated>
+                        </entry>
+                      </item>
+                    </items>
+                  </event>
+                </message>`,
+            );
+            const content = await u.waitUntil(() => el.querySelector('.social-post .social-post__content'));
+            expect(content.querySelector('img')).toBe(null);
+            expect(content.querySelector(`a[href="${src}"]`).textContent).toBe('a pixel');
+        }),
+    );
+
+    it(
         'renders an image `<link rel="enclosure">`, degrading to a link if it fails to load',
         mock.initConverse(converse, [], {}, async function (_converse) {
             await mock.waitForRoster(_converse, 'current', 0);

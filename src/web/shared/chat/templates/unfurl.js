@@ -1,6 +1,6 @@
 import { html } from 'lit';
 import { u } from '@converse/headless';
-import { isDomainAllowed } from 'utils/url.js';
+import { isDomainAllowed, isSafeMediaHref } from 'utils/url.js';
 import 'shared/texture/components/image.js';
 
 /**
@@ -12,15 +12,26 @@ function isValidImage(image) {
 }
 
 /**
+ * The unfurl's URL, normalised (so that `www.` gets a scheme), or `null` if
+ * it may not be used as a link.
+ * @param {import('../unfurl').default} el
+ * @returns {URL|null}
+ */
+function getLinkURL(el) {
+    const url = el.url || '';
+    return url && isSafeMediaHref(url) ? u.getURL(url) : null;
+}
+
+/**
  * @param {import('../unfurl').default} el
  * @param {(title: string) => import('lit').TemplateResult} wrapped_template
  */
 function tplUrlWrapper(el, wrapped_template) {
     const image = el.image || '';
-    const url = el.url || '';
     const title = el.title || '';
-    return url && u.isValidURL(url) && !u.isGIFURL(image)
-        ? html`<a href="${url}" target="_blank" rel="noopener">${wrapped_template(title)}</a>`
+    const link = getLinkURL(el);
+    return link && !u.isGIFURL(image)
+        ? html`<a href="${link.href}" target="_blank" rel="noopener">${wrapped_template(title)}</a>`
         : wrapped_template(title ?? '');
 }
 
@@ -29,10 +40,9 @@ function tplUrlWrapper(el, wrapped_template) {
  */
 function tplImage(el) {
     const image = el.image || '';
-    const url = el.url || '';
     return html`<converse-image
         class="card-img-top hor_centered"
-        href="${url}"
+        href="${getLinkURL(el)?.href ?? ''}"
         src="${image}"
         .onImgLoad=${() => el.onImageLoad()}
     ></converse-image>`;
@@ -45,6 +55,7 @@ export default (el) => {
     const image = el.image || '';
     const title = el.title || '';
     const url = el.url || '';
+    const link = getLinkURL(el);
     const show_image = isValidImage(image);
     const has_body_info = title || description || url;
 
@@ -71,9 +82,9 @@ export default (el) => {
                                   : ''
                           }
                           ${
-                              url && u.isValidURL(url)
+                              link
                                   ? html`<p class="card-text">
-                                        <a href="${url}" target="_blank" rel="noopener">${new URL(url).hostname}</a>
+                                        <a href="${link.href}" target="_blank" rel="noopener">${link.hostname}</a>
                                     </p>`
                                   : ''
                           }

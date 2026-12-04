@@ -8,6 +8,7 @@ import renderTexture from 'shared/texture/directives/texture.js';
 import { renderImage } from 'shared/texture/directives/image.js';
 import tplVideo from 'shared/texture/templates/video.js';
 import tplAudio from 'shared/texture/templates/audio.js';
+import { isSafeMediaHref, shouldRenderMediaFromURL } from 'utils/url.js';
 import { getExtraCategories, tplHashtag } from '../texture.js';
 import { isJIDName, shortenJID } from '../utils.js';
 import 'shared/components/time.js';
@@ -24,6 +25,61 @@ function enclosureKind(enc) {
     if (type.startsWith('video/') || (!type && u.isVideoURL(enc.href))) return 'video';
     if (type.startsWith('audio/') || (!type && u.isAudioURL(enc.href))) return 'audio';
     return 'other';
+}
+
+/** @type {Record<string, 'image'|'video'|'audio'>} */
+const MEDIA_ELEMENT_KINDS = { IMG: 'image', PICTURE: 'image', VIDEO: 'video', AUDIO: 'audio' };
+
+/**
+ * The URLs an image, video or audio element would load, its `<source>` and
+ * `<track>` children included.
+ * @param {Element} media
+ * @returns {string[]}
+ */
+function getMediaElementURLs(media) {
+    const urls = [];
+    for (const e of [media, ...media.querySelectorAll('source, track')]) {
+        for (const attr of ['src', 'poster']) {
+            const value = e.getAttribute(attr);
+            if (value) urls.push(value);
+        }
+        const srcset = e.getAttribute('srcset');
+        if (srcset) urls.push(...srcset.split(',').map((s) => s.trim().split(/\s+/)[0]));
+    }
+    return urls.filter(Boolean);
+}
+
+/**
+ * Sanitize Atom (X)HTML and apply the media settings to the media in it. An
+ * image, video or audio element that would load a URL that the settings don't
+ * allow is replaced by a link to its `src`, or removed if there's no safe one.
+ * @param {string} markup
+ * @returns {string}
+ */
+function sanitizeRichText(markup) {
+    const fragment = DOMPurify.sanitize(markup, { RETURN_DOM_FRAGMENT: true });
+    for (const media of fragment.querySelectorAll('img, picture, video, audio')) {
+        if (!fragment.contains(media)) continue; // inside a <picture> that was already replaced
+
+        const kind = MEDIA_ELEMENT_KINDS[media.nodeName];
+        const urls = getMediaElementURLs(media);
+        if (urls.length && urls.every((url) => shouldRenderMediaFromURL(url, kind))) continue;
+
+        const src = urls[0];
+        if (src && isSafeMediaHref(src)) {
+            const link = document.createElement('a');
+            link.href = src;
+            link.target = '_blank';
+            link.rel = 'noopener';
+            link.textContent = media.getAttribute('alt') || media.getAttribute('title') || src;
+            media.replaceWith(link);
+        } else {
+            media.remove();
+        }
+    }
+    const container = document.createElement('div');
+    container.append(fragment);
+    return container.innerHTML;
 }
 
 /**
@@ -82,7 +138,7 @@ export default (el) => {
     const render_media = api.settings.get('render_media');
     const renderConstruct = (/** @type {string} */ text, /** @type {string} */ xhtml) =>
         xhtml
-            ? html`<div class="social-post__richtext">${unsafeHTML(DOMPurify.sanitize(xhtml))}</div>`
+            ? html`<div class="social-post__richtext">${unsafeHTML(sanitizeRichText(xhtml))}</div>`
             : renderTexture(text, 0, {
                   render_styling: true,
                   render_hashtags: true,
@@ -95,8 +151,9 @@ export default (el) => {
 
     // Render a media attachment (<link rel="enclosure">)
     const renderEnclosure = (/** @type {{ href: string, type?: string, title?: string }} */ enc) => {
-        if (render_media) {
-            switch (enclosureKind(enc)) {
+        const kind = enclosureKind(enc);
+        if (kind !== 'other' && shouldRenderMediaFromURL(enc.href, kind)) {
+            switch (kind) {
                 case 'image':
                     // Pass the URL as the image's href so a failed load (e.g. an
                     // expired CDN link) degrades to a hyperlink via the directive's
@@ -112,6 +169,9 @@ export default (el) => {
                 case 'audio':
                     return tplAudio(enc.href, true, enc.title);
             }
+        }
+        if (!isSafeMediaHref(enc.href)) {
+            return html`<span class="social-post__enclosure-link">${enc.title || enc.href}</span>`;
         }
         return html`<a class="social-post__enclosure-link" href="${enc.href}" target="_blank" rel="noopener"
             >${enc.title || enc.href}</a

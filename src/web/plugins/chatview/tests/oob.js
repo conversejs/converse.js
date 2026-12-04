@@ -109,6 +109,42 @@ describe('A Chat Message', function () {
         );
 
         it(
+            'will not render video from a domain that render_media does not allow',
+            mock.initConverse(
+                converse,
+                ['chatBoxesFetched'],
+                { render_media: ['montague.lit'] },
+                async function (_converse) {
+                    await mock.waitForRoster(_converse, 'current', 1);
+                    const contact_jid = mock.cur_names[0].replace(/ /g, '.').toLowerCase() + '@montague.lit';
+                    await mock.openChatBoxFor(_converse, contact_jid);
+                    const view = _converse.chatboxviews.get(contact_jid);
+                    const url = 'https://evil.example/video.mp4';
+                    const stanza = stx`
+                    <message from="${contact_jid}"
+                             type="chat"
+                             to="romeo@montague.lit/orchard"
+                             xmlns="jabber:client">
+                        <body>Have you seen this funny video?</body>
+                        <x xmlns="jabber:x:oob"><url>${url}</url></x>
+                    </message>`;
+                    _converse.api.connection.get()._dataRecv(mock.createRequest(_converse, stanza));
+                    await new Promise((resolve) => view.model.messages.once('rendered', resolve));
+                    const media = view.querySelector('.chat-msg .chat-msg__media');
+                    await u.waitUntil(() => media.querySelector('a'));
+                    expect(media.querySelector('a').getAttribute('href')).toBe(url);
+                    expect(media.querySelector('video')).toBe(null);
+
+                    // The user can still choose to show it
+                    const actions_el = view.querySelector('converse-message-actions');
+                    await u.waitUntil(() => actions_el.textContent.includes('Show media'));
+                    actions_el.querySelector('.chat-msg__action-hide-previews').click();
+                    await u.waitUntil(() => view.querySelector('.chat-msg__media video'));
+                },
+            ),
+        );
+
+        it(
             'will render download links for files from oob URLs',
             mock.initConverse(converse, ['chatBoxesFetched'], {}, async function (_converse) {
                 await mock.waitForRoster(_converse, 'current', 1);

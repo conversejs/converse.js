@@ -453,6 +453,7 @@ export type BaseMessageAttributes = ModelAttributes &
 
 // Why a registration failed:
 // - captcha-required: the server wants a CAPTCHA solved (XEP-0158), which isn't attempted
+// - closed: the form was closed, or its connection ended, so it can't be submitted
 // - conflict: the account exists already
 // - connection-failed: the server couldn't be reached, or closed the stream
 // - fields-required: the server wants fields besides the username and password
@@ -466,6 +467,7 @@ export type BaseMessageAttributes = ModelAttributes &
 // - failed: any other error
 export type RegistrationCondition =
     | 'captcha-required'
+    | 'closed'
     | 'conflict'
     | 'connection-failed'
     | 'fields-required'

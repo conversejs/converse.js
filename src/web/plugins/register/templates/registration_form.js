@@ -1,6 +1,7 @@
 import { html } from 'lit';
-import { api } from '@converse/headless';
+import { api, u } from '@converse/headless';
 import { __ } from 'i18n';
+import tplFormUrl from 'templates/form_url.js';
 import tplSwitchForm from './switch_form.js';
 
 /**
@@ -19,13 +20,14 @@ export default (el) => {
             @submit=${(/** @type {Event} */ ev) => el.onFormSubmission(ev)}
         >
             <legend class="col-form-label">${i18n_legend} ${el.domain}</legend>
-            <p class="title">${el.title}</p>
-            <p class="form-help instructions">${el.instructions}</p>
+            <p class="title">${el.form?.title ?? ''}</p>
+            <p class="form-help instructions">${el.form?.instructions ?? ''}</p>
             <div class="form-errors hidden"></div>
-            ${el.form_fields}
+            ${el.form?.fields.map((f) => u.xFormField2TemplateResult(f, { domain: el.domain }))}
+            ${el.form?.urls.map((url) => tplFormUrl({ label: '', value: url }))}
 
             <fieldset class="buttons form-group">
-                ${el.fields ? html` <input type="submit" class="btn btn-primary" value="${i18n_register}" /> ` : ''}
+                ${el.form ? html` <input type="submit" class="btn btn-primary" value="${i18n_register}" /> ` : ''}
                 ${
                     registration_domain
                         ? ''

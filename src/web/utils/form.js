@@ -28,6 +28,24 @@ export function getSelectValues(select) {
 }
 
 /**
+ * The value of an HTML form field, as a data form (XEP-0004) takes it: "1"
+ * or "0" for a checkbox, and a list for a textarea (a line each) or a select.
+ * @param {HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement} field
+ * @return {string|string[]}
+ */
+export function getFieldValue(field) {
+    if (field.getAttribute('type') === 'checkbox') {
+        const { checked } = /** @type {HTMLInputElement} */ (field);
+        return (checked && '1') || '0';
+    } else if (field.tagName == 'TEXTAREA') {
+        return field.value.split('\n').filter((s) => s.trim());
+    } else if (field.tagName == 'SELECT') {
+        return getSelectValues(/** @type {HTMLSelectElement} */ (field));
+    }
+    return field.value;
+}
+
+/**
  * Takes an HTML DOM and turns it into an XForm field.
  * @param {HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement} field - the field to convert
  * @return {Element}
@@ -37,17 +55,7 @@ export function webForm2xForm(field) {
     if (!name) {
         return null; // See #1924
     }
-    let value;
-    if (field.getAttribute('type') === 'checkbox') {
-        const { checked } = /** @type {HTMLInputElement} */ (field);
-        value = (checked && '1') || '0';
-    } else if (field.tagName == 'TEXTAREA') {
-        value = field.value.split('\n').filter((s) => s.trim());
-    } else if (field.tagName == 'SELECT') {
-        value = getSelectValues(/** @type {HTMLSelectElement} */ (field));
-    } else {
-        value = field.value;
-    }
+    const value = getFieldValue(field);
     return u.toStanza(tplXformField(name, Array.isArray(value) ? value.map(tplXformValue) : tplXformValue(value)));
 }
 

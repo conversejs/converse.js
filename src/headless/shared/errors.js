@@ -26,13 +26,15 @@ export class RegistrationError extends Error {
     /**
      * @param {import('./types').RegistrationCondition} condition
      * @param {string} message
-     * @param {{ fields?: string[], cause?: unknown }} [options] - `fields` names those the
-     *  server asked for that weren't filled in, for `fields-required`
+     * @param {{ fields?: string[], text?: string, cause?: unknown }} [options] - `fields` names
+     *  those the server asked for that weren't filled in, for `fields-required`. `text` is what the
+     *  server said, in its own words, if anything.
      */
-    constructor(condition, message, { fields, ...options } = {}) {
+    constructor(condition, message, { fields, text, ...options } = {}) {
         super(message, options);
         this.condition = condition;
         if (fields) this.fields = fields;
+        if (text) this.text = text;
     }
 }
 

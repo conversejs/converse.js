@@ -1,7 +1,7 @@
 import mock from '../../../shared/tests/mock.js';
 import converse from '../../../../dist/converse.js';
 
-const { stx, Strophe, sizzle, u } = converse.env;
+const { errors, sizzle, u } = converse.env;
 
 describe('The Registration Form', function () {
     afterEach(() => {
@@ -67,6 +67,7 @@ describe('The Registration Form', function () {
                 (await u.waitUntil(() => cbview.querySelector('.toggle-register-login'))).click();
 
                 const registerview = await u.waitUntil(() => cbview.querySelector('converse-registration-form'));
+                vi.spyOn(api.account.form, 'get').mockReturnValue(new Promise(() => {}));
                 spyOn(registerview, 'onProviderChosen').and.callThrough();
                 spyOn(registerview, 'fetchRegistrationForm').and.callThrough();
 
@@ -109,6 +110,7 @@ describe('The Registration Form', function () {
                 (await u.waitUntil(() => cbview.querySelector('.toggle-register-login'))).click();
 
                 const registerview = await u.waitUntil(() => cbview.querySelector('converse-registration-form'));
+                vi.spyOn(api.account.form, 'get').mockReturnValue(new Promise(() => {}));
                 spyOn(registerview, 'fetchRegistrationForm').and.callThrough();
 
                 // Check the form layout - should have no domain input
@@ -169,578 +171,227 @@ describe('The Registration Form', function () {
         ),
     );
 
-    it(
-        "allows the user to choose an XMPP provider's domain in fullscreen view mode",
-        mock.initConverse(
-            converse,
-            ['chatBoxesInitialized'],
-            {
-                auto_login: false,
-                view_mode: 'fullscreen',
-                discover_connection_methods: false,
-                allow_registration: true,
-                xmpp_providers_url: '',
-            },
-            async function (_converse) {
-                const cbview = await u.waitUntil(() => _converse.api.controlbox.get());
-                (await u.waitUntil(() => cbview.querySelector('.toggle-register-login'))).click();
+    describe('fetched with api.account.form', function () {
+        const settings = {
+            auto_login: false,
+            view_mode: 'fullscreen',
+            discover_connection_methods: false,
+            allow_registration: true,
+            xmpp_providers_url: '',
+        };
 
-                const registerview = await u.waitUntil(() => cbview.querySelector('converse-registration-form'));
-                spyOn(registerview, 'fetchRegistrationForm').and.callThrough();
-                spyOn(registerview, 'onProviderChosen').and.callThrough();
-                spyOn(registerview, 'getRegistrationFields').and.callThrough();
-                spyOn(registerview, 'renderRegistrationForm').and.callThrough();
+        /**
+         * Opens the registration form and chooses conversejs.org, with the
+         * server's form (or failure) stubbed.
+         * @param {any} _converse
+         * @param {any} form - What the server sends, or an Error for a failure
+         */
+        async function chooseProvider(_converse, form) {
+            const { api } = _converse;
+            const get = vi.spyOn(api.account.form, 'get');
+            if (form instanceof Error) get.mockRejectedValue(form);
+            else get.mockResolvedValue(form);
+            const cbview = await u.waitUntil(() => api.controlbox.get());
+            (await u.waitUntil(() => cbview.querySelector('.toggle-register-login'))).click();
+            const view = await u.waitUntil(() => cbview.querySelector('converse-registration-form'));
+            view.querySelector('input[name=domain]').value = 'conversejs.org';
+            view.querySelector('input[type=submit]').click();
+            return { view, get };
+        }
 
-                expect(registerview._registering).toBeFalsy();
-                expect(_converse.api.connection.connected()).toBeFalsy();
-                registerview.querySelector('input[name=domain]').value = 'conversejs.org';
-                registerview.querySelector('input[type=submit]').click();
-                expect(registerview.onProviderChosen).toHaveBeenCalled();
-                expect(registerview._registering).toBeTruthy();
+        const form = (fields, extra = {}) => ({
+            id: 'f1',
+            domain: 'conversejs.org',
+            captcha: false,
+            urls: [],
+            fields,
+            ...extra,
+        });
 
-                await u.waitUntil(() => registerview.fetchRegistrationForm.calls.count());
+        // As api.account.form gives them: parsers.parseXForm's shape.
+        const username = { var: 'username', label: 'username', type: 'text', required: true, readonly: false };
+        const password = { var: 'password', label: 'password', type: 'password', required: true, readonly: false };
 
-                let stanza = new Strophe.Builder('stream:features', {
-                    'xmlns:stream': 'http://etherx.jabber.org/streams',
-                    'xmlns': 'jabber:client',
-                })
-                    .c('register', { xmlns: 'http://jabber.org/features/iq-register' })
-                    .up()
-                    .c('mechanisms', { xmlns: 'urn:ietf:params:xml:ns:xmpp-sasl' });
-                _converse.api.connection.get()._connect_cb(mock.createRequest(_converse, stanza));
-
-                expect(registerview.getRegistrationFields).toHaveBeenCalled();
-
-                stanza = stx`<iq type="result" id="reg1" xmlns="jabber:client">
-                    <query xmlns="jabber:iq:register">
-                        <instructions>Please choose a username, password and provide your email address</instructions>
-                        <username/>
-                        <password/>
-                        <email/>
-                    </query>
-                </iq>`;
-                _converse.api.connection.get()._dataRecv(mock.createRequest(_converse, stanza));
-                expect(registerview.renderRegistrationForm).toHaveBeenCalled();
-
-                await u.waitUntil(() => registerview.querySelectorAll('input').length === 5);
-                expect(registerview.querySelectorAll('input[type=submit]').length).toBe(1);
-                expect(registerview.querySelectorAll('input[type=button]').length).toBe(1);
-            },
-        ),
-    );
-
-    it(
-        'will render a registration form as received from the XMPP provider',
-        mock.initConverse(
-            converse,
-            ['chatBoxesInitialized'],
-            { auto_login: false, discover_connection_methods: false, allow_registration: true, xmpp_providers_url: '' },
-            async function (_converse) {
-                mock.toggleControlBox(_converse);
-                const cbview = await u.waitUntil(() => _converse.api.controlbox.get());
-                const login_form = await u.waitUntil(() => cbview.querySelector('.toggle-register-login'));
-                login_form.click();
-
-                const registerview = await u.waitUntil(() => cbview.querySelector('converse-registration-form'));
-                spyOn(registerview, 'fetchRegistrationForm').and.callThrough();
-                spyOn(registerview, 'onProviderChosen').and.callThrough();
-                spyOn(registerview, 'getRegistrationFields').and.callThrough();
-                spyOn(registerview, 'onRegistrationFields').and.callThrough();
-                spyOn(registerview, 'renderRegistrationForm').and.callThrough();
-
-                expect(registerview._registering).toBeFalsy();
-                expect(_converse.api.connection.connected()).toBeFalsy();
-                registerview.querySelector('input[name=domain]').value = 'conversejs.org';
-                registerview.querySelector('input[type=submit]').click();
-                expect(registerview.onProviderChosen).toHaveBeenCalled();
-                expect(registerview._registering).toBeTruthy();
-                await u.waitUntil(() => registerview.fetchRegistrationForm.calls.count());
-
-                let stanza = new Strophe.Builder('stream:features', {
-                    'xmlns:stream': 'http://etherx.jabber.org/streams',
-                    'xmlns': 'jabber:client',
-                })
-                    .c('register', { xmlns: 'http://jabber.org/features/iq-register' })
-                    .up()
-                    .c('mechanisms', { xmlns: 'urn:ietf:params:xml:ns:xmpp-sasl' });
-                _converse.api.connection.get()._connect_cb(mock.createRequest(_converse, stanza));
-
-                expect(registerview.getRegistrationFields).toHaveBeenCalled();
-
-                stanza = stx`<iq type="result" id="reg1" xmlns="jabber:client">
-                    <query xmlns="jabber:iq:register">
-                        <instructions>Please choose a username, password and provide your email address</instructions>
-                        <username/>
-                        <password/>
-                        <email/>
-                    </query>
-                </iq>`;
-                _converse.api.connection.get()._dataRecv(mock.createRequest(_converse, stanza));
-                expect(registerview.onRegistrationFields).toHaveBeenCalled();
-                expect(registerview.renderRegistrationForm).toHaveBeenCalled();
-
-                await u.waitUntil(() => registerview.querySelectorAll('input').length === 5);
-                expect(registerview.querySelectorAll('input[type=submit]').length).toBe(1);
-                expect(registerview.querySelectorAll('input[type=button]').length).toBe(1);
-            },
-        ),
-    );
-
-    it(
-        'will set form_type to legacy and submit it as legacy',
-        mock.initConverse(
-            converse,
-            ['chatBoxesInitialized'],
-            { auto_login: false, discover_connection_methods: false, allow_registration: true, xmpp_providers_url: '' },
-            async function (_converse) {
-                const toggle = document.querySelector('.toggle-controlbox');
-                if (!u.isVisible(document.querySelector('#controlbox'))) {
-                    if (!u.isVisible(toggle)) {
-                        u.removeClass('hidden', toggle);
-                    }
-                    toggle.click();
-                }
-                const cbview = await u.waitUntil(() => _converse.api.controlbox.get());
-                const login_form = await u.waitUntil(() => cbview.querySelector('.toggle-register-login'));
-                login_form.click();
-
-                const registerview = await u.waitUntil(() => cbview.querySelector('converse-registration-form'));
-                spyOn(registerview, 'getRegistrationFields').and.callThrough();
-                spyOn(registerview, 'onRegistrationFields').and.callThrough();
-                spyOn(registerview, 'renderRegistrationForm').and.callThrough();
-
-                registerview.querySelector('input[name=domain]').value = 'conversejs.org';
-                registerview.querySelector('input[type=submit]').click();
-
-                let stanza = new Strophe.Builder('stream:features', {
-                    'xmlns:stream': 'http://etherx.jabber.org/streams',
-                    'xmlns': 'jabber:client',
-                })
-                    .c('register', { xmlns: 'http://jabber.org/features/iq-register' })
-                    .up()
-                    .c('mechanisms', { xmlns: 'urn:ietf:params:xml:ns:xmpp-sasl' });
-                _converse.api.connection.get()._connect_cb(mock.createRequest(_converse, stanza));
-                stanza = stx`<iq type="result" id="reg1" xmlns="jabber:client">
-                    <query xmlns="jabber:iq:register">
-                        <instructions>Please choose a username, password and provide your email address</instructions>
-                        <username/>
-                        <password/>
-                        <email/>
-                    </query>
-                </iq>`;
-                _converse.api.connection.get()._dataRecv(mock.createRequest(_converse, stanza));
-                expect(registerview.form_type).toBe('legacy');
-
-                const username_input = await u.waitUntil(() => registerview.querySelector('input[name=username]'));
-
-                username_input.value = 'testusername';
-                registerview.querySelector('input[name=password]').value = 'testpassword';
-                registerview.querySelector('input[name=email]').value = 'test@email.local';
-
-                spyOn(_converse.api.connection.get(), 'send');
-                registerview.querySelector('input[type=submit]').click();
-
-                expect(_converse.api.connection.get().send).toHaveBeenCalled();
-                stanza = _converse.api.connection.get().send.calls.argsFor(0)[0].tree();
-                expect(stanza.querySelector('query').childNodes.length).toBe(3);
-                expect(stanza.querySelector('query').firstElementChild.tagName).toBe('username');
-
-                _converse.api.connection.destroy();
-            },
-        ),
-    );
-
-    it(
-        'will set form_type to xform and submit it as xform',
-        mock.initConverse(
-            converse,
-            ['chatBoxesInitialized'],
-            { auto_login: false, discover_connection_methods: false, allow_registration: true, xmpp_providers_url: '' },
-            async function (_converse) {
-                const toggle = document.querySelector('.toggle-controlbox');
-                if (!u.isVisible(document.querySelector('#controlbox'))) {
-                    if (!u.isVisible(toggle)) u.removeClass('hidden', toggle);
-                    toggle.click();
-                }
-                const cbview = await u.waitUntil(() => _converse.api.controlbox.get());
-                const login_form = await u.waitUntil(() => cbview.querySelector('.toggle-register-login'));
-                login_form.click();
-
-                const registerview = await u.waitUntil(() => cbview.querySelector('converse-registration-form'));
-                spyOn(registerview, 'getRegistrationFields').and.callThrough();
-                spyOn(registerview, 'onRegistrationFields').and.callThrough();
-                spyOn(registerview, 'renderRegistrationForm').and.callThrough();
-
-                registerview.querySelector('input[name=domain]').value = 'conversejs.org';
-                registerview.querySelector('input[type=submit]').click();
-
-                let stanza = new Strophe.Builder('stream:features', {
-                    'xmlns:stream': 'http://etherx.jabber.org/streams',
-                    'xmlns': 'jabber:client',
-                })
-                    .c('register', { xmlns: 'http://jabber.org/features/iq-register' })
-                    .up()
-                    .c('mechanisms', { xmlns: 'urn:ietf:params:xml:ns:xmpp-sasl' });
-                _converse.api.connection.get()._connect_cb(mock.createRequest(_converse, stanza));
-
-                stanza = stx`<iq type="result" id="reg1" xmlns="jabber:client">
-                    <query xmlns="jabber:iq:register">
-                        <instructions>Using xform data</instructions>
-                        <x xmlns="jabber:x:data" type="form">
-                            <instructions>xform instructions</instructions>
-                            <field type="text-single" var="username"><required/></field>
-                            <field type="text-private" var="password"><required/></field>
-                            <field type="text-single" var="email"><required/></field>
-                        </x>
-                    </query>
-                </iq>`;
-                _converse.api.connection.get()._dataRecv(mock.createRequest(_converse, stanza));
-                expect(registerview.form_type).toBe('xform');
-
-                const username_input = await u.waitUntil(() => registerview.querySelector('input[name=username]'));
-
-                username_input.value = 'testusername';
-                registerview.querySelector('input[name=password]').value = 'testpassword';
-                registerview.querySelector('input[name=email]').value = 'test@email.local';
-
-                spyOn(_converse.api.connection.get(), 'send');
-
-                registerview.querySelector('input[type=submit]').click();
-
-                expect(_converse.api.connection.get().send).toHaveBeenCalled();
-                stanza = _converse.api.connection.get().send.calls.argsFor(0)[0].tree();
-                expect(stanza).toEqualStanza(stx`<iq id="${stanza.getAttribute('id')}" type="set" xmlns="jabber:client">
-                    <query xmlns="jabber:iq:register">
-                        <x type="submit" xmlns="jabber:x:data">
-                            <field var="username">
-                                <value>testusername</value>
-                            </field>
-                            <field var="password">
-                                <value>testpassword</value>
-                            </field>
-                            <field var="email">
-                                <value>test@email.local</value>
-                            </field>
-                        </x>
-                    </query>
-                </iq>`);
-
-                _converse.api.connection.destroy();
-            },
-        ),
-    );
-
-    it(
-        'renders the account registration form',
-        mock.initConverse(
-            converse,
-            ['chatBoxesInitialized'],
-            { auto_login: false, discover_connection_methods: false, allow_registration: true, xmpp_providers_url: '' },
-            async function (_converse) {
-                const toggle = document.querySelector('.toggle-controlbox');
-                if (!u.isVisible(document.querySelector('#controlbox'))) {
-                    if (!u.isVisible(toggle)) {
-                        u.removeClass('hidden', toggle);
-                    }
-                    toggle.click();
-                }
-                const cbview = await u.waitUntil(() => _converse.api.controlbox.get());
-                const login_form = await u.waitUntil(() => cbview.querySelector('.toggle-register-login'));
-                login_form.click();
-
-                const registerview = await u.waitUntil(() => cbview.querySelector('converse-registration-form'));
-                registerview.querySelector('input[name=domain]').value = 'conversejs.org';
-                registerview.querySelector('input[type=submit]').click();
-
-                let stanza = new Strophe.Builder('stream:features', {
-                    'xmlns:stream': 'http://etherx.jabber.org/streams',
-                    'xmlns': 'jabber:client',
-                })
-                    .c('register', { xmlns: 'http://jabber.org/features/iq-register' })
-                    .up()
-                    .c('mechanisms', { xmlns: 'urn:ietf:params:xml:ns:xmpp-sasl' });
-                _converse.api.connection.get()._connect_cb(mock.createRequest(_converse, stanza));
-
-                stanza = stx`
-            <iq xmlns="jabber:client" type="result" from="conversations.im" id="ad1e0d50-5adb-4397-a997-5feab56fe418:sendIQ" xml:lang="en">
-                <query xmlns="jabber:iq:register">
-                    <x xmlns="jabber:x:data" type="form">
-                        <instructions>Choose a username and password to register with this server</instructions>
-                        <field var="FORM_TYPE" type="hidden"><value>urn:xmpp:captcha</value></field>
-                        <field var="username" type="text-single" label="User"><required/></field>
-                        <field var="password" type="text-private" label="Password"><required/></field>
-                        <field var="from" type="hidden"><value>conversations.im</value></field>
-                        <field var="challenge" type="hidden"><value>15376320046808160053</value></field>
-                        <field var="sid" type="hidden"><value>ad1e0d50-5adb-4397-a997-5feab56fe418:sendIQ</value></field>
-                        <field var="ocr" type="text-single" label="Enter the text you see">
-                            <media xmlns="urn:xmpp:media-element">
-                                <uri type="image/png">cid:sha1+2df8c1b366f1e90ce60354f97d1fe75237290b8a@bob.xmpp.org</uri>
-                            </media>
-                            <required/>
-                        </field>
-                    </x>
-                    <data xmlns="urn:xmpp:bob" cid="sha1+2df8c1b366f1e90ce60354f97d1fe75237290b8a@bob.xmpp.org"
-                          type="image/png"
-                          max-age="0">iVBORw0KGgoAAAANSUhEUgAAALQAAAA8BAMAAAA9AI20AAAAMFBMVEX///8AAADf39+fn59fX19/f3+/v78fHx8/Pz9PT08bGxsvLy9jY2NTU1MXFxcnJyc84bkWAAAACXBIWXMAAA7EAAAOxAGVKw4bAAAERUlEQVRYhe1WTXMaRxDdDxY4JWpYvDinpVyxdATLin0MiRLlCHEi+7hYUcVHTSI7urhK6yr5//gn5N/4Z7inX89+CQkTcFUO6gOwS8/r7tdvesbzvoT5ROR5JJ9bB97xAK22XWAY1WznlnUr7QaAzSOsWufXQ6wH/FmO60b4D936LJr8TWRwW4SNgOsodZr8m4vZUoRt2xZ3xHXgna1FCE5+f5aWwPU//bXgg8eHjyqPp4aXJeOlwLUIt0O39zOvPWW3WfHmCCkli816FxlK0rnFGKZ484dN+eIXsw1R+G+JfjwgOpMnm+r5SxA63gS2Q8MchO1RLN8jSn4W4F5OPed2evhTthKLG3bsfjLL874XGBpWHLrU0953i/ev7JsfViHbhsWSQTunJDOppeAe0hVGokJUHBOphmjrbBlgabviJKXbIP0B//gKSBHZh2rvJnQp3wsapMFz+VsTPNhPr0Hn9N57YOjywaxFSU6S79fUF39KBDgnt6yjZOeSffk+4IXDZovbQl9E96m34EzQKMepQcbzijAGiBmDsO+LaqzqG3m3kEf+DQ2mY+vdk5c2n2Iaj5QGi6n59FHDmcuP4t8MGlRaF39P6ENyIaB2EXdpjLnQq9IgdVxfax3ilBc10u4gowX9K6BaKiZNmCC7CF/WpkJvWxN00OjuoqGYLqAnpILLE68Ymrt9M0S9hcznUJ8RykdlLalUfFaDjvA8pT2kxmsl5fuMaM6mSWUpUhDoudSucdhiZFDwphEHwsMwhEpH0jsm+/UBK2wCzFIiitalN7YjWkyIBgTNPgpDXX4rjk4UH+yPPgfK4HNZQCP/KZ0fGnrnKl8+pXl3X7FwZuwNUdwDGO+BjPUn6XaKtbkm+MJ6vtaXSnIz6wBT/m+VvZNIhz7ayabQLSeRQDmYkjt0KlmHDa555v9DzFxx+CCvCG4K3dbx6mTYtfPs1Dgdh0i3W+cl4lnnhblMKKBBA23X1Ezc3E5ZoPS5KHjPiU1rKTviYe1fTsa6e3UwXGWI4ykB8uiGqkmA6Cbf3K4JTH3LOBlbX+yPWll57LKVeH8CTEvyVPV2TXL8kPnPqtA51CaFYxOH2rJoZunSnvsSj48WiaDccl6KEgiMSarITsa+rWWBnqFloYlT1qWW2GKw9nPSbEvoVHFst967XgNQjxdA66Q6VFEUh488xfaSo7cHB52XYzA4eRlVteeT8ostWfuPea0oF6MwzlwgZE9gQI+uUV0gzK+WlpUrNI8juhhX/OyNwZnRrsDfxOqS1aDR+gC6NUPvJpvQeVZ9eiNr9aDUuddY3bLnA4tH4r/49UboznH1ia8PV/uP3WUB3dxtzj1uxfDZgbEbZx17Itwrf0Jyc8N4en+5dhivtKeYjGJ8yXgUzKvSU/uWJZmsuAYtseDku+K3zMHi4lC1h0suPmtZaEp2tm3hEV2lXwb6zu7szv6f9glF5rPGT5xR7AAAAABJRU5ErkJggg==</data>
-                    <instructions>You need a client that supports x:data and CAPTCHA to register</instructions>
-                </query>
-            </iq>`;
-                _converse.api.connection.get()._dataRecv(mock.createRequest(_converse, stanza));
-
-                await u.waitUntil(
-                    () => registerview.querySelectorAll('#converse-register input[required]').length === 3,
+        it(
+            "renders a legacy form's fields, by their names",
+            mock.initConverse(converse, ['chatBoxesInitialized'], settings, async function (_converse) {
+                const { view, get } = await chooseProvider(
+                    _converse,
+                    form(
+                        [
+                            username,
+                            password,
+                            { var: 'email', label: 'email', type: 'email', required: true, readonly: false },
+                        ],
+                        {
+                            instructions: 'Please choose a username, password and provide your email address',
+                        },
+                    ),
                 );
-                expect(registerview.form_type).toBe('xform');
+                expect(get).toHaveBeenCalledWith({ domain: 'conversejs.org', service_url: undefined });
 
-                // Hide the controlbox so that we can see whether the test passed or failed
-                u.addClass('hidden', _converse.chatboxviews.get('controlbox'));
-                _converse.api.connection.destroy();
-            },
-        ),
-    );
-
-    it(
-        'lets you choose a different provider',
-        mock.initConverse(
-            converse,
-            ['chatBoxesInitialized'],
-            {
-                auto_login: false,
-                view_mode: 'fullscreen',
-                discover_connection_methods: false,
-                allow_registration: true,
-                xmpp_providers_url: '',
-            },
-            async function (_converse) {
-                const toggle = document.querySelector('.toggle-controlbox');
-                if (!u.isVisible(document.querySelector('#controlbox'))) {
-                    if (!u.isVisible(toggle)) {
-                        u.removeClass('hidden', toggle);
-                    }
-                    toggle.click();
-                }
-                const cbview = _converse.chatboxviews.get('controlbox');
-                (await u.waitUntil(() => cbview.querySelector('.toggle-register-login'))).click();
-                const registerview = await u.waitUntil(() => cbview.querySelector('converse-registration-form'));
-
-                registerview.querySelector('input[name=domain]').value = 'conversejs.org';
-                registerview.querySelector('input[type=submit]').click();
-
-                let stanza = new Strophe.Builder('stream:features', {
-                    'xmlns:stream': 'http://etherx.jabber.org/streams',
-                    'xmlns': 'jabber:client',
-                })
-                    .c('register', { xmlns: 'http://jabber.org/features/iq-register' })
-                    .up()
-                    .c('mechanisms', { xmlns: 'urn:ietf:params:xml:ns:xmpp-sasl' });
-                _converse.api.connection.get()._connect_cb(mock.createRequest(_converse, stanza));
-
-                stanza = stx`
-            <iq xmlns="jabber:client" type="result" from="conversations.im" id="ad1e0d50-5adb-4397-a997-5feab56fe418:sendIQ" xml:lang="en">
-                <query xmlns="jabber:iq:register">
-                    <x xmlns="jabber:x:data" type="form">
-                        <instructions>Choose a username and password to register with this server</instructions>
-                        <field var="FORM_TYPE" type="hidden"><value>urn:xmpp:captcha</value></field>
-                        <field var="username" type="text-single" label="User"><required/></field>
-                        <field var="password" type="text-private" label="Password"><required/></field>
-                        <field var="from" type="hidden"><value>conversations.im</value></field>
-                        <field var="challenge" type="hidden"><value>15376320046808160053</value></field>
-                        <field var="sid" type="hidden"><value>ad1e0d50-5adb-4397-a997-5feab56fe418:sendIQ</value></field>
-                    </x>
-                </query>
-            </iq>`;
-                _converse.api.connection.get()._dataRecv(mock.createRequest(_converse, stanza));
-
-                await u.waitUntil(
-                    () => registerview.querySelectorAll('#converse-register input[required]').length === 2,
+                await u.waitUntil(() => view.querySelectorAll('input').length === 5);
+                expect(view.querySelector('.instructions').textContent).toBe(
+                    'Please choose a username, password and provide your email address',
                 );
-                expect(registerview.form_type).toBe('xform');
+                expect(view.querySelector('input[name=password]').type).toBe('password');
+                expect(view.querySelector('input[name=email]').type).toBe('email');
+                expect(view.querySelectorAll('input[required]').length).toBe(3);
+                expect(view.querySelectorAll('input[type=submit]').length).toBe(1);
+                expect(view.querySelectorAll('input[type=button]').length).toBe(1);
+            }),
+        );
 
-                const button = await u.waitUntil(() => registerview.querySelector('.btn-secondary'));
-                expect(button.value).toBe('Choose a different provider');
-                button.click();
+        it(
+            'renders a CAPTCHA as an image, with an input for its text',
+            mock.initConverse(converse, ['chatBoxesInitialized'], settings, async function (_converse) {
+                const ocr = {
+                    var: 'ocr',
+                    label: 'Enter the text you see',
+                    required: true,
+                    readonly: false,
+                    uri: { type: 'image/png', data: 'iVBORw0KGgo=' },
+                };
+                const { view } = await chooseProvider(
+                    _converse,
+                    form([{ ...username, label: 'User' }, { ...password, label: 'Password' }, ocr], { captcha: true }),
+                );
+                await u.waitUntil(() => view.querySelectorAll('#converse-register input[required]').length === 3);
+                expect(view.querySelector('img').getAttribute('src')).toBe('data:image/png;base64,iVBORw0KGgo=');
+                expect(view.querySelector('input[name=ocr]')).not.toBe(null);
+            }),
+        );
 
-                await u.waitUntil(() => registerview.querySelector('input[name="domain"]'));
-                expect(registerview.querySelectorAll('input[required]').length).toBe(1);
+        it(
+            'submits what the user filled in, and logs in once registered',
+            mock.initConverse(converse, ['chatBoxesInitialized'], settings, async function (_converse) {
+                const { api } = _converse;
+                const { view } = await chooseProvider(_converse, form([username, password]));
+                const submit = vi.spyOn(api.account.form, 'submit').mockResolvedValue({ jid: 'romeo@conversejs.org' });
+                const login = vi.spyOn(api.user, 'login').mockResolvedValue(undefined);
 
-                // Hide the controlbox so that we can see whether the test passed or failed
-                u.addClass('hidden', _converse.chatboxviews.get('controlbox'));
-                _converse.api.connection.destroy();
-            },
-        ),
-    );
-
-    it(
-        'renders errors',
-        mock.initConverse(
-            converse,
-            ['chatBoxesInitialized'],
-            {
-                auto_login: false,
-                view_mode: 'fullscreen',
-                discover_connection_methods: false,
-                allow_registration: true,
-                xmpp_providers_url: '',
-            },
-            async function (_converse) {
-                const toggle = document.querySelector('.toggle-controlbox');
-                if (!u.isVisible(document.querySelector('#controlbox'))) {
-                    if (!u.isVisible(toggle)) {
-                        u.removeClass('hidden', toggle);
-                    }
-                    toggle.click();
-                }
-                const cbview = _converse.chatboxviews.get('controlbox');
-                (await u.waitUntil(() => cbview.querySelector('.toggle-register-login'))).click();
-                const view = await u.waitUntil(() => cbview.querySelector('converse-registration-form'));
-
-                view.querySelector('input[name=domain]').value = 'conversejs.org';
+                (await u.waitUntil(() => view.querySelector('input[name=username]'))).value = 'romeo';
+                view.querySelector('input[name=password]').value = '123&456';
                 view.querySelector('input[type=submit]').click();
 
-                let stanza = new Strophe.Builder('stream:features', {
-                    'xmlns:stream': 'http://etherx.jabber.org/streams',
-                    'xmlns': 'jabber:client',
-                })
-                    .c('register', { xmlns: 'http://jabber.org/features/iq-register' })
-                    .up()
-                    .c('mechanisms', { xmlns: 'urn:ietf:params:xml:ns:xmpp-sasl' });
-                _converse.api.connection.get()._connect_cb(mock.createRequest(_converse, stanza));
+                await u.waitUntil(() => login.mock.calls.length);
+                expect(submit).toHaveBeenCalledWith('f1', { username: 'romeo', password: '123&456' });
+                expect(login).toHaveBeenCalledWith('romeo@conversejs.org', '123&456');
+            }),
+        );
 
-                stanza = stx`
-            <iq xmlns="jabber:client" type="result" from="conversejs.org" id="ad1e0d50-5adb-4397-a997-5feab56fe418:sendIQ" xml:lang="en">
-                <query xmlns="jabber:iq:register">
-                    <x xmlns="jabber:x:data" type="form">
-                        <instructions>Choose a username and password to register with this server</instructions>
-                        <field var="FORM_TYPE" type="hidden"><value>urn:xmpp:captcha</value></field>
-                        <field var="username" type="text-single" label="User"><required/></field>
-                        <field var="password" type="text-private" label="Password"><required/></field>
-                        <field var="from" type="hidden"><value>conversejs.org</value></field>
-                        <field var="challenge" type="hidden"><value>15376320046808160053</value></field>
-                        <field var="sid" type="hidden"><value>ad1e0d50-5adb-4397-a997-5feab56fe418:sendIQ</value></field>
-                        <field var="ocr" type="text-single" label="Enter the text you see">
-                            <media xmlns="urn:xmpp:media-element">
-                                <uri type="image/png">cid:sha1+2df8c1b366f1e90ce60354f97d1fe75237290b8a@bob.xmpp.org</uri>
-                            </media>
-                            <required/>
-                        </field>
-                    </x>
-                    <data xmlns="urn:xmpp:bob" cid="sha1+2df8c1b366f1e90ce60354f97d1fe75237290b8a@bob.xmpp.org"
-                          type="image/png"
-                          max-age="0">iVBORw0KGgoAAAANSUhEUgAAALQAAAA8BAMAAAA9AI20AAAAMFBMVEX///8AAADf39+fn59fX19/f3+/v78fHx8/Pz9PT08bGxsvLy9jY2NTU1MXFxcnJyc84bkWAAAACXBIWXMAAA7EAAAOxAGVKw4bAAAERUlEQVRYhe1WTXMaRxDdDxY4JWpYvDinpVyxdATLin0MiRLlCHEi+7hYUcVHTSI7urhK6yr5//gn5N/4Z7inX89+CQkTcFUO6gOwS8/r7tdvesbzvoT5ROR5JJ9bB97xAK22XWAY1WznlnUr7QaAzSOsWufXQ6wH/FmO60b4D936LJr8TWRwW4SNgOsodZr8m4vZUoRt2xZ3xHXgna1FCE5+f5aWwPU//bXgg8eHjyqPp4aXJeOlwLUIt0O39zOvPWW3WfHmCCkli816FxlK0rnFGKZ484dN+eIXsw1R+G+JfjwgOpMnm+r5SxA63gS2Q8MchO1RLN8jSn4W4F5OPed2evhTthKLG3bsfjLL874XGBpWHLrU0953i/ev7JsfViHbhsWSQTunJDOppeAe0hVGokJUHBOphmjrbBlgabviJKXbIP0B//gKSBHZh2rvJnQp3wsapMFz+VsTPNhPr0Hn9N57YOjywaxFSU6S79fUF39KBDgnt6yjZOeSffk+4IXDZovbQl9E96m34EzQKMepQcbzijAGiBmDsO+LaqzqG3m3kEf+DQ2mY+vdk5c2n2Iaj5QGi6n59FHDmcuP4t8MGlRaF39P6ENyIaB2EXdpjLnQq9IgdVxfax3ilBc10u4gowX9K6BaKiZNmCC7CF/WpkJvWxN00OjuoqGYLqAnpILLE68Ymrt9M0S9hcznUJ8RykdlLalUfFaDjvA8pT2kxmsl5fuMaM6mSWUpUhDoudSucdhiZFDwphEHwsMwhEpH0jsm+/UBK2wCzFIiitalN7YjWkyIBgTNPgpDXX4rjk4UH+yPPgfK4HNZQCP/KZ0fGnrnKl8+pXl3X7FwZuwNUdwDGO+BjPUn6XaKtbkm+MJ6vtaXSnIz6wBT/m+VvZNIhz7ayabQLSeRQDmYkjt0KlmHDa555v9DzFxx+CCvCG4K3dbx6mTYtfPs1Dgdh0i3W+cl4lnnhblMKKBBA23X1Ezc3E5ZoPS5KHjPiU1rKTviYe1fTsa6e3UwXGWI4ykB8uiGqkmA6Cbf3K4JTH3LOBlbX+yPWll57LKVeH8CTEvyVPV2TXL8kPnPqtA51CaFYxOH2rJoZunSnvsSj48WiaDccl6KEgiMSarITsa+rWWBnqFloYlT1qWW2GKw9nPSbEvoVHFst967XgNQjxdA66Q6VFEUh488xfaSo7cHB52XYzA4eRlVteeT8ostWfuPea0oF6MwzlwgZE9gQI+uUV0gzK+WlpUrNI8juhhX/OyNwZnRrsDfxOqS1aDR+gC6NUPvJpvQeVZ9eiNr9aDUuddY3bLnA4tH4r/49UboznH1ia8PV/uP3WUB3dxtzj1uxfDZgbEbZx17Itwrf0Jyc8N4en+5dhivtKeYjGJ8yXgUzKvSU/uWJZmsuAYtseDku+K3zMHi4lC1h0suPmtZaEp2tm3hEV2lXwb6zu7szv6f9glF5rPGT5xR7AAAAABJRU5ErkJggg==</data>
-                    <instructions>You need a client that supports x:data and CAPTCHA to register</instructions>
-                </query>
-            </iq>`;
-                _converse.api.connection.get()._dataRecv(mock.createRequest(_converse, stanza));
+        it(
+            'renders why the server refused, and keeps the form to try again',
+            mock.initConverse(converse, ['chatBoxesInitialized'], settings, async function (_converse) {
+                const { api } = _converse;
+                const { view } = await chooseProvider(_converse, form([username, password]));
+                const submit = vi
+                    .spyOn(api.account.form, 'submit')
+                    .mockRejectedValue(
+                        new errors.RegistrationError(
+                            'rate-limited',
+                            'The server allows no more registrations from here for now',
+                            { text: 'Too many CAPTCHA requests' },
+                        ),
+                    );
 
-                spyOn(view, 'submitRegistrationForm').and.callThrough();
-
-                const username_input = await u.waitUntil(() => view.querySelector('[name="username"]'));
-                username_input.value = 'romeo';
-                const password_input = view.querySelector('[name="password"]');
-                password_input.value = 'secret';
-                const ocr_input = view.querySelector('[name="ocr"]');
-                ocr_input.value = '8m9D88';
-                view.querySelector('[type="submit"]').click();
-                expect(view.submitRegistrationForm).toHaveBeenCalled();
-
-                const response_IQ = stx`
-            <iq xml:lang='en' from='conversejs.org' type='error' id='d9917b7a-588f-4ef6-8a56-0d6d3ad538ae:sendIQ' xmlns="jabber:client">
-                <query xmlns='jabber:iq:register'/>
-                <error code='500' type='wait'>
-                    <resource-constraint xmlns='urn:ietf:params:xml:ns:xmpp-stanzas'/>
-                    <text xml:lang='en' xmlns='urn:ietf:params:xml:ns:xmpp-stanzas'>Too many CAPTCHA requests</text>
-                </error>
-            </iq>`;
-                _converse.api.connection.get()._dataRecv(mock.createRequest(_converse, response_IQ));
+                (await u.waitUntil(() => view.querySelector('input[name=username]'))).value = 'romeo';
+                view.querySelector('input[name=password]').value = 'secret';
+                view.querySelector('input[type=submit]').click();
 
                 const alert = await u.waitUntil(() => view.querySelector('.alert'));
                 expect(alert.textContent.trim()).toBe('Registration failed.\nToo many CAPTCHA requests');
-                // Hide the controlbox so that we can see whether the test passed or failed
-                u.addClass('hidden', _converse.chatboxviews.get('controlbox'));
-                _converse.api.connection.destroy();
-            },
-        ),
-    );
 
-    it(
-        'properly escapes an ampersand from an input field',
-        mock.initConverse(
-            converse,
-            ['chatBoxesInitialized'],
-            {
-                auto_login: false,
-                view_mode: 'fullscreen',
-                discover_connection_methods: false,
-                allow_registration: true,
-                xmpp_providers_url: '',
-            },
-            async function (_converse) {
-                mock.toggleControlBox(_converse);
-                const cbview = await u.waitUntil(() => _converse.api.controlbox.get());
-                const login_form = await u.waitUntil(() => cbview.querySelector('.toggle-register-login'));
-                login_form.click();
+                submit.mockRejectedValue(new errors.RegistrationError('conflict', 'exists'));
+                view.querySelector('input[type=submit]').click();
+                await u.waitUntil(() => view.querySelector('.alert').textContent.includes('different username'));
+                expect(submit).toHaveBeenCalledTimes(2);
+            }),
+        );
 
-                const registerview = await u.waitUntil(() => cbview.querySelector('converse-registration-form'));
-                spyOn(registerview, 'fetchRegistrationForm').and.callThrough();
+        it(
+            'takes an XMPP address for the provider, and shows its domain',
+            mock.initConverse(converse, ['chatBoxesInitialized'], settings, async function (_converse) {
+                const { api } = _converse;
+                const get = vi.spyOn(api.account.form, 'get').mockResolvedValue(form([username, password]));
+                const cbview = await u.waitUntil(() => api.controlbox.get());
+                (await u.waitUntil(() => cbview.querySelector('.toggle-register-login'))).click();
+                const view = await u.waitUntil(() => cbview.querySelector('converse-registration-form'));
+                view.querySelector('input[name=domain]').value = 'Romeo@ConverseJS.org';
+                view.querySelector('input[type=submit]').click();
 
-                expect(registerview._registering).toBeFalsy();
-                expect(_converse.api.connection.connected()).toBeFalsy();
-                registerview.querySelector('input[name=domain]').value = 'conversejs.org';
-                registerview.querySelector('input[type=submit]').click();
-                expect(registerview._registering).toBeTruthy();
-                await u.waitUntil(() => registerview.fetchRegistrationForm.calls.count());
+                await u.waitUntil(() => view.querySelector('input[name=username]'));
+                expect(get).toHaveBeenCalledWith({ domain: 'romeo@conversejs.org', service_url: undefined });
+                expect(view.querySelector('legend').textContent).toContain('conversejs.org');
+                expect(view.querySelector('legend').textContent).not.toContain('romeo');
+            }),
+        );
 
-                let stanza = new Strophe.Builder('stream:features', {
-                    'xmlns:stream': 'http://etherx.jabber.org/streams',
-                    'xmlns': 'jabber:client',
-                })
-                    .c('register', { xmlns: 'http://jabber.org/features/iq-register' })
-                    .up()
-                    .c('mechanisms', { xmlns: 'urn:ietf:params:xml:ns:xmpp-sasl' });
-                _converse.api.connection.get()._connect_cb(mock.createRequest(_converse, stanza));
+        it(
+            'fetches a new form when the connection is lost while submitting',
+            mock.initConverse(converse, ['chatBoxesInitialized'], settings, async function (_converse) {
+                const { api } = _converse;
+                const { view, get } = await chooseProvider(_converse, form([username, password]));
+                vi.spyOn(api.account.form, 'submit').mockRejectedValue(new errors.RegistrationError('closed', 'gone'));
+                get.mockResolvedValue(form([username, password], { id: 'f2' }));
 
-                stanza = stx`<iq type="result" id="reg1" xmlns="jabber:client">
-                    <query xmlns="jabber:iq:register">
-                        <instructions>Using xform data</instructions>
-                        <x xmlns="jabber:x:data" type="form">
-                            <instructions>Please enter a username and password</instructions>
-                            <field type="text-single" var="username"><required/></field>
-                            <field type="text-private" var="password"><required/></field>
-                        </x>
-                    </query>
-                </iq>`;
-                _converse.api.connection.get()._dataRecv(mock.createRequest(_converse, stanza));
-                await u.waitUntil(() => registerview.querySelectorAll('input').length === 4);
+                (await u.waitUntil(() => view.querySelector('input[name=username]'))).value = 'romeo';
+                view.querySelector('input[name=password]').value = 'secret';
+                view.querySelector('input[type=submit]').click();
 
-                const username = registerview.querySelector('input[name="username"]');
-                const password = registerview.querySelector('input[name="password"]');
+                await u.waitUntil(() => view.form?.id === 'f2');
+                expect(get).toHaveBeenCalledTimes(2);
+                expect(view.querySelector('.alert').textContent).toContain('The connection to the provider was lost');
+            }),
+        );
 
-                username.value = 'me';
-                password.value = '123&456';
+        it(
+            "drops a form that arrives after the user chose another provider, and doesn't wait for it",
+            mock.initConverse(converse, ['chatBoxesInitialized'], settings, async function (_converse) {
+                const { api } = _converse;
+                /** @type {(form: any) => void} */
+                let answer;
+                const { view, get } = await chooseProvider(_converse, new Promise((r) => (answer = r)));
+                const close = vi.spyOn(api.account.form, 'close');
 
-                const form = registerview.querySelector('#converse-register');
-                const submit_button = form.querySelector('input[type=submit]');
+                // What "Choose a different provider" does.
+                view.renderProviderChoiceForm(new Event('click'));
+                answer(await form([username, password], { id: 'late' }));
+                await u.waitUntil(() => close.mock.calls.length);
 
-                const sent_stanzas = _converse.api.connection.get().sent_stanzas;
-                while (sent_stanzas.length) {
-                    sent_stanzas.pop();
-                }
+                expect(close).toHaveBeenCalledWith('late');
+                expect(view.form).toBe(null);
+                expect(view.querySelector('input[name=domain]')).not.toBe(null);
+                expect(get).toHaveBeenCalledTimes(1);
+            }),
+        );
 
-                submit_button.click();
+        it(
+            "tells the user when the provider doesn't support registration",
+            mock.initConverse(converse, ['chatBoxesInitialized'], settings, async function (_converse) {
+                const { view } = await chooseProvider(_converse, new errors.RegistrationError('unsupported', 'no IBR'));
+                const alert = await u.waitUntil(() => view.querySelector('.alert'));
+                expect(alert.textContent).toContain('does not support in band account registration');
+                expect(view.querySelector('input[name=domain]')).not.toBe(null);
+            }),
+        );
 
-                const iq = await u.waitUntil(() =>
-                    sent_stanzas.filter((iq) => sizzle('x[type="submit"]', iq).length).pop(),
-                );
-                expect(iq).toEqualStanza(stx`
-            <iq type="set" id="${iq.getAttribute('id')}" xmlns="jabber:client">
-                <query xmlns="jabber:iq:register">
-                    <x xmlns="jabber:x:data" type="submit">
-                        <field var="username"><value>me</value></field>
-                        <field var="password"><value>123&amp;456</value></field>
-                    </x>
-                </query>
-            </iq>`);
-            },
-        ),
-    );
+        it(
+            'lets you choose a different provider, closing the form',
+            mock.initConverse(converse, ['chatBoxesInitialized'], settings, async function (_converse) {
+                const { api } = _converse;
+                const { view } = await chooseProvider(_converse, form([username, password]));
+                const close = vi.spyOn(api.account.form, 'close');
+
+                await u.waitUntil(() => view.querySelectorAll('#converse-register input[required]').length === 2);
+                const button = await u.waitUntil(() => view.querySelector('.btn-secondary'));
+                expect(button.value).toBe('Choose a different provider');
+                button.click();
+
+                await u.waitUntil(() => view.querySelector('input[name="domain"]'));
+                expect(view.querySelectorAll('input[required]').length).toBe(1);
+                expect(close).toHaveBeenCalledWith('f1');
+            }),
+        );
+    });
 });

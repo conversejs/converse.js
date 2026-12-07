@@ -6,7 +6,7 @@
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { api, converse } from '@converse/headless';
 import { CAPTCHA_ANSWER, CAPTCHA_IMAGE, startServer } from './xmpp-server.js';
 
@@ -38,16 +38,12 @@ describe('api.account.form', () => {
     it('fetches a data form as plain data, without its hidden fields, and submits it with them', async () => {
         await serve({ form: 'xform' });
         const form = await getForm();
-        expect(form).toEqual({
-            id: expect.any(String),
-            domain: 'montague.lit',
-            captcha: false,
-            urls: [],
-            fields: [
-                { var: 'username', type: 'text-single', required: true },
-                { var: 'password', type: 'text-private', required: true },
-            ],
-        });
+        expect(form).toMatchObject({ domain: 'montague.lit', captcha: false, urls: [] });
+        // As parsers.parseXForm gives them, for xFormField2TemplateResult to render.
+        expect(form.fields).toEqual([
+            { var: 'username', label: '', type: 'text', required: true, readonly: false },
+            { var: 'password', label: '', required: true, readonly: false },
+        ]);
 
         expect(await api.account.form.submit(form.id, { username: 'Romeo', password: 's3cret' })).toEqual({
             jid: 'romeo@montague.lit',
@@ -57,29 +53,37 @@ describe('api.account.form', () => {
         expect(submitted).toContain('<field var="token"><value>keep-me</value></field>');
     });
 
+    it("sends a list as several values, and the server's FORM_TYPE once", async () => {
+        await serve({ form: 'xform' });
+        const form = await getForm();
+        await api.account.form.submit(form.id, { username: 'romeo', password: 's3cret', langs: ['en', 'it'] });
+        const submitted = server.received.find((x) => x.includes('type="submit"'));
+        expect(submitted).toContain('<field var="langs"><value>en</value><value>it</value></field>');
+        expect(submitted.match(/var="FORM_TYPE"/g)).toHaveLength(1);
+    });
+
     it('lists every field of a legacy form as required, and submits them as elements', async () => {
         await serve({ form: 'legacy' });
         const form = await getForm();
         expect(form).toMatchObject({
             instructions: 'Choose a username and password',
             fields: [
-                { var: 'username', type: 'text-single', required: true },
-                { var: 'password', type: 'text-private', required: true },
+                { var: 'username', type: 'text', required: true },
+                { var: 'password', type: 'password', required: true },
             ],
         });
         await api.account.form.submit(form.id, { username: 'romeo', password: 's3cret' });
         expect(server.received.join('')).toContain('<username>romeo</username><password>s3cret</password>');
     });
 
-    it('carries a CAPTCHA as a data: URI, for a user to solve, and submits the answer', async () => {
+    it('carries a CAPTCHA image, for a user to solve, and submits the answer', async () => {
         await serve({ form: 'captcha' });
         const form = await getForm();
         expect(form.captcha).toBe(true);
-        expect(form.fields.find((f) => f.var === 'ocr')).toEqual({
+        expect(form.fields.find((f) => f.var === 'ocr')).toMatchObject({
             var: 'ocr',
-            type: 'text-single',
             required: true,
-            media: [{ type: 'image/png', uri: `data:image/png;base64,${CAPTCHA_IMAGE}` }],
+            uri: { type: 'image/png', data: CAPTCHA_IMAGE },
         });
 
         const values = { username: 'romeo', password: 's3cret', ocr: CAPTCHA_ANSWER };
@@ -99,7 +103,7 @@ describe('api.account.form', () => {
         });
         // Registered, so closed.
         await expect(api.account.form.submit(form.id, { username: 'tybalt', password: 'x' })).rejects.toMatchObject({
-            condition: 'failed',
+            condition: 'closed',
         });
     });
 
@@ -117,8 +121,53 @@ describe('api.account.form', () => {
         const form = await getForm();
         api.account.form.close(form.id);
         await expect(api.account.form.submit(form.id, { username: 'romeo', password: 'x' })).rejects.toMatchObject({
-            condition: 'failed',
+            condition: 'closed',
         });
         expect(server.accounts.size).toBe(0);
+    });
+
+    it('fails a form whose stream ended at once, rather than timing out', async () => {
+        await serve();
+        const form = await getForm();
+        server.drop();
+        await new Promise((resolve) => setTimeout(resolve, 100));
+        await expect(api.account.form.submit(form.id, { username: 'romeo', password: 'x' })).rejects.toMatchObject({
+            condition: 'closed',
+        });
+    });
+
+    it('lists only web pages to register at instead', async () => {
+        await serve({ urls: ['https://montague.lit/register', 'data:text/html,x', 'ftp://montague.lit/register'] });
+        const form = await getForm();
+        expect(form.urls).toEqual(['https://montague.lit/register']);
+        api.account.form.close(form.id);
+    });
+
+    it("looks up the domain's own URL before the one in the settings, which may be another domain's", async () => {
+        await serve();
+        const host_meta = (href) =>
+            new Response(
+                '<XRD xmlns="http://docs.oasis-open.org/ns/xri/xrd-1.0">' +
+                    (href ? `<Link rel="urn:xmpp:alt-connections:websocket" href="${href}"/>` : '') +
+                    '</XRD>',
+            );
+        const fetch = vi.spyOn(globalThis, 'fetch');
+        api.settings.set({ discover_connection_methods: true, websocket_url: server.url });
+        try {
+            // Its host-meta names a URL where nothing listens: that's the one tried.
+            fetch.mockResolvedValue(host_meta('wss://127.0.0.1:1/xmpp-websocket'));
+            await expect(api.account.form.get({ domain: 'capulet.lit', timeout: 3000 })).rejects.toMatchObject({
+                condition: expect.stringMatching(/connection-failed|timeout/),
+            });
+            expect(fetch).toHaveBeenCalledWith('https://capulet.lit/.well-known/host-meta', expect.anything());
+
+            // It names none: the settings' URL is the one left.
+            fetch.mockResolvedValue(host_meta());
+            const form = await api.account.form.get({ domain: 'montague.lit', timeout: 3000 });
+            api.account.form.close(form.id);
+        } finally {
+            api.settings.set({ discover_connection_methods: false, websocket_url: undefined });
+            fetch.mockRestore();
+        }
     });
 });

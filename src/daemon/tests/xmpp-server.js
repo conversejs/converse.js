@@ -22,6 +22,7 @@ export const CAPTCHA_ANSWER = 'W1ND';
  *  take tokens.
  * @property {boolean} [invite_only] - Whether it refuses a registration without a token
  * @property {boolean} [ibr] - Whether it offers in-band registration at all. Defaults to true.
+ * @property {string[]} [urls] - Web pages to register at instead (XEP-0066), which a legacy form names
  */
 
 /**
@@ -34,6 +35,7 @@ export async function startServer({
     tokens,
     invite_only = false,
     ibr = true,
+    urls = [],
 } = {}) {
     const wss = new WebSocketServer({ host: '127.0.0.1', port: 0, handleProtocols: () => 'xmpp' });
     await new Promise((resolve) => wss.once('listening', resolve));
@@ -89,7 +91,7 @@ export async function startServer({
             if (!xml.includes('jabber:iq:register')) return error(id, 'cancel', 'service-unavailable');
             if (!ibr) return error(id, 'cancel', 'service-unavailable');
 
-            if (type === 'get') return result(id, registrationForm(form));
+            if (type === 'get') return result(id, registrationForm(form, urls));
 
             const username = fieldValue(xml, 'username');
             const password = fieldValue(xml, 'password');
@@ -115,6 +117,8 @@ export async function startServer({
         accounts,
         received,
         stop: () => new Promise((resolve) => wss.close(resolve)),
+        /** Ends every open stream, as a server or network that drops them. */
+        drop: () => wss.clients.forEach((ws) => ws.terminate()),
     };
 }
 
@@ -138,14 +142,17 @@ function fieldValue(xml, name) {
 
 /**
  * @param {ServerOptions['form']} form
+ * @param {string[]} urls
  */
-function registrationForm(form) {
+function registrationForm(form, urls) {
     const field = (name, type = 'text-single', required = true) =>
         `<field var="${name}" type="${type}">${required ? '<required/>' : ''}</field>`;
     if (form === 'legacy') {
         return (
             '<query xmlns="jabber:iq:register"><instructions>Choose a username and password</instructions>' +
-            '<username/><password/></query>'
+            '<username/><password/>' +
+            (urls.length ? `<x xmlns="jabber:x:oob">${urls.map((u) => `<url>${u}</url>`).join('')}</x>` : '') +
+            '</query>'
         );
     }
     const extra = {

@@ -293,7 +293,6 @@
         "src/web/plugins/profile/password-reset.js",
         "src/web/plugins/profile/utils.js",
         "src/web/plugins/reactions-views/utils.js",
-        "src/web/plugins/register/form.js",
         "src/web/utils/form.js"
       ],
       "rules": {

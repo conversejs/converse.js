@@ -9,13 +9,12 @@
 import log from '@converse/log';
 import converse from '../../shared/api/public.js';
 import { RegistrationError } from '../../shared/errors.js';
+import { getErrorCondition, parseXForm } from '../../shared/parsers.js';
 
 const { Strophe, stx, u } = converse.env;
 
 const NS_PARS = 'urn:xmpp:pars:0';
 const NS_CAPTCHA = 'urn:xmpp:captcha';
-const NS_BOB = 'urn:xmpp:bob';
-const NS_MEDIA = 'urn:xmpp:media-element';
 const NS_OOB = 'jabber:x:oob';
 
 /** Legacy elements that describe the form rather than ask for something. */
@@ -29,7 +28,8 @@ const NOT_ASKED = ['instructions', 'registered', 'x', 'data'];
  * @property {string} domain
  * @property {number} timeout
  * @property {'legacy'|'xform'} kind
- * @property {{ var: string, value: string }[]} hidden - A data form's hidden fields, sent back as they came
+ * @property {{ var: string, value: string }[]} hidden - A data form's hidden fields, FORM_TYPE
+ *  included, sent back as they came
  */
 
 /** @type {Map<string, Session>} */
@@ -49,7 +49,7 @@ const sessions = new Map();
 export async function openForm({ url, domain, token, timeout }) {
     const conn = new Strophe.Connection(url, {});
     try {
-        await openStream(conn, domain, timeout);
+        await openStream(conn, domain, timeout, () => forget(conn));
         if (token) await presentToken(conn, domain, token, timeout);
         const { form, kind, hidden } = await getForm(conn, domain, timeout);
         sessions.set(form.id, { conn, domain, timeout, kind, hidden });
@@ -61,17 +61,30 @@ export async function openForm({ url, domain, token, timeout }) {
 }
 
 /**
+ * Forgets the form whose stream ended, so that submitting it fails as
+ * `closed` at once rather than timing out.
+ * @param {StropheConnection} conn
+ */
+function forget(conn) {
+    for (const [id, session] of sessions) {
+        if (session.conn === conn) sessions.delete(id);
+    }
+}
+
+/**
  * Submits a fetched form with the values given, by field name. A data
  * form's hidden fields are sent back as they came. Once the account is
  * registered, the stream is closed. If the server refuses, it stays open, so
  * that the form can be submitted again with other values.
  * @param {string} id - The form's id
- * @param {Record<string, string>} values
+ * @param {Record<string, string|string[]>} values - A list for a field that takes several values
  * @returns {Promise<import('./types').RegistrationResult>}
  */
 export async function submitForm(id, values) {
     const session = sessions.get(id);
-    if (!session) throw new RegistrationError('failed', 'No such registration form, or it was closed');
+    if (!session) {
+        throw new RegistrationError('closed', 'The registration form was closed, or its connection ended');
+    }
     const { conn, domain, timeout, kind, hidden } = session;
     if (!values.username) throw new TypeError('A username is needed to register an account');
 
@@ -82,18 +95,25 @@ export async function submitForm(id, values) {
                 <iq type="set" id="${u.getUniqueId()}" xmlns="jabber:client">
                     <query xmlns="${Strophe.NS.REGISTER}">
                         <x xmlns="${Strophe.NS.XFORM}" type="submit">
-                            <field var="FORM_TYPE"><value>${Strophe.NS.REGISTER}</value></field>
+                            ${
+                                hidden.some((f) => f.var === 'FORM_TYPE')
+                                    ? ''
+                                    : stx`<field var="FORM_TYPE"><value>${Strophe.NS.REGISTER}</value></field>`
+                            }
                             ${hidden
                                 .filter((f) => !Object.hasOwn(values, f.var))
                                 .map((f) => stx`<field var="${f.var}"><value>${f.value}</value></field>`)}
-                            ${fields.map(([name, value]) => stx`<field var="${name}"><value>${value}</value></field>`)}
+                            ${fields.map(
+                                ([name, value]) =>
+                                    stx`<field var="${name}">${[value].flat().map((v) => stx`<value>${v}</value>`)}</field>`,
+                            )}
                         </x>
                     </query>
                 </iq>`.tree()
             : stx`
                 <iq type="set" id="${u.getUniqueId()}" xmlns="jabber:client">
                     <query xmlns="${Strophe.NS.REGISTER}">
-                        ${fields.map(([name, value]) => stx`<${name}>${value}</${name}>`)}
+                        ${fields.map(([name, value]) => stx`<${name}>${[value].flat().join(' ')}</${name}>`)}
                     </query>
                 </iq>`.tree();
     let result;
@@ -127,9 +147,11 @@ export function closeForm(id) {
  * @param {StropheConnection} conn
  * @param {string} domain
  * @param {number} timeout
+ * @param {() => void} onEnded - Called when the stream ends after it opened
  * @returns {Promise<void>}
  */
-function openStream(conn, domain, timeout) {
+function openStream(conn, domain, timeout, onEnded) {
+    let opened = false;
     return new Promise((resolve, reject) => {
         const fail = (message) => {
             clearTimeout(timer);
@@ -144,13 +166,16 @@ function openStream(conn, domain, timeout) {
         const connect_cb = conn._connect_cb.bind(conn);
         conn._connect_cb = (req, callback, raw) => {
             connect_cb(req, callback, raw);
-            if (conn.connected && !conn.disconnecting) {
+            if (conn.connected && !conn.disconnecting && !opened) {
+                opened = true;
                 clearTimeout(timer);
                 resolve();
             }
         };
         conn.connect(domain, '', (status, condition) => {
-            if (status === Strophe.Status.CONNFAIL) {
+            if (opened) {
+                if (status === Strophe.Status.DISCONNECTED) onEnded();
+            } else if (status === Strophe.Status.CONNFAIL) {
                 fail(`Couldn't connect to ${domain}${condition ? `: ${condition}` : ''}`);
             } else if (status === Strophe.Status.DISCONNECTED && !conn.connected) {
                 fail(`${domain} closed the connection`);
@@ -195,9 +220,7 @@ function sendIQ(conn, iq, timeout) {
  */
 function parseError(stanza) {
     const error = stanza.querySelector('error');
-    const condition = Array.from(error?.children ?? []).find(
-        (el) => el.namespaceURI === Strophe.NS.STANZAS && el.localName !== 'text',
-    )?.localName;
+    const condition = getErrorCondition(error);
     const text = error?.querySelector('text')?.textContent || undefined;
     return { condition, text };
 }
@@ -232,6 +255,7 @@ async function presentToken(conn, domain, token, timeout) {
                     : `${domain} didn't accept the invite token (${condition ?? 'no reason given'})`,
                 text,
             ),
+            { text },
         );
     }
 }
@@ -251,40 +275,40 @@ async function getForm(conn, domain, timeout) {
     const result = await sendIQ(conn, iq, timeout);
     if (result.getAttribute('type') === 'error') throw refusal(parseError(result));
 
-    const query = result.querySelector(`query[xmlns="${Strophe.NS.REGISTER}"]`);
+    // Not an [xmlns] selector: that matches nothing on a browser's namespaced XML.
+    const query = Array.from(result.children).find(
+        (el) => el.localName === 'query' && el.namespaceURI === Strophe.NS.REGISTER,
+    );
     if (!query) throw new RegistrationError('unsupported', "The server doesn't support in-band registration");
 
     const children = Array.from(query.children);
+    // Only web pages: a server's URL ends up as a link the user may follow.
     const urls = children
         .filter((el) => el.localName === 'x' && el.namespaceURI === NS_OOB)
-        .flatMap((x) => Array.from(x.querySelectorAll('url')).map((url) => url.textContent));
-    const x = children.find((el) => el.localName === 'x' && el.namespaceURI === Strophe.NS.XFORM);
+        .flatMap((x) => Array.from(x.querySelectorAll('url')).map((url) => url.textContent.trim()))
+        .filter((url) => /^https?:\/\//i.test(url));
     const base = { id: u.getUniqueId(), domain, urls };
 
-    if (x) {
-        const fields = Array.from(x.querySelectorAll(':scope > field'));
-        const form_type = fields
-            .find((f) => f.getAttribute('var') === 'FORM_TYPE')
-            ?.querySelector('value')?.textContent;
-        const bob = new Map(
-            children
-                .filter((c) => c.localName === 'data' && c.namespaceURI === NS_BOB)
-                .map((d) => [d.getAttribute('cid'), `data:${d.getAttribute('type')};base64,${d.textContent.trim()}`]),
-        );
-        const has_media = fields.some((f) => Array.from(f.children).some((c) => c.namespaceURI === NS_MEDIA));
-        const has_challenge = fields.some((f) => f.getAttribute('var') === 'challenge');
-        const hidden = fields
-            .filter((f) => f.getAttribute('type') === 'hidden' && f.getAttribute('var') !== 'FORM_TYPE')
-            .map((f) => ({ var: f.getAttribute('var'), value: f.querySelector('value')?.textContent ?? '' }));
+    const xform = children.some((el) => el.localName === 'x' && el.namespaceURI === Strophe.NS.XFORM)
+        ? parseXForm(query)
+        : null;
+    if (xform) {
+        const hidden = xform.fields
+            .filter((f) => f.type === 'hidden')
+            .map((f) => ({ var: f.var, value: f.value ?? '' }));
+        const value_of = (name) => hidden.find((f) => f.var === name)?.value;
         return {
             kind: 'xform',
             hidden,
             form: {
                 ...base,
-                title: x.querySelector(':scope > title')?.textContent ?? undefined,
-                instructions: x.querySelector(':scope > instructions')?.textContent ?? undefined,
-                captcha: form_type === NS_CAPTCHA || bob.size > 0 || has_media || has_challenge,
-                fields: fields.filter((f) => f.getAttribute('type') !== 'hidden').map((f) => parseField(f, bob)),
+                title: xform.title ?? undefined,
+                instructions: xform.instructions ?? undefined,
+                captcha:
+                    value_of('FORM_TYPE') === NS_CAPTCHA ||
+                    value_of('challenge') !== undefined ||
+                    xform.fields.some((f) => f.uri),
+                fields: xform.fields.filter((f) => f.type !== 'hidden'),
             },
         };
     }
@@ -298,46 +322,28 @@ async function getForm(conn, domain, timeout) {
             ...base,
             instructions: children.find((el) => el.localName === 'instructions')?.textContent ?? undefined,
             captcha: false,
-            fields: listed.map((el) => ({
-                var: el.localName,
-                type: el.localName === 'password' ? 'text-private' : 'text-single',
-                required: true,
-                ...(el.textContent ? { value: el.textContent } : {}),
-            })),
+            fields: listed.map((el) => legacyField(el.localName, el.textContent)),
         },
     };
 }
 
 /**
- * A data form's field, as plain data.
- * @param {Element} field
- * @param {Map<string, string>} bob - Data URIs of the form's XEP-0231 data, by cid
- * @returns {import('./types').RegistrationField}
+ * A legacy form's field, in the shape {@link parseXForm} gives a data form's.
+ * It has no label or type, only a name.
+ * @param {string} name
+ * @param {string} [value]
+ * @returns {import('../../shared/types').XFormField}
  */
-function parseField(field, bob) {
-    const values = Array.from(field.querySelectorAll(':scope > value')).map((v) => v.textContent);
-    const options = Array.from(field.querySelectorAll(':scope > option')).map((o) => ({
-        label: o.getAttribute('label') ?? undefined,
-        value: o.querySelector('value')?.textContent ?? '',
-    }));
-    const media = Array.from(field.children)
-        .filter((c) => c.localName === 'media' && c.namespaceURI === NS_MEDIA)
-        .flatMap((m) => Array.from(m.querySelectorAll('uri')))
-        .map((uri) => {
-            const text = uri.textContent.trim();
-            const data = text.startsWith('cid:') ? bob.get(text.slice('cid:'.length)) : undefined;
-            return { type: uri.getAttribute('type') ?? undefined, uri: data ?? text };
-        });
+function legacyField(name, value) {
     return {
-        var: field.getAttribute('var'),
-        type: field.getAttribute('type') ?? 'text-single',
-        required: !!field.querySelector(':scope > required'),
-        ...(field.getAttribute('label') ? { label: field.getAttribute('label') } : {}),
-        ...(field.querySelector(':scope > desc') ? { desc: field.querySelector(':scope > desc').textContent } : {}),
-        ...(values.length === 1 ? { value: values[0] } : {}),
-        ...(values.length > 1 ? { values } : {}),
-        ...(options.length ? { options } : {}),
-        ...(media.length ? { media } : {}),
+        var: name,
+        label: name,
+        type: /** @type {import('../../shared/types').XFormField['type']} */ (
+            name === 'password' ? 'password' : name === 'email' ? 'email' : 'text'
+        ),
+        required: true,
+        readonly: false,
+        ...(value ? { value } : {}),
     };
 }
 
@@ -348,35 +354,41 @@ function parseField(field, bob) {
 function refusal({ condition, text }) {
     switch (condition) {
         case 'conflict':
-            return new RegistrationError('conflict', withText('The account exists already', text));
+            return new RegistrationError('conflict', withText('The account exists already', text), { text });
         case 'not-acceptable':
         case 'bad-request':
         case 'jid-malformed':
             return new RegistrationError(
                 'not-acceptable',
                 withText("The server didn't accept the username or password", text),
+                { text },
             );
         case 'not-allowed':
         case 'forbidden':
         case 'not-authorized':
         case 'registration-required':
-            return new RegistrationError('not-allowed', withText("The server doesn't allow this registration", text));
+            return new RegistrationError('not-allowed', withText("The server doesn't allow this registration", text), {
+                text,
+            });
         case 'resource-constraint':
         case 'policy-violation':
             return new RegistrationError(
                 'rate-limited',
                 withText('The server allows no more registrations from here for now', text),
+                { text },
             );
         case 'service-unavailable':
         case 'feature-not-implemented':
             return new RegistrationError(
                 'unsupported',
                 withText("The server doesn't support in-band registration", text),
+                { text },
             );
         default:
             return new RegistrationError(
                 'failed',
                 withText(`The registration failed (${condition ?? 'no reason given'})`, text),
+                { text },
             );
     }
 }

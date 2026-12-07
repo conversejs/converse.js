@@ -1,7 +1,4 @@
-import { _converse, api, converse, log, constants, u, parsers, errors } from '@converse/headless';
-import tplFormInput from 'templates/form_input.js';
-import tplFormUrl from 'templates/form_url.js';
-import tplFormUsername from 'templates/form_username.js';
+import { api, errors, log, u } from '@converse/headless';
 import tplChooseProvider from './templates/choose_provider.js';
 import { CustomElement } from 'shared/components/element.js';
 import { __ } from 'i18n';
@@ -9,20 +6,12 @@ import { setActiveForm, fetchXMPPProviders } from './utils.js';
 
 import './styles/register.scss';
 
-// Strophe methods for building stanzas
-const { Strophe, sizzle, stx, $iq } = converse.env;
-const { CONNECTION_STATUS } = constants;
-
 const CHOOSE_PROVIDER = 0;
 const FETCHING_FORM = 1;
 const REGISTRATION_FORM = 2;
 const REGISTRATION_FORM_ERROR = 3;
 
 class RegistrationForm extends CustomElement {
-    /**
-     * @typedef {import('strophe.js').Request} Request
-     */
-
     static get properties() {
         return {
             status: { type: String },
@@ -38,9 +27,10 @@ class RegistrationForm extends CustomElement {
 
     constructor() {
         super();
-        this.urls = [];
-        /** @type {Record<string, any>} */
-        this.fields = {};
+        /** @type {import('@converse/headless').RegistrationForm|null} The form the server sent, once fetched */
+        this.form = null;
+        /** Counts the fetches, so that the answer to one that was overtaken is dropped. */
+        this.fetches = 0;
         this.domain = null;
         this.alert_type = 'info';
         /** @type {string[]} */
@@ -53,7 +43,6 @@ class RegistrationForm extends CustomElement {
 
     initialize() {
         this.reset();
-        this.listenTo(_converse, 'connectionInitialized', () => this.registerHooks());
 
         const settings = api.settings.get();
         this.listenTo(settings, 'change:show_connection_url_input', () => this.requestUpdate());
@@ -73,6 +62,11 @@ class RegistrationForm extends CustomElement {
         }
     }
 
+    disconnectedCallback() {
+        super.disconnectedCallback();
+        this.closeForm();
+    }
+
     render() {
         return tplChooseProvider(this);
     }
@@ -87,107 +81,22 @@ class RegistrationForm extends CustomElement {
     }
 
     /**
-     * Hook into Strophe's _connect_cb, so that we can send an IQ
-     * requesting the registration fields.
+     * @param {Object} [settings]
      */
-    registerHooks() {
-        const conn = api.connection.get();
-        const connect_cb = conn._connect_cb.bind(conn);
-        conn._connect_cb = (req, callback, raw) => {
-            if (!this._registering) {
-                connect_cb(req, callback, raw);
-            } else if (this.getRegistrationFields(req, callback)) {
-                this._registering = false;
-            }
-        };
-    }
-
-    /**
-     * Send an IQ stanza to the XMPP server asking for the registration fields.
-     * @method _converse.RegistrationForm#getRegistrationFields
-     * @param {Request} req - The current request
-     * @param {Function} callback - The callback function
-     */
-    getRegistrationFields(req, callback) {
-        const conn = api.connection.get();
-        conn.connected = true;
-
-        const body = /** @type {Element} */ (
-            '_reqToData' in conn._proto ? conn._proto._reqToData(/** @type {Request} */ (req)) : req
-        );
-        if (!body) {
-            return;
-        }
-
-        if (conn._proto._connect_cb(body) === Strophe.Status.CONNFAIL) {
-            this.status = CHOOSE_PROVIDER;
-            this.setErrorMessage(__("Sorry, we're unable to connect to your chosen provider."));
-            return false;
-        }
-        const register = body.getElementsByTagName('register');
-        const mechanisms = body.getElementsByTagName('mechanism');
-        if (register.length === 0 && mechanisms.length === 0) {
-            conn._proto._no_auth_received(callback);
-            return false;
-        }
-        if (register.length === 0) {
-            conn._changeConnectStatus(Strophe.Status.REGIFAIL);
-            this.alert_type = 'danger';
-            this.setErrorMessage(
-                __(
-                    'Sorry, the given provider does not support in ' +
-                        'band account registration. Please try with a ' +
-                        'different provider.',
-                ),
-            );
-            return true;
-        }
-        // Send an IQ stanza to get all required data fields
-        conn._addSysHandler((s) => this.onRegistrationFields(s), null, 'iq', null, null);
-        const stanza = stx`
-            <iq type="get" id="${conn.getUniqueId('sendIQ')}" xmlns="jabber:client">
-                <query xmlns="${Strophe.NS.REGISTER}"></query>
-            </iq>`;
-        conn.send(stanza);
-        conn.connected = false;
-        return true;
-    }
-
-    /**
-     * Handler for {@link _converse.RegistrationForm#getRegistrationFields}
-     * @method _converse.RegistrationForm#onRegistrationFields
-     * @param {Element} stanza - The query stanza.
-     */
-    onRegistrationFields(stanza) {
-        if (stanza.getAttribute('type') === 'error') {
-            this.reportErrors(stanza);
-            if (api.settings.get('registration_domain')) {
-                this.status = REGISTRATION_FORM_ERROR;
-            } else {
-                this.status = CHOOSE_PROVIDER;
-            }
-            return false;
-        }
-        this.setFields(stanza);
-        if (this.status === FETCHING_FORM) {
-            this.renderRegistrationForm(stanza);
-        }
-        return false;
-    }
-
     reset(settings) {
         const defaults = {
-            fields: {},
-            urls: [],
-            title: '',
-            instructions: '',
-            registered: false,
-            _registering: false,
+            form: null,
             domain: null,
-            form_type: null,
         };
         Object.assign(this, defaults);
         if (settings) Object.assign(this, settings);
+    }
+
+    /** Closes the fetched form, if any, and drops any fetch under way. */
+    closeForm() {
+        this.fetches++;
+        if (this.form) api.account.form.close(this.form.id);
+        this.form = null;
     }
 
     /**
@@ -249,6 +158,7 @@ class RegistrationForm extends CustomElement {
             let service_url = null;
             if (api.settings.get('show_connection_url_input')) {
                 service_url = /** @type {string} */ (form_data.get('connection-url'));
+                // Kept in the settings too, for logging in once registered.
                 if (service_url.startsWith('wss:')) {
                     api.settings.set('websocket_url', service_url);
                 } else if (service_url.startsWith('https:')) {
@@ -272,139 +182,130 @@ class RegistrationForm extends CustomElement {
      * @param {string} domain_name - XMPP server domain
      * @param {string|null} [service_url]
      */
-    fetchRegistrationForm(domain_name, service_url) {
+    async fetchRegistrationForm(domain_name, service_url) {
+        this.closeForm();
+        const fetch = this.fetches;
+        // Overtaken by another fetch or a change of provider, or the element is gone.
+        const stale = () => fetch !== this.fetches || !this.isConnected;
         this.status = FETCHING_FORM;
-        this.reset({
-            _registering: true,
-            domain: Strophe.getDomainFromJid(domain_name),
-            service_url,
-        });
-
-        api.connection.init();
-
-        // When testing, the test tears down before the async function
-        // above finishes. So we use optional chaining here
-        api.connection.get()?.connect(
-            this.domain,
-            '',
-            /**
-             * @param {number} s
-             * @param {string} m
-             */
-            (s, m) => this.onConnectStatusChanged(s, m),
-        );
-        return false;
-    }
-
-    /**
-     * Callback function called by Strophe whenever the connection status changes.
-     * Passed to Strophe specifically during a registration attempt.
-     * @param {number} status_code - The Strophe.Status status code
-     * @param {string} message
-     */
-    onConnectStatusChanged(status_code, message) {
-        log.debug('converse-register: onConnectStatusChanged');
-        if (
-            [
-                Strophe.Status.DISCONNECTED,
-                Strophe.Status.CONNFAIL,
-                Strophe.Status.REGIFAIL,
-                Strophe.Status.NOTACCEPTABLE,
-                Strophe.Status.CONFLICT,
-            ].includes(status_code)
-        ) {
-            log.warn(`Problem during registration: Strophe.Status is ${CONNECTION_STATUS[status_code]}`);
-            this.abortRegistration(message);
-        } else if (status_code === Strophe.Status.REGISTERED) {
-            log.debug('Registered successfully.');
-            api.connection.get().reset();
-
-            if (['#converse/login', '#converse/register'].includes(window.location.hash)) {
-                history.replaceState(history.state, '', `${location.pathname}${location.search}`);
+        this.reset({ domain: domain_name.toLowerCase(), service_url });
+        try {
+            const form = await api.account.form.get({ domain: this.domain, service_url: service_url || undefined });
+            if (stale()) {
+                api.account.form.close(form.id);
+                return;
             }
-            setActiveForm('login');
-
-            if (this.fields.password && this.fields.username) {
-                const connection = api.connection.get();
-                // automatically log the user in
-                connection.connect(
-                    /** @type {string} */ (this.fields.username).toLowerCase() + '@' + this.domain.toLowerCase(),
-                    /** @type {string} */ (this.fields.password),
-                    connection.onConnectStatusChanged,
-                );
-                this.setFeedbackMessage(__('Now logging you in'));
-            } else {
-                this.setFeedbackMessage(__('Registered successfully'));
-            }
-            this.reset();
-        }
-    }
-
-    getLegacyFormFields() {
-        const input_fields = Object.keys(this.fields).map((key) => {
-            if (key === 'username') {
-                return tplFormUsername({
-                    'domain': ` @${this.domain}`,
-                    'name': key,
-                    'type': 'text',
-                    'label': key,
-                    'value': '',
-                    'required': true,
-                });
-            } else {
-                return tplFormInput({
-                    'label': key,
-                    'name': key,
-                    'placeholder': key,
-                    'required': true,
-                    'type': key === 'password' || key === 'email' ? key : 'text',
-                    'value': '',
-                });
-            }
-        });
-        const urls = this.urls.map((u) => tplFormUrl({ 'label': '', 'value': u }));
-        return [...input_fields, ...urls];
-    }
-
-    /**
-     * @param {Element} stanza
-     */
-    getFormFields(stanza) {
-        if (this.form_type === 'xform') {
-            const { fields } = parsers.parseXForm(stanza);
-            return fields?.map((f) => u.xFormField2TemplateResult(f, { domain: this.domain })) ?? [];
-        } else {
-            return this.getLegacyFormFields();
+            this.renderRegistrationForm(form);
+        } catch (e) {
+            if (!stale()) this.onFetchFailed(/** @type {Error} */ (e));
         }
     }
 
     /**
-     * Renders the registration form based on the XForm fields
-     * received from the XMPP server.
-     * @param {Element} stanza - The IQ stanza received from the XMPP server.
+     * Shows the form the server sent.
+     * @param {import('@converse/headless').RegistrationForm} form
      */
-    renderRegistrationForm(stanza) {
-        this.form_fields = this.getFormFields(stanza);
+    renderRegistrationForm(form) {
+        this.form = form;
+        this.domain = form.domain;
         this.status = REGISTRATION_FORM;
     }
 
     /**
-     * Report back to the user any error messages received from the
-     * XMPP server after attempted registration.
-     * @param {Element} stanza - The IQ stanza received from the XMPP server
+     * @param {Error} e - Why the form couldn't be fetched
      */
-    async reportErrors(stanza) {
-        const error = await parsers.parseErrorStanza(stanza);
-        if (error instanceof errors.ConflictError) {
-            this.setErrorMessage(`${__('Registration failed.')} ${__('Please try a different username.')}`);
+    onFetchFailed(e) {
+        const condition = e instanceof errors.RegistrationError ? e.condition : undefined;
+        log.warn(`converse-register: couldn't fetch the registration form: ${e.message}`);
+        if (condition === 'no-service-url') {
+            // So that the user can give one.
+            api.settings.set('show_connection_url_input', true);
+            this.setErrorMessage(__('Could not automatically determine a connection URL'));
+        } else if (condition === 'unsupported') {
+            this.setErrorMessage(
+                __(
+                    'Sorry, the given provider does not support in ' +
+                        'band account registration. Please try with a ' +
+                        'different provider.',
+                ),
+            );
+        } else if (condition === 'connection-failed' || condition === 'timeout') {
+            this.setErrorMessage(__("Sorry, we're unable to connect to your chosen provider."));
+        } else {
+            this.reportError(e);
+        }
+        this.status = api.settings.get('registration_domain') ? REGISTRATION_FORM_ERROR : CHOOSE_PROVIDER;
+    }
+
+    /**
+     * Handler, when the user submits the registration form.
+     * Provides form error feedback or starts the registration process.
+     * @method _converse.RegistrationForm#submitRegistrationForm
+     * @param {HTMLFormElement} form - The HTML form that was submitted
+     */
+    async submitRegistrationForm(form) {
+        if (!this.form) return;
+        const inputs = /** @type {(HTMLInputElement|HTMLTextAreaElement|HTMLSelectElement)[]} */ (
+            Array.from(form.querySelectorAll('input, textarea, select')).filter(
+                (el) => el.getAttribute('name') && !['button', 'submit'].includes(el.getAttribute('type')),
+            )
+        );
+        /** @type {Record<string, string|string[]>} */
+        const values = Object.fromEntries(inputs.map((el) => [el.getAttribute('name'), u.getFieldValue(el)]));
+
+        let jid;
+        try {
+            ({ jid } = await api.account.form.submit(this.form.id, values));
+        } catch (e) {
+            if (
+                e instanceof errors.RegistrationError &&
+                ['timeout', 'connection-failed', 'closed'].includes(e.condition)
+            ) {
+                // The form went with its connection: fetch a new one.
+                // If that fails too, its own message replaces this one.
+                this.form = null;
+                this.setErrorMessage(__('The connection to the provider was lost. Please try again.'));
+                this.fetchRegistrationForm(this.domain, this.service_url);
+            } else {
+                // The form stays open, for the user to change what the server refused.
+                this.reportError(/** @type {Error} */ (e));
+            }
             return;
         }
+        this.form = null;
+        this.onRegistered(jid, /** @type {string} */ (values.password));
+    }
 
-        const error_els = Array.from(stanza.querySelectorAll('error'));
-        if (error_els.length) {
-            this.setErrorMessage(
-                `${__('Registration failed.')}${error_els.reduce((result, e) => `${result}\n${e.textContent}`, '')}`,
-            );
+    /**
+     * @param {string} jid - The account registered
+     * @param {string} [password]
+     */
+    onRegistered(jid, password) {
+        log.debug('Registered successfully.');
+        if (['#converse/login', '#converse/register'].includes(window.location.hash)) {
+            history.replaceState(history.state, '', `${location.pathname}${location.search}`);
+        }
+        setActiveForm('login');
+        if (password) {
+            this.setFeedbackMessage(__('Now logging you in'));
+            api.user.login(jid, password);
+        } else {
+            this.setFeedbackMessage(__('Registered successfully'));
+        }
+        this.reset();
+    }
+
+    /**
+     * Shows the user why the server refused the registration, in its words
+     * if it gave any.
+     * @param {Error} e
+     */
+    reportError(e) {
+        const { condition, text } = e instanceof errors.RegistrationError ? e : {};
+        if (condition === 'conflict') {
+            this.setErrorMessage(`${__('Registration failed.')} ${__('Please try a different username.')}`);
+        } else if (text) {
+            this.setErrorMessage(`${__('Registration failed.')}\n${text}`);
         } else {
             this.setErrorMessage(
                 __(
@@ -420,145 +321,8 @@ class RegistrationForm extends CustomElement {
      */
     renderProviderChoiceForm(ev) {
         ev?.preventDefault?.();
-        const connection = api.connection.get();
-        connection._proto._abortAllRequests();
-        connection.reset();
+        this.closeForm();
         this.status = CHOOSE_PROVIDER;
-    }
-
-    /**
-     * @param {string} message
-     */
-    abortRegistration(message) {
-        const connection = api.connection.get();
-        connection._proto._abortAllRequests();
-        connection.reset();
-        if ([FETCHING_FORM, REGISTRATION_FORM].includes(this.status)) {
-            if (api.settings.get('registration_domain')) {
-                this.fetchRegistrationForm(api.settings.get('registration_domain'));
-                return;
-            }
-        }
-        this.alert_message = message;
-        this.alert_type = 'danger';
-        this.status = CHOOSE_PROVIDER;
-        this.requestUpdate();
-    }
-
-    /**
-     * Handler, when the user submits the registration form.
-     * Provides form error feedback or starts the registration process.
-     * @method _converse.RegistrationForm#submitRegistrationForm
-     * @param {HTMLElement} form - The HTML form that was submitted
-     */
-    submitRegistrationForm(form) {
-        const /** @type {HTMLInputElement[]} */ inputs = sizzle(':input:not([type=button]):not([type=submit])', form);
-        const iq = $iq({ 'type': 'set', 'id': u.getUniqueId() }).c('query', { xmlns: Strophe.NS.REGISTER });
-
-        if (this.form_type === 'xform') {
-            iq.c('x', { xmlns: Strophe.NS.XFORM, type: 'submit' });
-
-            const xml_nodes = inputs.map((i) => u.webForm2xForm(i)).filter((n) => n);
-            xml_nodes.forEach((n) => iq.cnode(n).up());
-        } else {
-            inputs.forEach((input) => iq.c(input.getAttribute('name'), {}, input.value));
-        }
-
-        const connection = api.connection.get();
-        connection._addSysHandler(/** @param {Element} iq */ (iq) => this.#onRegisterIQ(iq), null, 'iq', null, null);
-        connection.send(iq);
-        this.setFields(iq.tree());
-    }
-
-    /**
-     * Stores the values that will be sent to the XMPP server during attempted registration.
-     * @method _converse.RegistrationForm#setFields
-     * @param {Element} stanza - the IQ stanza that will be sent to the XMPP server.
-     */
-    setFields(stanza) {
-        const query = stanza.querySelector('query');
-        const xform = sizzle(`x[xmlns="${Strophe.NS.XFORM}"]`, query);
-        if (xform.length > 0) {
-            this.setFieldsFromXForm(xform.pop());
-        } else {
-            this.setFieldsFromLegacy(query);
-        }
-    }
-
-    /**
-     * @param {Element} query
-     */
-    setFieldsFromLegacy(query) {
-        [].forEach.call(
-            query.children,
-            /** @param {Element} field */ (field) => {
-                if (field.tagName.toLowerCase() === 'instructions') {
-                    this.instructions = Strophe.getText(field);
-                    return;
-                } else if (field.tagName.toLowerCase() === 'x') {
-                    if (field.getAttribute('xmlns') === 'jabber:x:oob') {
-                        this.urls = this.urls.concat(sizzle('url', field).map((u) => u.textContent));
-                    }
-                    return;
-                }
-                /** @type {Record<string, any>} */ (this.fields)[/** @type {string} */ (field.tagName.toLowerCase())] =
-                    Strophe.getText(field);
-            },
-        );
-        this.form_type = 'legacy';
-    }
-
-    /**
-     * @param {Element} xform
-     */
-    setFieldsFromXForm(xform) {
-        this.title = xform.querySelector('title')?.textContent ?? '';
-        this.instructions = xform.querySelector('instructions')?.textContent ?? '';
-        xform.querySelectorAll('field').forEach(
-            /** @param {Element} field */ (field) => {
-                const _var = field.getAttribute('var');
-                if (_var) {
-                    /** @type {Record<string, any>} */ (this.fields)[_var.toLowerCase()] =
-                        field.querySelector('value')?.textContent ?? '';
-                } else {
-                    // TODO: other option seems to be type="fixed"
-                    log.warn("Found field we couldn't parse");
-                }
-            },
-        );
-        this.form_type = 'xform';
-    }
-
-    /**
-     * Callback method that gets called when a return IQ stanza
-     * is received from the XMPP server, after attempting to
-     * register a new user.
-     * @param {Element} stanza - The IQ stanza.
-     */
-    #onRegisterIQ(stanza) {
-        const connection = api.connection.get();
-        if (stanza.getAttribute('type') === 'error') {
-            log.info('Registration failed.');
-            this.reportErrors(stanza);
-
-            const error_els = stanza.getElementsByTagName('error');
-            if (error_els.length !== 1) {
-                connection._changeConnectStatus(Strophe.Status.REGIFAIL, 'unknown');
-                return false;
-            }
-
-            const error = error_els[0].firstElementChild.tagName.toLowerCase();
-            if (error === 'conflict') {
-                connection._changeConnectStatus(Strophe.Status.CONFLICT, error);
-            } else if (error === 'not-acceptable') {
-                connection._changeConnectStatus(Strophe.Status.NOTACCEPTABLE, error);
-            } else {
-                connection._changeConnectStatus(Strophe.Status.REGIFAIL, error);
-            }
-        } else {
-            connection._changeConnectStatus(Strophe.Status.REGISTERED, null);
-        }
-        return false;
     }
 }
 

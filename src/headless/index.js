@@ -114,6 +114,9 @@ export { api, converse, _converse, i18n, log, u, constants, parsers, errors };
  * @typedef {import('./plugins/muc/types').RoomSettingChange} RoomSettingChange
  * @typedef {import('./plugins/omemo/types').OMEMOVersion} OMEMOVersion
  * @typedef {import('./shared/types').RegistrationCondition} RegistrationCondition
+ * @typedef {import('./plugins/registration/types').RegistrationField} RegistrationField
+ * @typedef {import('./plugins/registration/types').RegistrationForm} RegistrationForm
+ * @typedef {import('./plugins/registration/types').RegistrationFormOptions} RegistrationFormOptions
  * @typedef {import('./plugins/registration/types').RegistrationOptions} RegistrationOptions
  * @typedef {import('./plugins/registration/types').RegistrationResult} RegistrationResult
  * @typedef {import('./shared/types').OpenPromise} OpenPromise

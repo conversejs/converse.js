@@ -9,7 +9,7 @@ import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { EXIT } from '../exit-codes.js';
 import { run } from './run.js';
-import { startServer } from './xmpp-server.js';
+import { startServer } from '../../daemon/tests/xmpp-server.js';
 
 const JID = 'romeo@montague.lit';
 

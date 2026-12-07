@@ -9,6 +9,10 @@ import { WebSocketServer } from 'ws';
 const FRAMING = 'urn:ietf:params:xml:ns:xmpp-framing';
 const STANZAS = 'urn:ietf:params:xml:ns:xmpp-stanzas';
 
+/** The CAPTCHA image a "captcha" form carries (XEP-0231), and the text it shows. */
+export const CAPTCHA_IMAGE = 'iVBORw0KGgo=';
+export const CAPTCHA_ANSWER = 'W1ND';
+
 /**
  * @typedef {Object} ServerOptions
  * @property {string} [domain]
@@ -90,7 +94,12 @@ export async function startServer({
             const username = fieldValue(xml, 'username');
             const password = fieldValue(xml, 'password');
             if (invite_only && !invited) return error(id, 'auth', 'forbidden', 'Access denied by service policy');
-            if (form === 'captcha') return error(id, 'modify', 'not-acceptable', 'Incorrect CAPTCHA submit');
+            if (
+                form === 'captcha' &&
+                (fieldValue(xml, 'ocr') !== CAPTCHA_ANSWER || fieldValue(xml, 'challenge') !== '4501')
+            ) {
+                return error(id, 'modify', 'not-acceptable', 'Incorrect CAPTCHA submit');
+            }
             if (form === 'email' && !fieldValue(xml, 'email')) return error(id, 'modify', 'not-acceptable');
             if (!username || !password) return error(id, 'modify', 'bad-request');
             if (accounts.has(username)) return error(id, 'cancel', 'conflict', 'User already exists');
@@ -136,7 +145,7 @@ function registrationForm(form) {
     if (form === 'legacy') {
         return (
             '<query xmlns="jabber:iq:register"><instructions>Choose a username and password</instructions>' +
-            '<username/><password/><email/></query>'
+            '<username/><password/></query>'
         );
     }
     const extra = {
@@ -153,6 +162,10 @@ function registrationForm(form) {
         field('username') +
         field('password', 'text-private') +
         extra +
-        '</x></query>'
+        '</x>' +
+        (form === 'captcha'
+            ? `<data xmlns="urn:xmpp:bob" cid="sha1+abc@bob.xmpp.org" type="image/png">${CAPTCHA_IMAGE}</data>`
+            : '') +
+        '</query>'
     );
 }

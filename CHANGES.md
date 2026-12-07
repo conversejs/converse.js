@@ -35,7 +35,7 @@
 - New `@converse/daemon` and `@converse/cli` packages for terminals and agents
 - `converse rooms create` and `rooms config` set up a groupchat from a spec file
 - `converse accounts register` registers an account, with an invite if needed
-- `api.account.register()` for in-band registration (XEP-0077, XEP-0445)
+- `api.account.register()` and `api.account.form` for in-band registration
 - The daemon never creates a groupchat on a join, nor with the server's defaults
 - 1:1 audio calls over Jingle (XEP-0167, XEP-0353 and XEP-0215)
 - Record and send voice messages with the opt-in `converse-voice-messages`

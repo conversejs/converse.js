@@ -16,6 +16,26 @@ export class CodedError extends Error {
     }
 }
 
+/**
+ * Raised when creating an account with in-band registration (XEP-0077)
+ * fails. `condition` says why.
+ */
+export class RegistrationError extends Error {
+    name = 'RegistrationError';
+
+    /**
+     * @param {import('./types').RegistrationCondition} condition
+     * @param {string} message
+     * @param {{ fields?: string[], cause?: unknown }} [options] - `fields` names those the
+     *  server asked for that weren't filled in, for `fields-required`
+     */
+    constructor(condition, message, { fields, ...options } = {}) {
+        super(message, options);
+        this.condition = condition;
+        if (fields) this.fields = fields;
+    }
+}
+
 export class IQError extends Error {
     /**
      * @param {string} message

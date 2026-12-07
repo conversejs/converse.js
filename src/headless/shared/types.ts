@@ -450,3 +450,30 @@ export type BaseMessageAttributes = ModelAttributes &
     Omit<MessageAttributes, 'type'> & {
         type: MessageStanzaTypes | 'info';
     };
+
+// Why a registration failed:
+// - captcha-required: the server wants a CAPTCHA solved (XEP-0158), which isn't attempted
+// - conflict: the account exists already
+// - connection-failed: the server couldn't be reached, or closed the stream
+// - fields-required: the server wants fields besides the username and password
+// - invalid-token: the server didn't accept the invite token, or doesn't take tokens
+// - no-service-url: no websocket or BOSH URL was given, and XEP-0156 found none
+// - not-acceptable: the server didn't accept the username or password, such as a weak password
+// - not-allowed: the server doesn't allow this registration
+// - rate-limited: the server allows no more registrations from here for now
+// - timeout: the server didn't answer in time
+// - unsupported: the server doesn't support in-band registration
+// - failed: any other error
+export type RegistrationCondition =
+    | 'captcha-required'
+    | 'conflict'
+    | 'connection-failed'
+    | 'fields-required'
+    | 'invalid-token'
+    | 'no-service-url'
+    | 'not-acceptable'
+    | 'not-allowed'
+    | 'rate-limited'
+    | 'timeout'
+    | 'unsupported'
+    | 'failed';

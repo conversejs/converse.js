@@ -14,4 +14,6 @@ export const EXIT = {
     PENDING: 8, // Accepted, but not sent yet: it goes out once the daemon is connected again
     NOT_JOINED: 9, // A send to a room the daemon isn't in
     FORBIDDEN: 10, // The room refused: that takes an affiliation we don't have there, such as owner
+    EXISTS: 11, // The account to register exists already
+    NOT_REGISTERED: 12, // The server refused the registration, or wants what we can't give, such as a CAPTCHA
 };

@@ -454,3 +454,50 @@ async function spawnDaemon(config, socket_path, env) {
         `The daemon didn't open ${socket_path} within ${SPAWN_TIMEOUT / 1000}s. See ${paths.log}.`,
     );
 }
+
+/**
+ * Raised when registering an account fails. `condition` says why: one of
+ * headless's `RegistrationCondition` values, or "error" for anything else.
+ */
+export class RegistrationError extends Error {
+    name = 'RegistrationError';
+
+    /** @param {import('./types').RegisterFailure['error']} error */
+    constructor({ condition, message, fields }) {
+        super(message);
+        this.condition = condition;
+        this.fields = fields;
+    }
+}
+
+/**
+ * Registers an account (XEP-0077) in a `conversed --register` process of its
+ * own, which never logs in, so that a client needn't load headless.
+ * @param {import('./types').RegisterRequest} request
+ * @param {{ env?: NodeJS.ProcessEnv }} [options]
+ * @returns {Promise<import('./types').RegisterResult>}
+ */
+export async function register(request, { env = process.env } = {}) {
+    const child = spawn(process.execPath, [DAEMON_BIN, '--register'], { env, stdio: ['pipe', 'pipe', 'pipe'] });
+    let stdout = '';
+    let stderr = '';
+    child.stdout.on('data', (d) => (stdout += d));
+    child.stderr.on('data', (d) => (stderr += d));
+    // The request, token included, goes on stdin, never on the command line.
+    // If the process dies before reading it, its stderr says why, below.
+    child.stdin.on('error', () => {});
+    child.stdin.end(JSON.stringify(request));
+    const code = await new Promise((resolve, reject) => {
+        child.once('error', reject);
+        child.once('close', resolve);
+    });
+    const line = stdout.trim().split('\n').pop();
+    let outcome;
+    try {
+        outcome = JSON.parse(line);
+    } catch {
+        throw new Error(`conversed --register exited with code ${code} and said nothing: ${stderr.trim()}`);
+    }
+    if (outcome.error) throw new RegistrationError(outcome.error);
+    return outcome;
+}

@@ -27,6 +27,8 @@ const EXIT_MEANINGS = {
     [EXIT.PENDING]: 'not sent yet: the connection dropped, and it goes out once the daemon is connected again',
     [EXIT.NOT_JOINED]: "the daemon isn't in that room, so nothing reached it",
     [EXIT.FORBIDDEN]: "the room refused: that takes an affiliation we don't have there, such as owner",
+    [EXIT.EXISTS]: 'the account exists already',
+    [EXIT.NOT_REGISTERED]: "the server refused the registration, or wants what we can't give, such as a CAPTCHA",
 };
 
 /** The exit codes any command can end with. */

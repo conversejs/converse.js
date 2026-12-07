@@ -1,6 +1,8 @@
 /**
  * In-band registration (XEP-0077) on a connection of its own, with an
- * invite token (XEP-0445) if one is given.
+ * invite token (XEP-0445) if one is given. A form that was fetched keeps its
+ * connection open until it's submitted or closed, since a server ties the
+ * form, and an accepted invite, to the stream it came on.
  * @copyright The Converse.js contributors
  * @license Mozilla Public License (MPLv2)
  */
@@ -14,39 +16,115 @@ const NS_PARS = 'urn:xmpp:pars:0';
 const NS_CAPTCHA = 'urn:xmpp:captcha';
 const NS_BOB = 'urn:xmpp:bob';
 const NS_MEDIA = 'urn:xmpp:media-element';
+const NS_OOB = 'jabber:x:oob';
 
-/** The fields a registration fills in itself. */
-const OWN_FIELDS = ['username', 'password', 'FORM_TYPE'];
-
-/** Legacy fields that describe the form rather than ask for something. */
+/** Legacy elements that describe the form rather than ask for something. */
 const NOT_ASKED = ['instructions', 'registered', 'x', 'data'];
 
 /**
+ * @typedef {InstanceType<typeof import('strophe.js').Strophe.Connection>} StropheConnection
+ *
+ * @typedef {Object} Session - A fetched form, and the stream it came on
+ * @property {StropheConnection} conn
+ * @property {string} domain
+ * @property {number} timeout
+ * @property {'legacy'|'xform'} kind
+ * @property {{ var: string, value: string }[]} hidden - A data form's hidden fields, sent back as they came
+ */
+
+/** @type {Map<string, Session>} */
+const sessions = new Map();
+
+/**
+ * Opens a stream to the server, presents the invite token if there is one,
+ * and fetches the registration form. The stream stays open for
+ * {@link submitForm} or {@link closeForm}.
  * @param {Object} options
  * @param {string} options.url - The websocket or BOSH URL
  * @param {string} options.domain
- * @param {string} options.username
- * @param {string} options.password
  * @param {string} [options.token]
  * @param {number} options.timeout - Milliseconds to wait for each answer
+ * @returns {Promise<import('./types').RegistrationForm>}
  */
-export async function register({ url, domain, username, password, token, timeout }) {
+export async function openForm({ url, domain, token, timeout }) {
     const conn = new Strophe.Connection(url, {});
     try {
         await openStream(conn, domain, timeout);
         if (token) await presentToken(conn, domain, token, timeout);
-
-        const form = await getForm(conn, timeout);
-        await submitForm(conn, form, username, password, timeout);
-    } finally {
+        const { form, kind, hidden } = await getForm(conn, domain, timeout);
+        sessions.set(form.id, { conn, domain, timeout, kind, hidden });
+        return form;
+    } catch (e) {
         conn.disconnect();
+        throw e;
     }
+}
+
+/**
+ * Submits a fetched form with the values given, by field name. A data
+ * form's hidden fields are sent back as they came. Once the account is
+ * registered, the stream is closed. If the server refuses, it stays open, so
+ * that the form can be submitted again with other values.
+ * @param {string} id - The form's id
+ * @param {Record<string, string>} values
+ * @returns {Promise<import('./types').RegistrationResult>}
+ */
+export async function submitForm(id, values) {
+    const session = sessions.get(id);
+    if (!session) throw new RegistrationError('failed', 'No such registration form, or it was closed');
+    const { conn, domain, timeout, kind, hidden } = session;
+    if (!values.username) throw new TypeError('A username is needed to register an account');
+
+    const fields = Object.entries(values).filter(([name]) => name !== 'FORM_TYPE');
+    const iq =
+        kind === 'xform'
+            ? stx`
+                <iq type="set" id="${u.getUniqueId()}" xmlns="jabber:client">
+                    <query xmlns="${Strophe.NS.REGISTER}">
+                        <x xmlns="${Strophe.NS.XFORM}" type="submit">
+                            <field var="FORM_TYPE"><value>${Strophe.NS.REGISTER}</value></field>
+                            ${hidden
+                                .filter((f) => !Object.hasOwn(values, f.var))
+                                .map((f) => stx`<field var="${f.var}"><value>${f.value}</value></field>`)}
+                            ${fields.map(([name, value]) => stx`<field var="${name}"><value>${value}</value></field>`)}
+                        </x>
+                    </query>
+                </iq>`.tree()
+            : stx`
+                <iq type="set" id="${u.getUniqueId()}" xmlns="jabber:client">
+                    <query xmlns="${Strophe.NS.REGISTER}">
+                        ${fields.map(([name, value]) => stx`<${name}>${value}</${name}>`)}
+                    </query>
+                </iq>`.tree();
+    let result;
+    try {
+        result = await sendIQ(conn, iq, timeout);
+    } catch (e) {
+        closeForm(id);
+        throw e;
+    }
+    if (result.getAttribute('type') === 'error') throw refusal(parseError(result));
+
+    closeForm(id);
+    const jid = `${values.username}@${domain}`.toLowerCase();
+    log.debug(`converse-registration: registered ${jid}`);
+    return { jid };
+}
+
+/**
+ * Closes a fetched form's stream without registering. Closing one that's
+ * closed already does nothing.
+ * @param {string} id - The form's id
+ */
+export function closeForm(id) {
+    sessions.get(id)?.conn.disconnect();
+    sessions.delete(id);
 }
 
 /**
  * Opens a stream to the server without authenticating, for as long as the
  * registration takes.
- * @param {InstanceType<typeof import('strophe.js').Strophe.Connection>} conn
+ * @param {StropheConnection} conn
  * @param {string} domain
  * @param {number} timeout
  * @returns {Promise<void>}
@@ -84,7 +162,7 @@ function openStream(conn, domain, timeout) {
 /**
  * Sends an IQ on a stream that isn't authenticated, where Strophe's `sendIQ`
  * doesn't hear the answer.
- * @param {InstanceType<typeof import('strophe.js').Strophe.Connection>} conn
+ * @param {StropheConnection} conn
  * @param {Element} iq
  * @param {number} timeout
  * @returns {Promise<Element>}
@@ -132,7 +210,7 @@ const withText = (message, text) => (text ? `${message}: ${text}` : message);
 
 /**
  * Presents an invite token, as XEP-0445 specifies, before registering.
- * @param {InstanceType<typeof import('strophe.js').Strophe.Connection>} conn
+ * @param {StropheConnection} conn
  * @param {string} domain
  * @param {string} token
  * @param {number} timeout
@@ -159,18 +237,13 @@ async function presentToken(conn, domain, token, timeout) {
 }
 
 /**
- * @typedef {Object} RegistrationForm
- * @property {'legacy'|'xform'} kind
- * @property {Element[]} [hidden] - A data form's hidden fields, sent back as they came
- */
-
-/**
  * Asks the server which fields a registration takes.
- * @param {InstanceType<typeof import('strophe.js').Strophe.Connection>} conn
+ * @param {StropheConnection} conn
+ * @param {string} domain
  * @param {number} timeout
- * @returns {Promise<RegistrationForm>}
+ * @returns {Promise<{ form: import('./types').RegistrationForm, kind: Session['kind'], hidden: Session['hidden'] }>}
  */
-async function getForm(conn, timeout) {
+async function getForm(conn, domain, timeout) {
     const iq = stx`
         <iq type="get" id="${u.getUniqueId()}" xmlns="jabber:client">
             <query xmlns="${Strophe.NS.REGISTER}"/>
@@ -181,86 +254,91 @@ async function getForm(conn, timeout) {
     const query = result.querySelector(`query[xmlns="${Strophe.NS.REGISTER}"]`);
     if (!query) throw new RegistrationError('unsupported', "The server doesn't support in-band registration");
 
-    const x = Array.from(query.children).find((el) => el.localName === 'x' && el.namespaceURI === Strophe.NS.XFORM);
+    const children = Array.from(query.children);
+    const urls = children
+        .filter((el) => el.localName === 'x' && el.namespaceURI === NS_OOB)
+        .flatMap((x) => Array.from(x.querySelectorAll('url')).map((url) => url.textContent));
+    const x = children.find((el) => el.localName === 'x' && el.namespaceURI === Strophe.NS.XFORM);
+    const base = { id: u.getUniqueId(), domain, urls };
+
     if (x) {
         const fields = Array.from(x.querySelectorAll(':scope > field'));
         const form_type = fields
             .find((f) => f.getAttribute('var') === 'FORM_TYPE')
             ?.querySelector('value')?.textContent;
-        const has_bob = Array.from(query.children).some((c) => c.namespaceURI === NS_BOB);
+        const bob = new Map(
+            children
+                .filter((c) => c.localName === 'data' && c.namespaceURI === NS_BOB)
+                .map((d) => [d.getAttribute('cid'), `data:${d.getAttribute('type')};base64,${d.textContent.trim()}`]),
+        );
         const has_media = fields.some((f) => Array.from(f.children).some((c) => c.namespaceURI === NS_MEDIA));
         const has_challenge = fields.some((f) => f.getAttribute('var') === 'challenge');
-        // A server that asks for a CAPTCHA checks it, even for an invited registration (ejabberd does).
-        if (form_type === NS_CAPTCHA || has_bob || has_media || has_challenge) {
-            throw new RegistrationError('captcha-required', 'The server wants a CAPTCHA solved to register');
-        }
-        const hidden = fields.filter((f) => f.getAttribute('type') === 'hidden');
-        const missing = fields
-            .filter((f) => f.getAttribute('type') !== 'hidden' && f.getAttribute('type') !== 'fixed')
-            .filter((f) => f.querySelector(':scope > required'))
-            .map((f) => f.getAttribute('var'))
-            .filter((name) => !OWN_FIELDS.includes(name));
-        if (missing.length) throw fieldsRequired(missing);
-        return { kind: 'xform', hidden };
+        const hidden = fields
+            .filter((f) => f.getAttribute('type') === 'hidden' && f.getAttribute('var') !== 'FORM_TYPE')
+            .map((f) => ({ var: f.getAttribute('var'), value: f.querySelector('value')?.textContent ?? '' }));
+        return {
+            kind: 'xform',
+            hidden,
+            form: {
+                ...base,
+                title: x.querySelector(':scope > title')?.textContent ?? undefined,
+                instructions: x.querySelector(':scope > instructions')?.textContent ?? undefined,
+                captcha: form_type === NS_CAPTCHA || bob.size > 0 || has_media || has_challenge,
+                fields: fields.filter((f) => f.getAttribute('type') !== 'hidden').map((f) => parseField(f, bob)),
+            },
+        };
     }
 
-    // In the legacy form, every field the server lists is one it wants, but
-    // servers list some, such as "email", that they don't need.
-    const listed = Array.from(query.children).map((el) => el.localName);
-    if (!listed.includes('username') || !listed.includes('password')) {
-        const missing = listed.filter((name) => !NOT_ASKED.includes(name) && !OWN_FIELDS.includes(name));
-        if (missing.length) throw fieldsRequired(missing);
-        throw new RegistrationError('unsupported', "The server's registration form asks for no username and password");
-    }
-    return { kind: 'legacy' };
-}
-
-/** @param {string[]} fields */
-function fieldsRequired(fields) {
-    return new RegistrationError(
-        'fields-required',
-        `The server wants more than a username and password to register: ${fields.join(', ')}`,
-        { fields },
-    );
+    // Every field a legacy form lists is one the server requires (XEP-0077).
+    const listed = children.filter((el) => !NOT_ASKED.includes(el.localName));
+    return {
+        kind: 'legacy',
+        hidden: [],
+        form: {
+            ...base,
+            instructions: children.find((el) => el.localName === 'instructions')?.textContent ?? undefined,
+            captcha: false,
+            fields: listed.map((el) => ({
+                var: el.localName,
+                type: el.localName === 'password' ? 'text-private' : 'text-single',
+                required: true,
+                ...(el.textContent ? { value: el.textContent } : {}),
+            })),
+        },
+    };
 }
 
 /**
- * @param {InstanceType<typeof import('strophe.js').Strophe.Connection>} conn
- * @param {RegistrationForm} form
- * @param {string} username
- * @param {string} password
- * @param {number} timeout
+ * A data form's field, as plain data.
+ * @param {Element} field
+ * @param {Map<string, string>} bob - Data URIs of the form's XEP-0231 data, by cid
+ * @returns {import('./types').RegistrationField}
  */
-async function submitForm(conn, form, username, password, timeout) {
-    const id = u.getUniqueId();
-    const iq =
-        form.kind === 'xform'
-            ? stx`
-                <iq type="set" id="${id}" xmlns="jabber:client">
-                    <query xmlns="${Strophe.NS.REGISTER}">
-                        <x xmlns="${Strophe.NS.XFORM}" type="submit">
-                            <field var="FORM_TYPE"><value>${Strophe.NS.REGISTER}</value></field>
-                            ${(form.hidden ?? [])
-                                .filter((f) => f.getAttribute('var') !== 'FORM_TYPE')
-                                .map(
-                                    (f) =>
-                                        stx`<field var="${f.getAttribute('var')}"><value>${f.querySelector('value')?.textContent ?? ''}</value></field>`,
-                                )}
-                            <field var="username"><value>${username}</value></field>
-                            <field var="password"><value>${password}</value></field>
-                        </x>
-                    </query>
-                </iq>`.tree()
-            : stx`
-                <iq type="set" id="${id}" xmlns="jabber:client">
-                    <query xmlns="${Strophe.NS.REGISTER}">
-                        <username>${username}</username>
-                        <password>${password}</password>
-                    </query>
-                </iq>`.tree();
-    const result = await sendIQ(conn, iq, timeout);
-    if (result.getAttribute('type') === 'error') throw refusal(parseError(result));
-    log.debug(`converse-registration: registered ${username}`);
+function parseField(field, bob) {
+    const values = Array.from(field.querySelectorAll(':scope > value')).map((v) => v.textContent);
+    const options = Array.from(field.querySelectorAll(':scope > option')).map((o) => ({
+        label: o.getAttribute('label') ?? undefined,
+        value: o.querySelector('value')?.textContent ?? '',
+    }));
+    const media = Array.from(field.children)
+        .filter((c) => c.localName === 'media' && c.namespaceURI === NS_MEDIA)
+        .flatMap((m) => Array.from(m.querySelectorAll('uri')))
+        .map((uri) => {
+            const text = uri.textContent.trim();
+            const data = text.startsWith('cid:') ? bob.get(text.slice('cid:'.length)) : undefined;
+            return { type: uri.getAttribute('type') ?? undefined, uri: data ?? text };
+        });
+    return {
+        var: field.getAttribute('var'),
+        type: field.getAttribute('type') ?? 'text-single',
+        required: !!field.querySelector(':scope > required'),
+        ...(field.getAttribute('label') ? { label: field.getAttribute('label') } : {}),
+        ...(field.querySelector(':scope > desc') ? { desc: field.querySelector(':scope > desc').textContent } : {}),
+        ...(values.length === 1 ? { value: values[0] } : {}),
+        ...(values.length > 1 ? { values } : {}),
+        ...(options.length ? { options } : {}),
+        ...(media.length ? { media } : {}),
+    };
 }
 
 /**

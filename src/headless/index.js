@@ -52,6 +52,7 @@ export {
     getAncestors,
 } from './plugins/microblog/index.js'; // XEP-0277 Microblogging
 import './plugins/reactions/index.js'; // XEP-0444 Message Reactions
+import './plugins/registration/index.js'; // XEP-0077 In-Band Registration
 import './plugins/version/index.js'; // XEP-0092 Software Version
 
 // RFC-6121 Contacts Roster
@@ -112,6 +113,9 @@ export { api, converse, _converse, i18n, log, u, constants, parsers, errors };
  * @typedef {import('./plugins/muc/types').RoomSetting} RoomSetting
  * @typedef {import('./plugins/muc/types').RoomSettingChange} RoomSettingChange
  * @typedef {import('./plugins/omemo/types').OMEMOVersion} OMEMOVersion
+ * @typedef {import('./shared/types').RegistrationCondition} RegistrationCondition
+ * @typedef {import('./plugins/registration/types').RegistrationOptions} RegistrationOptions
+ * @typedef {import('./plugins/registration/types').RegistrationResult} RegistrationResult
  * @typedef {import('./shared/types').OpenPromise} OpenPromise
  * @typedef {import('./plugins/time/types').ContactTime} ContactTime
  * @typedef {import('./plugins/vcard/types').VCardData} VCardData

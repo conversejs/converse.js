@@ -23,6 +23,7 @@ modules_enabled = {
     "pep";
     "ping";
     "private";
+    "register";
     "smacks";
     "time";
     "vcard_legacy";
@@ -35,7 +36,10 @@ modules_disabled = {
 }
 
 authentication = "internal_hashed"
-allow_registration = false
+-- In-band registration (XEP-0077), for the spec of `converse accounts register`.
+-- Without a throttle, since every spec registers from the same address.
+allow_registration = true
+min_seconds_between_registrations = 0
 
 -- No certificates: clients reach the server over plain websocket on localhost,
 -- which is treated as secure so that SASL works without TLS.

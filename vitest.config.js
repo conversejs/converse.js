@@ -136,6 +136,7 @@ export default defineConfig({
                         '**/tests/run.js',
                         '**/tests/real-server.js',
                         '**/tests/fake-server.js',
+                        '**/tests/xmpp-server.js',
                         '**/*.prosody.js',
                         ...commonExclude,
                     ],

@@ -50,6 +50,29 @@ export type ConnectOptions = {
     env?: NodeJS.ProcessEnv;
 };
 
+// What `conversed --register` is asked to register, on its stdin.
+export type RegisterRequest = {
+    jid: string; // The bare JID
+    config_path?: string; // The account's config file, whose password is used if it has one
+    websocket_url?: string; // Without it, XEP-0156 discovery on the JID's domain
+    token?: string; // An invite token (XEP-0445)
+};
+
+// What `conversed --register` prints on its stdout, as one line of JSON.
+export type RegisterResult = {
+    jid: string;
+    generated: boolean; // Whether the password was made up, and stored in the keyring
+};
+
+// How `conversed --register` reports a failure, as one line of JSON on its stdout.
+export type RegisterFailure = {
+    error: {
+        condition: import('@converse/headless').RegistrationCondition | 'error';
+        message: string;
+        fields?: string[]; // For "fields-required", those the server wants
+    };
+};
+
 /**
  * How the account acts. "owner_only": restricted sends are drafts for the owner,
  * and direct only to the owner. "bot": restricted sends also go out directly to

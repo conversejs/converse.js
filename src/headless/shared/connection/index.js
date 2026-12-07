@@ -1,5 +1,4 @@
 import log from '@converse/log';
-import sizzle from '#sizzle';
 import _converse from '../_converse.js';
 import { ANONYMOUS, ANONYMOUS_RESET, BOSH_WAIT, LOGOUT } from '../../shared/constants.js';
 import { CONNECTION_STATUS } from '../constants.js';
@@ -7,6 +6,7 @@ import { MemoryStorageBackend, Strophe } from 'strophe.js';
 import { clearSession, endSession, isResumable, tearDown } from '../../utils/session.js';
 import { setUserJID } from '../../utils/init.js';
 import { rememberSession } from '../../utils/remembered-session.js';
+import { fetchConnectionMethods } from './utils.js';
 
 const RETRY_BASE_DELAY = 3000;
 const RETRY_MAX_DELAY = 60000;
@@ -218,28 +218,6 @@ export class Connection extends /** @type {import('../types').StropheConnectionC
         super.bind();
     }
 
-    async onDomainDiscovered(response) {
-        const { api } = _converse;
-        const text = await response.text();
-        const xrd = new DOMParser().parseFromString(text, 'text/xml').firstElementChild;
-        if (xrd.nodeName != 'XRD' || xrd.namespaceURI != 'http://docs.oasis-open.org/ns/xri/xrd-1.0') {
-            return log.info('Could not discover XEP-0156 connection methods');
-        }
-        const bosh_links = sizzle(`Link[rel="urn:xmpp:alt-connections:xbosh"]`, xrd);
-        const ws_links = sizzle(`Link[rel="urn:xmpp:alt-connections:websocket"]`, xrd);
-        const bosh_methods = bosh_links.map((el) => el.getAttribute('href')).filter((uri) => uri.startsWith('https:'));
-        const ws_methods = ws_links.map((el) => el.getAttribute('href')).filter((uri) => uri.startsWith('wss:'));
-        if (bosh_methods.length === 0 && ws_methods.length === 0) {
-            log.info('Neither BOSH nor WebSocket connection methods have been specified with XEP-0156.');
-        } else {
-            // TODO: support multiple endpoints
-            api.settings.set('websocket_url', ws_methods.pop());
-            api.settings.set('bosh_service_url', bosh_methods.pop());
-            this.service = api.settings.get('websocket_url') || api.settings.get('bosh_service_url');
-            this.setProtocol();
-        }
-    }
-
     /**
      * Adds support for XEP-0156 by querying the XMPP server for alternate
      * connection methods. This allows users to use the websocket or BOSH
@@ -249,27 +227,15 @@ export class Connection extends /** @type {import('../types').StropheConnectionC
      * @param {string} domain
      */
     async discoverConnectionMethods(domain) {
-        // Use XEP-0156 to check whether this host advertises websocket or BOSH connection methods.
-        const options = {
-            mode: /** @type {RequestMode} */ ('cors'),
-            headers: {
-                Accept: 'application/xrd+xml, text/xml',
-            },
-        };
-        const url = `https://${domain}/.well-known/host-meta`;
-        let response;
-        try {
-            response = await fetch(url, options);
-        } catch (e) {
-            log.info(`Failed to discover alternative connection methods at ${url}`);
-            log.error(e);
-            return;
-        }
-        if (response.status >= 200 && response.status < 400) {
-            await this.onDomainDiscovered(response);
-        } else {
-            log.info('Could not discover XEP-0156 connection methods');
-        }
+        const { api } = _converse;
+        const { websocket, bosh } = await fetchConnectionMethods(domain);
+        if (websocket.length === 0 && bosh.length === 0) return;
+
+        // TODO: support multiple endpoints
+        api.settings.set('websocket_url', websocket.pop());
+        api.settings.set('bosh_service_url', bosh.pop());
+        this.service = api.settings.get('websocket_url') || api.settings.get('bosh_service_url');
+        this.setProtocol();
     }
 
     /**

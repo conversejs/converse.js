@@ -382,4 +382,34 @@ describe("A contact's cached presence", function () {
             expect(await api.presences.get('stranger@montague.lit')).toBeUndefined();
         }),
     );
+
+    it(
+        'goes offline on reconnecting, and is updated by the presences that follow',
+        mock.initConverse(converse, [], {}, async (_converse) => {
+            const { api } = _converse;
+            await mock.waitForRoster(_converse, 'current', 1);
+            const contact_jid = mock.cur_names[0].replace(/ /g, '.').toLowerCase() + '@montague.lit';
+            const contact = await api.contacts.get(contact_jid);
+            const receivePresence = (show) =>
+                api.connection.get()._dataRecv(
+                    mock.createRequest(
+                        _converse,
+                        stx`<presence xmlns="jabber:client" to="romeo@montague.lit/orchard" from="${contact_jid}/phone">
+                                <show>${show}</show>
+                            </presence>`,
+                    ),
+                );
+            receivePresence('away');
+            await u.waitUntil(() => contact.getStatus() === 'away');
+
+            const ready = new Promise((resolve) => api.listen.once('rosterReadyAfterReconnection', resolve));
+            await api.connection.reconnect();
+            await ready;
+            expect(contact.getStatus()).toBe('offline');
+
+            receivePresence('dnd');
+            await u.waitUntil(() => contact.getStatus() === 'dnd');
+            expect(_converse.state.presences.get(contact_jid)).toBe(contact.presence);
+        }),
+    );
 });

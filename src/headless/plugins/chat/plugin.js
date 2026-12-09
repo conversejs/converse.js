@@ -41,7 +41,8 @@ converse.plugins.add('converse-chat', {
         chatboxes_api.registry.add(PRIVATE_CHAT_TYPE, ChatBox);
 
         api.listen.on('chatBoxesFetched', autoJoinChats);
-        api.listen.on('presencesInitialized', registerMessageHandlers);
+        api.listen.on('connected', registerMessageHandlers);
+        api.listen.on('reconnected', registerMessageHandlers);
 
         api.listen.on('connected', () => enableCarbons());
         api.listen.on('reconnected', () => enableCarbons());

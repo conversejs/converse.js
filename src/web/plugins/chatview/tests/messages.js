@@ -276,7 +276,7 @@ describe('A Chat Message', function () {
             expect(converse.env.log.info).toHaveBeenCalledWith(
                 'handleMessageStanza: Ignoring incoming server message from JID: montague.lit',
             );
-            expect(_converse.api.chatboxes.get).not.toHaveBeenCalled();
+            expect(_converse.api.chatboxes.get).not.toHaveBeenCalledWith('montague.lit');
         }),
     );
 

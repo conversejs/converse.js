@@ -128,12 +128,17 @@ async function populateRoster(ignore_cache = false, loaded = false) {
 
 let presence_ref;
 
-function registerPresenceHandler() {
+/**
+ * Registered as soon as we're connected, so that no presence is dropped while
+ * the cached presences are read. Handling waits for them and the roster.
+ */
+export function registerPresenceHandler() {
     unregisterPresenceHandler();
     const connection = api.connection.get();
     presence_ref = connection.addHandler(
         /** @param {Element} presence */
         async (presence) => {
+            await api.waitUntil('presencesInitialized');
             const attrs = await parsePresence(presence);
 
             const roster = /** @type {RosterContacts} */ (_converse.state.roster);
@@ -195,7 +200,6 @@ export function onPresencesInitialized(reconnecting) {
 
     const roster = /** @type {RosterContacts} */ (_converse.state.roster);
     roster.onConnected();
-    registerPresenceHandler();
     populateRoster(!api.connection.get().restored, loaded);
 }
 

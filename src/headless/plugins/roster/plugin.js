@@ -19,6 +19,7 @@ import {
     onPresencesInitialized,
     onRosterContactsFetched,
     onStatusInitialized,
+    registerPresenceHandler,
     unregisterPresenceHandler,
 } from './utils.js';
 
@@ -62,6 +63,8 @@ converse.plugins.add('converse-roster', {
         Object.assign(_converse, exports); // XXX DEPRECATED
         Object.assign(_converse.exports, exports);
 
+        api.listen.on('connected', registerPresenceHandler);
+        api.listen.on('reconnected', registerPresenceHandler);
         api.listen.on('beforeTearDown', () => unregisterPresenceHandler());
         api.listen.on('loadSessionCache', loadCachedRoster);
         api.listen.on('clearSession', onClearSession);

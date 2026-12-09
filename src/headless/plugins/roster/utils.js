@@ -109,14 +109,16 @@ async function populateRoster(ignore_cache = false, loaded = false) {
         connection.send_initial_presence = true;
     }
     const roster = /** @type {RosterContacts} */ (_converse.state.roster);
+    const session = _converse.session;
+    // Loading it from the cache before connecting may have announced it already.
+    const announced = loaded && _converse.promises['rosterContactsFetched'].isResolved;
     try {
-        // Loading it from the cache before connecting may have announced it already.
-        const announced = loaded && _converse.promises['rosterContactsFetched'].isResolved;
         await roster.fetchRosterContacts(!loaded);
-        if (!announced) api.trigger('rosterContactsFetched', roster);
     } catch (reason) {
         log.error(reason);
     } finally {
+        // Consumers can use whatever contacts are available if the fetch failed.
+        if (!announced && session === _converse.session) api.trigger('rosterContactsFetched', roster);
         if (connection.send_initial_presence) {
             api.user.presence.send();
             // The profile may already be gone if the session was cleared while
@@ -173,7 +175,10 @@ async function clearPresences() {
  */
 async function resetPresences() {
     const presences = _converse.state.presences?.models ?? [];
-    await Promise.all(presences.map((p) => p.reset()));
+    const results = await Promise.allSettled(presences.map((p) => p.reset()));
+    for (const result of results) {
+        if (result.status === 'rejected') log.error(result.reason);
+    }
 }
 
 /**
@@ -221,12 +226,13 @@ export function onPresencesInitialized(reconnecting) {
  * @param { Boolean } reconnecting
  */
 export async function onStatusInitialized(reconnecting) {
+    const session = _converse.session;
     if (reconnecting) {
         // When reconnecting and not resuming a previous session,
         // we clear all cached presence data, since it might be stale
         // and we'll receive new presence updates
         if (!api.connection.get().hasResumed()) {
-            presences_reset = resetPresences().catch((e) => log.error(e));
+            presences_reset = resetPresences();
             await presences_reset;
         }
     } else {
@@ -236,6 +242,7 @@ export async function onStatusInitialized(reconnecting) {
         // it's announced. The cache read would remove those it doesn't hold.
         await presences.initialized;
     }
+    if (session !== _converse.session) return;
     /**
      * Triggered once the _converse.Presences collection has been
      * initialized and its cached data fetched.

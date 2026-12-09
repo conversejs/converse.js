@@ -1,7 +1,7 @@
 import converse from '../../../dist/converse-headless.js';
 import mock from '../../../tests/mock.js';
 
-const { stx, u } = converse.env;
+const { stx, u, sizzle, Strophe } = converse.env;
 
 /**
  * A bare-host JID (no localpart) names a server, a service or a XEP-0100
@@ -51,19 +51,88 @@ describe('A chat with a bare-host JID', function () {
     );
 
     it(
-        'receives type="chat" messages when the service is in the roster',
-        mock.initConverse(converse, ['rosterInitialized', 'chatBoxesInitialized'], {}, async (_converse) => {
+        'receives a gateway message buffered before the cached chat is restored',
+        mock.initConverse(converse, [], { auto_login: false }, async (_converse) => {
+            const { api, state } = _converse;
+            const read_presences = Promise.withResolvers();
+            const read_chats = Promise.withResolvers();
+            const fetch_presences = vi
+                .spyOn(_converse.exports.Presences.prototype, 'fetch')
+                .mockImplementation(({ success }) => {
+                    read_presences.promise.then(success);
+                });
+            const fetch = state.chatboxes.fetch;
+            const fetch_chats = vi.spyOn(state.chatboxes, 'fetch').mockImplementation(async function (options) {
+                await read_chats.promise;
+                const { storage } = this;
+                const key = storage.getItemName(service_jid);
+                await storage.store.setItem(key, { id: service_jid, jid: service_jid, type: 'chatbox' });
+                await storage.store.setItem(storage.name, [key]);
+                return fetch.call(this, options);
+            });
+
+            await api.user.login('romeo@montague.lit/orchard', 'secret');
+            await u.waitUntil(() => fetch_presences.mock.calls.length);
+            const received = vi.fn();
+            api.listen.on('message', received);
+            const message = messageFrom(_converse, service_jid, 'Hello from the cached gateway');
+            api.connection.get()._dataRecv(mock.createRequest(_converse, message));
+            read_presences.resolve();
             await mock.waitForRoster(_converse, 'current', 1);
+            expect(fetch_chats).toHaveBeenCalledOnce();
+            expect(state.chatboxes.get(service_jid)).toBeUndefined();
+            read_chats.resolve();
+            await api.waitUntil('chatBoxesFetched');
 
-            // A gateway or component enters the roster via a server push, which
-            // (unlike api.contacts.add) has never required a localpart.
-            _converse.state.roster.create({ jid: service_jid, subscription: 'both' });
+            const chat = state.chatboxes.get(service_jid);
+            expect(chat.get('type')).toBe('chatbox');
+            await u.waitUntil(() => chat.messages.length, 1000);
+            expect(chat.messages.pluck('body')).toEqual(['Hello from the cached gateway']);
+            expect(received).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ chatbox: chat }));
+        }),
+    );
 
-            await _converse.handleMessageStanza(messageFrom(_converse, service_jid, 'Hello from the gateway'));
+    it(
+        'receives type="chat" messages from a gateway whose roster entry is still loading',
+        mock.initConverse(converse, ['chatBoxesFetched'], {}, async (_converse) => {
+            const { api, state } = _converse;
+            const connection = api.connection.get();
+            const receive = (stanza) => connection._dataRecv(mock.createRequest(_converse, stanza));
+            const roster_iq = await u.waitUntil(() =>
+                connection.IQ_stanzas.find((iq) => sizzle(`query[xmlns="${Strophe.NS.ROSTER}"]`, iq).length),
+            );
+            receive(messageFrom(_converse, service_jid, 'Hello from the gateway'));
+            await new Promise((resolve) => setTimeout(resolve, 0));
+            receive(stx`
+                <iq type="result" id="${roster_iq.getAttribute('id')}" xmlns="jabber:client">
+                    <query xmlns="${Strophe.NS.ROSTER}">
+                        <item jid="${service_jid}" subscription="both"/>
+                    </query>
+                </iq>`);
 
-            const chatbox = await u.waitUntil(() => _converse.state.chatboxes.get(service_jid));
+            const chatbox = await u.waitUntil(() => state.chatboxes.get(service_jid));
+            expect(chatbox.get('type')).toBe('chatbox');
             await u.waitUntil(() => chatbox.messages.length);
             expect(chatbox.getMostRecentMessage().get('message')).toBe('Hello from the gateway');
+        }),
+    );
+
+    it(
+        'routes a bare-host server notice even if the roster fetch fails',
+        mock.initConverse(converse, [], { auto_login: false }, async (_converse) => {
+            const { api, state } = _converse;
+            vi.spyOn(_converse.exports.RosterContacts.prototype, 'fetchRosterContacts').mockRejectedValue(
+                new Error('Roster fetch failed'),
+            );
+            await api.user.login('romeo@montague.lit/orchard', 'secret');
+            await api.waitUntil('rosterInitialized');
+            const stanza = messageFrom(_converse, 'montague.lit', 'A server notice');
+            api.connection.get()._dataRecv(mock.createRequest(_converse, stanza));
+
+            const feed = await u.waitUntil(() => state.chatboxes.get('montague.lit'), 1000);
+            expect(feed.get('type')).toBe('headline');
+            await u.waitUntil(() => feed.messages.length);
+            expect(feed.messages.pluck('body')).toEqual(['A server notice']);
         }),
     );
 

@@ -505,23 +505,41 @@ export async function isMUCPrivateMessage(stanza) {
  * @returns {boolean}
  */
 export function isServerMessage(stanza) {
-    if (sizzle(`mentions[xmlns="${Strophe.NS.MENTIONS}"]`, stanza).pop()) {
-        return false;
-    }
+    const from_jid = getPossibleServerMessageSender(stanza);
+    return !!from_jid && !hasChatRelationshipWith(from_jid);
+}
+
+/**
+ * Waits for any chat or roster entry that could identify a bare-host sender.
+ * @param {Element} stanza
+ * @returns {Promise<boolean>}
+ */
+export async function isIncomingServerMessage(stanza) {
+    const from_jid = getPossibleServerMessageSender(stanza);
+    if (!from_jid) return false;
+
+    await api.waitUntil('chatBoxesFetched');
+    if (hasChatRelationshipWith(from_jid)) return false;
+
+    await api.waitUntil('rosterContactsFetched');
+    return !hasChatRelationshipWith(from_jid);
+}
+
+/** @param {Element} stanza */
+function getPossibleServerMessageSender(stanza) {
+    // Some servers (e.g. Prosody) don't set the stanza
+    // type to "headline" when sending server messages.
+    // For now we check if an @ signal is included, and if not,
+    // we assume it's a headline stanza unless we have a relationship with that host.
+    //
+    // A bare-host JID can sometimes be chatted with, e.g. a pubsub text interface,
+    // a XEP-0100 gateway or a transport. When it's in our roster, or we already have a
+    // chat open with it, we asked to talk to it, so its own declared type is
+    // more trustworthy than this guess. See #1509.
     const from_jid = stanza.getAttribute('from');
-    if (stanza.getAttribute('type') !== 'error' && from_jid && !from_jid.includes('@')) {
-        // Some servers (e.g. Prosody) don't set the stanza
-        // type to "headline" when sending server messages.
-        // For now we check if an @ signal is included, and if not,
-        // we assume it's a headline stanza unless we have a relationship with that host.
-        //
-        // A bare-host JID can sometimes be chatted with, e.g. a pubsub text interface,
-        // a XEP-0100 gateway or a transport. When it's in our roster, or we already have a
-        // chat open with it, we asked to talk to it, so its own declared type is
-        // more trustworthy than this guess. See #1509.
-        return !hasChatRelationshipWith(from_jid);
-    }
-    return false;
+    if (!from_jid || from_jid.includes('@') || stanza.getAttribute('type') === 'error') return null;
+    if (sizzle(`mentions[xmlns="${Strophe.NS.MENTIONS}"]`, stanza).length) return null;
+    return from_jid;
 }
 
 /**

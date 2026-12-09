@@ -384,6 +384,32 @@ describe("A contact's cached presence", function () {
     );
 
     it(
+        'does not initialize the roster after logout interrupts the presence cache read',
+        mock.initConverse(converse, [], { auto_login: false }, async (_converse) => {
+            const { api, state } = _converse;
+            const read_presences = Promise.withResolvers();
+            const fetch_presences = vi
+                .spyOn(_converse.exports.Presences.prototype, 'fetch')
+                .mockImplementation(({ success }) => {
+                    read_presences.promise.then(success);
+                });
+            const initialized = vi.fn();
+            api.listen.on('presencesInitialized', initialized);
+
+            await api.user.login('romeo@montague.lit/orchard', 'secret');
+            await u.waitUntil(() => fetch_presences.mock.calls.length);
+            const { presences } = state;
+            await api.user.logout();
+            read_presences.resolve();
+            await presences.initialized;
+            await new Promise((resolve) => setTimeout(resolve, 0));
+
+            expect(initialized).not.toHaveBeenCalled();
+            expect(state.roster).toBeUndefined();
+        }),
+    );
+
+    it(
         'goes offline on reconnecting, and is updated by the presences that follow',
         mock.initConverse(converse, [], {}, async (_converse) => {
             const { api } = _converse;
@@ -416,12 +442,21 @@ describe("A contact's cached presence", function () {
     );
 
     it(
-        'is updated by a presence that arrives while reconnecting',
+        'is updated by a presence that arrives while reconnecting, even if another reset fails',
         mock.initConverse(converse, [], {}, async (_converse) => {
             const { api } = _converse;
-            await mock.waitForRoster(_converse, 'current', 1);
+            await mock.waitForRoster(_converse, 'current', 2);
             const contact_jid = mock.cur_names[0].replace(/ /g, '.').toLowerCase() + '@montague.lit';
             const contact = await api.contacts.get(contact_jid);
+            const other_contact = _converse.state.roster.find((c) => c !== contact);
+            vi.spyOn(other_contact.presence.resources, 'clearStore').mockRejectedValue(new Error('Storage failed'));
+            const finish_reset = Promise.withResolvers();
+            const resources = contact.presence.resources;
+            const clearStore = resources.clearStore.bind(resources);
+            const clear = vi.spyOn(resources, 'clearStore').mockImplementation(async () => {
+                await finish_reset.promise;
+                return clearStore();
+            });
             const receivePresence = (show) =>
                 api.connection.get()._dataRecv(
                     mock.createRequest(
@@ -438,6 +473,10 @@ describe("A contact's cached presence", function () {
             api.listen.once('reconnected', () => receivePresence('dnd'));
             const ready = new Promise((resolve) => api.listen.once('rosterReadyAfterReconnection', resolve));
             await api.connection.reconnect();
+            await u.waitUntil(() => clear.mock.calls.length);
+            const status_during_reset = contact.getStatus();
+            finish_reset.resolve();
+            expect(status_during_reset).toBe('away');
             await ready;
             await u.waitUntil(() => contact.getStatus() === 'dnd');
         }),

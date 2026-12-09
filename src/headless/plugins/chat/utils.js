@@ -11,7 +11,7 @@ import _converse from '../../shared/_converse.js';
 import api from '../../shared/api/index.js';
 import converse from '../../shared/api/public.js';
 import log from '@converse/log';
-import { isArchived, isHeadline, isMUCPrivateMessage, isServerMessage } from '../../shared/parsers.js';
+import { isArchived, isHeadline, isIncomingServerMessage, isMUCPrivateMessage } from '../../shared/parsers.js';
 import { parseMessage } from './parsers.js';
 import { PRIVATE_CHAT_TYPE } from '../../shared/constants.js';
 
@@ -116,10 +116,9 @@ export function registerMessageHandlers() {
 export async function handleMessageStanza(stanza) {
     stanza = stanza instanceof Element ? stanza : stanza.tree();
 
-    // Telling a server message apart needs the roster and the chats.
     await api.waitUntil('presencesInitialized');
 
-    if (isServerMessage(stanza)) {
+    if (await isIncomingServerMessage(stanza)) {
         // Prosody sends headline messages with type `chat`, so we need to filter them out here.
         const from = stanza.getAttribute('from');
         return log.info(`handleMessageStanza: Ignoring incoming server message from JID: ${from}`);

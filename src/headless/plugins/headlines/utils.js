@@ -2,7 +2,7 @@ import HeadlinesFeed from './feed.js';
 import _converse from '../../shared/_converse.js';
 import api from '../../shared/api/index.js';
 import { HEADLINES_TYPE } from '../../shared/constants.js';
-import { isHeadline, isServerMessage } from '../../shared/parsers.js';
+import { isHeadline, isIncomingServerMessage } from '../../shared/parsers.js';
 import { parseMessage } from '../../plugins/chat/parsers.js';
 
 /**
@@ -10,7 +10,7 @@ import { parseMessage } from '../../plugins/chat/parsers.js';
  * @param { Element } stanza
  */
 export async function onHeadlineMessage(stanza) {
-    if (isHeadline(stanza) || isServerMessage(stanza)) {
+    if (isHeadline(stanza) || (await isIncomingServerMessage(stanza))) {
         const from_jid = stanza.getAttribute('from');
 
         await api.waitUntil('rosterInitialized');

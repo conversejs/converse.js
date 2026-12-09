@@ -128,9 +128,12 @@ async function populateRoster(ignore_cache = false, loaded = false) {
 
 let presence_ref;
 
+/** Settles once the presences have been set offline for a new stream. */
+let presences_reset = Promise.resolve();
+
 /**
  * Registered as soon as we're connected, so that no presence is dropped while
- * the cached presences are read. Handling waits for them and the roster.
+ * the cached presences are read, or while they're reset on reconnecting.
  */
 export function registerPresenceHandler() {
     unregisterPresenceHandler();
@@ -139,6 +142,7 @@ export function registerPresenceHandler() {
         /** @param {Element} presence */
         async (presence) => {
             await api.waitUntil('presencesInitialized');
+            await presences_reset;
             const attrs = await parsePresence(presence);
 
             const roster = /** @type {RosterContacts} */ (_converse.state.roster);
@@ -169,8 +173,7 @@ async function clearPresences() {
  */
 async function resetPresences() {
     const presences = _converse.state.presences?.models ?? [];
-    await Promise.all(presences.map((p) => p.resources.clearStore()));
-    presences.forEach((p) => p.save({ presence: 'offline', show: undefined }));
+    await Promise.all(presences.map((p) => p.reset()));
 }
 
 /**
@@ -222,7 +225,10 @@ export async function onStatusInitialized(reconnecting) {
         // When reconnecting and not resuming a previous session,
         // we clear all cached presence data, since it might be stale
         // and we'll receive new presence updates
-        if (!api.connection.get().hasResumed()) await resetPresences();
+        if (!api.connection.get().hasResumed()) {
+            presences_reset = resetPresences().catch((e) => log.error(e));
+            await presences_reset;
+        }
     } else {
         const presences = new _converse.exports.Presences();
         Object.assign(_converse.state, { presences });

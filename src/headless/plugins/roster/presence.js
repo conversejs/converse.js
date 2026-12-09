@@ -81,6 +81,16 @@ class Presence extends Model {
             this.onResourcesChanged();
         }
     }
+
+    /**
+     * Sets this presence offline and forgets its resources.
+     * @returns {Promise<void>} Settles once saved. A save that's still under
+     *  way would overwrite a presence that follows.
+     */
+    async reset() {
+        await this.resources.clearStore();
+        await this.save({ presence: 'offline', show: undefined }, { promise: true });
+    }
 }
 
 export default Presence;

@@ -390,6 +390,7 @@ describe("A contact's cached presence", function () {
             await mock.waitForRoster(_converse, 'current', 1);
             const contact_jid = mock.cur_names[0].replace(/ /g, '.').toLowerCase() + '@montague.lit';
             const contact = await api.contacts.get(contact_jid);
+            const chat = await api.chats.open(contact_jid);
             const receivePresence = (show) =>
                 api.connection.get()._dataRecv(
                     mock.createRequest(
@@ -410,6 +411,35 @@ describe("A contact's cached presence", function () {
             receivePresence('dnd');
             await u.waitUntil(() => contact.getStatus() === 'dnd');
             expect(_converse.state.presences.get(contact_jid)).toBe(contact.presence);
+            expect(_converse.state.presences.get(contact_jid)).toBe(chat.presence);
+        }),
+    );
+
+    it(
+        'is updated by a presence that arrives while reconnecting',
+        mock.initConverse(converse, [], {}, async (_converse) => {
+            const { api } = _converse;
+            await mock.waitForRoster(_converse, 'current', 1);
+            const contact_jid = mock.cur_names[0].replace(/ /g, '.').toLowerCase() + '@montague.lit';
+            const contact = await api.contacts.get(contact_jid);
+            const receivePresence = (show) =>
+                api.connection.get()._dataRecv(
+                    mock.createRequest(
+                        _converse,
+                        stx`<presence xmlns="jabber:client" to="romeo@montague.lit/orchard" from="${contact_jid}/phone">
+                                <show>${show}</show>
+                            </presence>`,
+                    ),
+                );
+            receivePresence('away');
+            await u.waitUntil(() => contact.getStatus() === 'away');
+
+            // Arrives while the cached presences are still being set offline
+            api.listen.once('reconnected', () => receivePresence('dnd'));
+            const ready = new Promise((resolve) => api.listen.once('rosterReadyAfterReconnection', resolve));
+            await api.connection.reconnect();
+            await ready;
+            await u.waitUntil(() => contact.getStatus() === 'dnd');
         }),
     );
 });

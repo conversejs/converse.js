@@ -104,6 +104,7 @@
 - `auto_configure` refuses room settings the server lacks, rather than drop them
 - Five documented configuration defaults, such as `theme`, are corrected
 - Rejoining a groupchat no longer lists the same occupant twice
+- Contact presences no longer crash a resumed or reconnected session
 
 ### Other changes
 

@@ -164,6 +164,16 @@ async function clearPresences() {
 }
 
 /**
+ * Sets every presence offline, keeping them in their collection, since
+ * contacts and chats hold on to theirs.
+ */
+async function resetPresences() {
+    const presences = _converse.state.presences?.models ?? [];
+    await Promise.all(presences.map((p) => p.resources.clearStore()));
+    presences.forEach((p) => p.save({ presence: 'offline', show: undefined }));
+}
+
+/**
  * Roster specific event handler for the clearSession event
  */
 export async function onClearSession() {
@@ -212,9 +222,13 @@ export async function onStatusInitialized(reconnecting) {
         // When reconnecting and not resuming a previous session,
         // we clear all cached presence data, since it might be stale
         // and we'll receive new presence updates
-        if (!api.connection.get().hasResumed()) await clearPresences();
+        if (!api.connection.get().hasResumed()) await resetPresences();
     } else {
-        Object.assign(_converse.state, { presences: new _converse.exports.Presences() });
+        const presences = new _converse.exports.Presences();
+        Object.assign(_converse.state, { presences });
+        // Contacts and chats take their presence from the collection once
+        // it's announced. The cache read would remove those it doesn't hold.
+        await presences.initialized;
     }
     /**
      * Triggered once the _converse.Presences collection has been

@@ -653,6 +653,29 @@ describe('A resumed session', function () {
     );
 
     it(
+        "keeps its contacts' presences once connected, when the app was restarted",
+        mock.initConverse(converse, ['chatBoxesFetched'], {}, async (_converse) => {
+            const { api, state } = _converse;
+            await runFirstSession(_converse);
+            const goOnline = await reloadOffline(_converse, {}, { restart: true });
+            const contact = state.roster.get(contact_jid);
+            await goOnline();
+            await contact.initialized;
+
+            api.connection
+                .get()
+                ._dataRecv(
+                    mock.createRequest(
+                        _converse,
+                        stx`<presence xmlns="jabber:client" to="romeo@montague.lit/orchard" from="${contact_jid}/phone"/>`,
+                    ),
+                );
+            await u.waitUntil(() => contact.getStatus() === 'online');
+            expect(state.presences.get(contact_jid)).toBe(contact.presence);
+        }),
+    );
+
+    it(
         'does not connect if logged out of while looking up how to connect',
         mock.initConverse(converse, ['chatBoxesFetched'], {}, async (_converse) => {
             const { api } = _converse;

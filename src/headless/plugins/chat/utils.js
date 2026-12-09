@@ -76,6 +76,10 @@ export function autoJoinChats() {
     api.trigger('privateChatsAutoJoined');
 }
 
+/**
+ * Registered as soon as we're connected, so that no message is dropped while
+ * the cached presences are read.
+ */
 export function registerMessageHandlers() {
     api.connection.get().addHandler(
         /** @param {Element} stanza */
@@ -83,7 +87,6 @@ export function registerMessageHandlers() {
             if (
                 ['groupchat', 'error'].includes(stanza.getAttribute('type')) ||
                 isHeadline(stanza) ||
-                isServerMessage(stanza) ||
                 isArchived(stanza)
             ) {
                 return true;
@@ -112,6 +115,9 @@ export function registerMessageHandlers() {
  */
 export async function handleMessageStanza(stanza) {
     stanza = stanza instanceof Element ? stanza : stanza.tree();
+
+    // Telling a server message apart needs the roster and the chats.
+    await api.waitUntil('presencesInitialized');
 
     if (isServerMessage(stanza)) {
         // Prosody sends headline messages with type `chat`, so we need to filter them out here.

@@ -39,12 +39,6 @@ const SHUTDOWN_TIMEOUT = 5000;
 const STOP_PING_TIMEOUT = 3000;
 
 /**
- * How the daemon's connection identifies itself to contacts, as a bot. This
- * is a label for other clients to show, not a permission: it's self-declared.
- */
-const BOT_IDENTITY = { category: 'client', type: 'bot', name: 'Converse daemon' };
-
-/**
  * Starts the daemon for the configured account: claims its pidfile, logs in,
  * and serves the socket until {@link Daemon.stop} is called.
  * @param {import('./types').Config} config
@@ -147,6 +141,10 @@ async function serve(config, gid) {
         retry_initial_connection: true,
         // Agents rely on their rooms, so a room that drops us without saying so is noticed.
         muc_ping_interval: 300,
+        // How the connection identifies itself to contacts, as a bot. This is a
+        // label for other clients to show, not a permission: it's self-declared.
+        client_name: 'Converse daemon',
+        client_type: 'bot',
         ...config.settings,
         // So that a daemon started again resumes the stream it had.
         connection_options: {
@@ -165,11 +163,6 @@ async function serve(config, gid) {
     const cursors = createCursors(paths.cursors);
     const routeSend = createSendRouter({ policy, audit, mode: config.mode });
     const queueDraft = createDrafter({ drafts, audit, events, owner: config.owner, mode: config.mode });
-    // Headless sets up its client identity on connect, so the bot identity has to be set after that.
-    api.listen.on('addClientFeatures', () => {
-        api.disco.own.identities.clear();
-        api.disco.own.identities.add(BOT_IDENTITY.category, BOT_IDENTITY.type, BOT_IDENTITY.name);
-    });
     const messages = messageMethods({
         routeSend,
         audit,

@@ -18,6 +18,9 @@ describe('Scheduled sends', () => {
     });
 
     const at = (milliseconds) => new Date(Date.now() + milliseconds).toISOString();
+    // Far enough ahead that a slow runner still gets the request in before it's due.
+    const SOON = 1000;
+    const DUE = { timeout: SOON + 2000 };
 
     const sent = () =>
         daemon.api.connection
@@ -57,7 +60,7 @@ describe('Scheduled sends', () => {
             mode: 'bot',
             policy: { direct: [JULIET], rate_limit: { per_conversation: 1, overall: 1, window: 60 } },
         });
-        const result = await request('schedules.create', { to: JULIET, body: 'Later', at: at(100) });
+        const result = await request('schedules.create', { to: JULIET, body: 'Later', at: at(SOON) });
 
         expect(result).toMatchObject({
             outcome: 'scheduled',
@@ -70,7 +73,7 @@ describe('Scheduled sends', () => {
             },
         });
         expect(sent()).toEqual([]);
-        await u.waitUntil(() => sent().includes('Later'));
+        await u.waitUntil(() => sent().includes('Later'), DUE.timeout);
         expect((await request('schedules.list')).schedules).toEqual([]);
     });
 
@@ -125,10 +128,10 @@ describe('Scheduled sends', () => {
 
     it('sends an overdue persisted message when the daemon starts again', async () => {
         daemon = await startDaemon({ roster: ROSTER });
-        await request('schedules.create', { to: JULIET, body: 'After restart', at: at(250) }, 'full');
+        await request('schedules.create', { to: JULIET, body: 'After restart', at: at(SOON) }, 'full');
 
         await daemon.daemon.stop();
-        await new Promise((resolve) => setTimeout(resolve, 300));
+        await new Promise((resolve) => setTimeout(resolve, SOON));
         daemon.daemon = await start(daemon.config);
         await answerRoster();
 
@@ -138,7 +141,7 @@ describe('Scheduled sends', () => {
 
     it('parks a restricted schedule that policy refuses when it becomes due, and keeps it until cancelled', async () => {
         daemon = await startDaemon({ roster: ROSTER, mode: 'bot', policy: { direct: [JULIET] } });
-        const { schedule } = await request('schedules.create', { to: JULIET, body: 'Policy changed', at: at(100) });
+        const { schedule } = await request('schedules.create', { to: JULIET, body: 'Policy changed', at: at(SOON) });
         daemon.config.policy.direct.length = 0;
 
         await vi.waitFor(async () => {
@@ -146,7 +149,7 @@ describe('Scheduled sends', () => {
             expect(schedules).toEqual([
                 { ...schedule, parked: expect.objectContaining({ rule: 'allowlist', at: expect.any(String) }) },
             ]);
-        });
+        }, DUE);
         expect(sent()).toEqual([]);
         expect(await request('schedules.cancel', { id: schedule.id })).toMatchObject({ schedule: { id: schedule.id } });
         expect((await request('schedules.list')).schedules).toEqual([]);
@@ -159,14 +162,14 @@ describe('Scheduled sends', () => {
             policy: { direct: [JULIET], rate_limit: { per_conversation: 1, overall: 20, window: 60 } },
         });
         // Scheduling checks the limit too, so it's spent between then and the due time.
-        const { schedule } = await request('schedules.create', { to: JULIET, body: 'Too soon', at: at(500) });
+        const { schedule } = await request('schedules.create', { to: JULIET, body: 'Too soon', at: at(SOON) });
         await request('messages.send', { to: JULIET, body: 'Now' });
 
         // The refusal at due time is audited.
         await vi.waitFor(async () => {
             const audit = (await fs.readFile(daemon.config.paths.audit, 'utf8')).trim().split('\n').map(JSON.parse);
             expect(audit.at(-1)).toMatchObject({ outcome: 'refused', rule: 'rate_conversation' });
-        });
+        }, DUE);
         expect((await request('schedules.list')).schedules).toEqual([schedule]);
         expect(sent()).toEqual(['Now']);
     });

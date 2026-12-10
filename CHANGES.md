@@ -60,6 +60,7 @@
 - New `MUC.onCreated()`, called when our join created the groupchat, to override
 - New `api.rooms.config`, `exists`, `destroy` and `api.rooms.affiliations.grant`
 - `api.send` returns whether it sent; `api.settings.extend` can deep-merge
+- `client_name`, `client_type`, `caps_node` and `resource_prefix` settings
 - `muc_ping_interval` checks that silent groupchats still have us (XEP-0410)
 - A restarted daemon resumes its stream, if the server still holds it
 

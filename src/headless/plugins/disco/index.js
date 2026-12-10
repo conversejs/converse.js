@@ -27,6 +27,12 @@ const { Strophe } = converse.env;
 
 converse.plugins.add('converse-disco', {
     initialize() {
+        api.settings.extend({
+            client_name: 'Converse',
+            // See https://xmpp.org/registrar/disco-categories.html#client
+            client_type: 'web',
+        });
+
         Object.assign(api, disco_api);
 
         api.promises.add('discoInitialized');

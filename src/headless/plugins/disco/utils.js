@@ -38,7 +38,7 @@ function onDiscoInfoRequest(stanza) {
 
 function addClientFeatures() {
     // See https://xmpp.org/registrar/disco-categories.html
-    api.disco.own.identities.add('client', 'web', 'Converse');
+    api.disco.own.identities.add('client', api.settings.get('client_type'), api.settings.get('client_name'));
 
     api.disco.own.features.add(Strophe.NS.CHATSTATES);
     api.disco.own.features.add(Strophe.NS.DISCO_INFO);

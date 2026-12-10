@@ -299,7 +299,7 @@ export async function addCapsNode(stanza, optimize = false) {
     const node = stx`<c
         xmlns="${Strophe.NS.CAPS}"
         hash="sha-1"
-        node="https://conversejs.org"
+        node="${_converse.api.settings.get('caps_node')}"
         ver="${ver}"></c>`;
     stanza.root().cnode(node).up();
     if (may_optimize) _converse.state.caps_last_sent_ver = ver;

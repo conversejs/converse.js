@@ -29,6 +29,8 @@ converse.plugins.add('converse-caps', {
             // evicted (they're cheap to re-fetch). Set to 0 to disable pruning
             // (unbounded cache).
             caps_cache_size: 3000,
+            // The URI that identifies this client in its XEP-0115 caps node.
+            caps_node: 'https://conversejs.org',
         });
 
         api.promises.add('capsInitialized');

@@ -90,6 +90,22 @@ describe('A sent presence stanza', function () {
     );
 
     it(
+        'identifies the client as configured',
+        mock.initConverse(
+            converse,
+            ['statusInitialized'],
+            { client_name: 'Convo', client_type: 'phone', caps_node: 'https://convo.example.org' },
+            async (_converse) => {
+                expect(_converse.api.disco.own.identities.get()).toContainEqual(
+                    expect.objectContaining({ category: 'client', type: 'phone', name: 'Convo' }),
+                );
+                const pres = await _converse.state.profile.constructPresence();
+                expect(sizzle('c', pres.tree()).pop().getAttribute('node')).toBe('https://convo.example.org');
+            },
+        ),
+    );
+
+    it(
         'omits a redundant capabilities node when the server supports Caps Optimization',
         mock.initConverse(converse, ['statusInitialized'], {}, async (_converse) => {
             const { api } = _converse;

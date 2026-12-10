@@ -517,6 +517,13 @@ Converse caches the disco#info it has verified for a given capabilities hash, so
 
 Once the cache grows past this size, the least-recently-used entries are evicted (they're cheap to re-fetch). Set to `0` to disable pruning and keep an unbounded cache.
 
+### caps_node
+
+- Default: `'https://conversejs.org'`
+- Type: String
+
+The URI that identifies this client in the `node` of its [XEP-0115](https://xmpp.org/extensions/xep-0115.html) entity capabilities. An app built on Converse can set it to its own website.
+
 ### clear_cache_on_logout
 
 - Default: `false`
@@ -556,6 +563,20 @@ Some user's clients routinely connect and disconnect (likely on mobile) and each
 When desktop notifications are turned on (see [show_desktop_notifications](#show_desktop_notifications)), then you'll receive notification messages each time this happens.
 
 Receiving constant notifications that a user's client is connecting and disconnecting is annoying, so this option allows you to ignore those JIDs.
+
+### client_name
+
+- Default: `'Converse'`
+- Type: String
+
+The name of this client in its [XEP-0030](https://xmpp.org/extensions/xep-0030.html) service discovery identity, which other clients may show.
+
+### client_type
+
+- Default: `'web'`
+- Type: String
+
+The type of this client in its service discovery identity, from the [registered client types](https://xmpp.org/registrar/disco-categories.html#client), such as `pc`, `phone` or `web`.
 
 ### confirm_external_links
 
@@ -1553,6 +1574,13 @@ See:
 This setting, together with the three allowed domain settings above, obsolete the `show_images_inline`, `embed_audio` and `embed_videos` settings.
 
 :::
+
+### resource_prefix
+
+- Default: `'converse.js-'`
+- Type: String
+
+The start of the resource that Converse generates when the JID it logs in with has none. A random number follows it.
 
 ### retry_initial_connection
 

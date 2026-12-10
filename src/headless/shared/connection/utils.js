@@ -4,7 +4,7 @@ import { Strophe } from 'strophe.js';
 import { settings_api } from '../settings/api.js';
 
 export function generateResource() {
-    return `/converse.js-${Math.floor(Math.random() * 139749528).toString()}`;
+    return `/${settings_api.get('resource_prefix')}${Math.floor(Math.random() * 139749528).toString()}`;
 }
 
 export function setStropheLogLevel() {

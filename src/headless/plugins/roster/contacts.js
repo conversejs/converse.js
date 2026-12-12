@@ -196,14 +196,7 @@ class RosterContacts extends Collection {
         await api.waitUntil('rosterContactsFetched');
 
         if (persist) {
-            try {
-                await this.sendContactAddIQ(attributes);
-            } catch (e) {
-                log.error(e);
-                const { __ } = _converse;
-                alert(__('Sorry, an error occurred while trying to add %1$s as a contact.', name || jid));
-                throw e;
-            }
+            await this.sendContactAddIQ(attributes);
         }
 
         const contact = await this.create(

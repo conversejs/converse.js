@@ -112,6 +112,7 @@
 - Five documented configuration defaults, such as `theme`, are corrected
 - Rejoining a groupchat no longer lists the same occupant twice
 - Contact presences no longer crash a resumed or reconnected session
+- The Add Contact modal reports success only once the server accepts the add
 
 ### Other changes
 

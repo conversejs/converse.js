@@ -55,20 +55,24 @@ export default class AddContactModal extends BaseModal {
      * @param {string} jid
      * @param {string} name
      * @param {string[]} groups
+     * @returns {Promise<boolean>} Whether the contact was added
      */
     async afterSubmission(jid, name, groups) {
-        api.contacts.add({ jid, name, groups }).catch((e) => {
+        this.state.set('adding', true);
+        try {
+            await api.contacts.add({ jid, name, groups });
+        } catch (e) {
             log.error(e);
-            api.toast.show('contact-add-error', {
-                type: 'danger',
-                body: __('Sorry, something went wrong while adding the contact'),
-            });
-            return;
-        });
+            this.alert(__('Sorry, something went wrong while adding the contact'), 'danger', false);
+            return false;
+        } finally {
+            this.state.set('adding', false);
+        }
         api.trigger('openConversation', { view: 'chat', jid });
         this.alert(null); // clear alert
         api.toast.show('contact-added', { type: 'success', body: __('Contact added successfully') });
         this.close();
+        return true;
     }
 
     /**
@@ -76,6 +80,8 @@ export default class AddContactModal extends BaseModal {
      */
     async addContactFromForm(ev) {
         ev.preventDefault();
+        if (this.state.get('adding')) return;
+
         const form = /** @type {HTMLFormElement} */ (ev.target);
         const data = new FormData(form);
         let jid = /** @type {string} */ (data.get('jid') || '').trim();
@@ -113,8 +119,7 @@ export default class AddContactModal extends BaseModal {
                     ?.split(',')
                     .map((g) => g.trim())
                     .filter((g) => g) || [];
-            this.afterSubmission(jid, name, groups);
-            form.reset();
+            if (await this.afterSubmission(jid, name, groups)) form.reset();
         }
     }
 }

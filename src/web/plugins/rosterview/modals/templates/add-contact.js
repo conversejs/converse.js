@@ -91,7 +91,7 @@ export default (el) => {
                     : ''
             }
 
-            <button type="submit" class="btn btn-primary">${i18n_add}</button>
+            <button type="submit" class="btn btn-primary" ?disabled=${el.state.get('adding')}>${i18n_add}</button>
         </form>
     </div>`;
 };

@@ -166,7 +166,8 @@ class RosterContact extends ModelWithVCard(ColorAwareModel(Model)) {
      */
     async remove(unauthorize) {
         const subscription = this.get('subscription');
-        if (subscription === 'none' && this.get('ask') !== 'subscribe') {
+        if (this.get('requesting') && subscription === 'none' && this.get('ask') !== 'subscribe') {
+            // They only asked, so they're not on the roster held by the server.
             this.destroy();
             return;
         }

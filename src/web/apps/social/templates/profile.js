@@ -3,7 +3,7 @@ import { repeat } from 'lit/directives/repeat.js';
 import { until } from 'lit/directives/until.js';
 import { __ } from 'i18n';
 import { _converse, u } from '@converse/headless';
-import { isSafeMediaHref, shouldRenderMediaFromURL } from 'utils/url.js';
+import { getMediaEmbedURL, isSafeMediaHref, shouldRenderMediaFromURL } from 'utils/url.js';
 import { isJIDName, shortenJID } from '../utils.js';
 
 /**
@@ -18,7 +18,8 @@ const isImageEnclosure = (enc) =>
 /**
  * The image tiles for an XEP-0472 gallery: one per image enclosure across the
  * rendered post window. Clicking a tile opens the shared lightbox. An image
- * that the media settings don't allow gets a tile that links to it instead.
+ * that the media settings don't allow, or that fails to load, gets a tile that
+ * links to it instead.
  * @param {import('../profile.js').default} el
  * @param {import('@converse/skeletor').Model[]} posts
  */
@@ -30,14 +31,19 @@ function galleryTiles(el, posts) {
             if (!isSafeMediaHref(enc.href)) continue;
 
             tiles.push(
-                shouldRenderMediaFromURL(enc.href, 'image')
+                shouldRenderMediaFromURL(enc.href, 'image') && !el.failed_images.has(enc.href)
                     ? html`<a
                           class="social-gallery__tile"
                           href="${enc.href}"
                           title="${enc.title ?? ''}"
                           @click=${(/** @type {MouseEvent} */ ev) => el.onTileClick(ev, enc)}
                       >
-                          <img src="${enc.href}" alt="${enc.title ?? ''}" loading="lazy" />
+                          <img
+                              src="${getMediaEmbedURL(enc.href)}"
+                              alt="${enc.title ?? ''}"
+                              loading="lazy"
+                              @error=${() => el.onTileError(enc.href)}
+                          />
                       </a>`
                     : html`<a
                           class="social-gallery__tile social-gallery__tile--link"

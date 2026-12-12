@@ -140,4 +140,25 @@ describe('A chat message containing video URLs', function () {
             ).toBe(`<a target="_blank" rel="noopener" href="${message}">${message}</a>`);
         }),
     );
+
+    it(
+        'will show a link instead of a video that fails to load',
+        mock.initConverse(converse, ['chatBoxesFetched'], {}, async function (_converse) {
+            await mock.waitForRoster(_converse, 'current', 1);
+            const message = `${window.location.origin}/no-such-video.mp4`;
+            const contact_jid = mock.cur_names[0].replace(/ /g, '.').toLowerCase() + '@montague.lit';
+            await mock.openChatBoxFor(_converse, contact_jid);
+            const view = _converse.chatboxviews.get(contact_jid);
+            await mock.sendMessage(_converse, view, message);
+            const msg = await u.waitUntil(() => sizzle('.chat-content .chat-msg:last .chat-msg__text').pop());
+            await u.waitUntil(() => !msg.querySelector('video') && msg.querySelector('a'));
+            expect(msg.querySelector('a').getAttribute('href')).toBe(message);
+
+            // Rendering the message again keeps the link
+            msg.requestUpdate();
+            await msg.updateComplete;
+            await u.waitUntil(() => msg.querySelector('a'));
+            expect(msg.querySelector('video')).toBe(null);
+        }),
+    );
 });

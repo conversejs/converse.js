@@ -41,6 +41,8 @@ export default class SocialProfile extends WindowedListElement {
     constructor() {
         super();
         this.jid = null;
+        /** @type {Set<string>} Gallery images that failed to load */
+        this.failed_images = new Set();
         this.node = MICROBLOG_NODE;
         this.tab = 'posts';
         /** @type {import('@converse/headless').MicroblogProfile} */
@@ -260,6 +262,15 @@ export default class SocialProfile extends WindowedListElement {
     onTileClick(ev, enc) {
         ev.preventDefault();
         api.modal.show('converse-image-modal', { src: enc.href, filename: enc.title }, ev);
+    }
+
+    /**
+     * Show a gallery image that failed to load as a link tile instead.
+     * @param {string} href
+     */
+    onTileError(href) {
+        this.failed_images.add(href);
+        this.requestUpdate();
     }
 
     /** Return to the timeline. */

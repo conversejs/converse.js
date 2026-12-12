@@ -1,5 +1,6 @@
 import { html } from 'lit';
 import { getHyperlinkTemplate } from 'utils/html.js';
+import { getMediaEmbedURL } from 'utils/url.js';
 import 'shared/webp/component.js';
 
 /**
@@ -13,7 +14,7 @@ export default (url, hide_url, onImgClick, onImgLoad) =>
             autoplay
             noloop
             fallback="empty"
-            src=${url}
+            src=${getMediaEmbedURL(url)}
             .onImgClick=${onImgClick}
             .onImgLoad=${onImgLoad}
         ></converse-webp

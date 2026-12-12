@@ -8,7 +8,7 @@ import renderTexture from 'shared/texture/directives/texture.js';
 import { renderImage } from 'shared/texture/directives/image.js';
 import tplVideo from 'shared/texture/templates/video.js';
 import tplAudio from 'shared/texture/templates/audio.js';
-import { isSafeMediaHref, shouldRenderMediaFromURL } from 'utils/url.js';
+import { getMediaEmbedURL, isSafeMediaHref, shouldRenderMediaFromURL } from 'utils/url.js';
 import { getExtraCategories, tplHashtag } from '../texture.js';
 import { isJIDName, shortenJID } from '../utils.js';
 import 'shared/components/time.js';
@@ -52,6 +52,35 @@ function replaceWithLink(el, src) {
 }
 
 /**
+ * Load an embedded media element (or `<source>`) from its upgraded URL, and
+ * remember the original one for {@link onRichTextMediaError}.
+ * @param {Element} el
+ * @param {string} src
+ */
+function embedMedia(el, src) {
+    el.setAttribute('src', getMediaEmbedURL(src));
+    el.setAttribute('data-original-src', src);
+}
+
+/**
+ * Replace rich text media that fails to load by a link to its original URL.
+ * Listens in the capture phase, since `error` doesn't bubble.
+ * A video or audio element is replaced once its last `<source>` has failed.
+ */
+const onRichTextMediaError = {
+    capture: true,
+    /** @param {Event} ev */
+    handleEvent(ev) {
+        const el = /** @type {Element} */ (ev.target);
+        const media = el.nodeName === 'SOURCE' ? el.parentElement : el;
+        if (!media || !MEDIA_ELEMENT_KINDS[media.nodeName]) return;
+        if (el.nodeName === 'SOURCE' && el.nextElementSibling?.nodeName === 'SOURCE') return;
+
+        replaceWithLink(media, el.getAttribute('data-original-src') ?? el.getAttribute('src'));
+    },
+};
+
+/**
  * Sanitize Atom (X)HTML and apply the media settings to what it would load.
  * DOMPurify drops everything that could load a URL other than `src`: inline
  * styles, `<style>`, `srcset`, `poster`, `background`, `<picture>` and
@@ -61,6 +90,7 @@ function replaceWithLink(el, src) {
  *   a video or audio element left without a source, is replaced by a link to
  *   its (first) URL, or removed if that isn't a safe link.
  * - Any other element loses its `src`.
+ * - Media that may be loaded is embedded through {@link getMediaEmbedURL}.
  * @param {string} markup
  * @returns {string}
  */
@@ -69,7 +99,7 @@ function sanitizeRichText(markup) {
         RETURN_DOM_FRAGMENT: true,
         USE_PROFILES: { html: true },
         FORBID_TAGS: ['style', 'picture', 'track'],
-        FORBID_ATTR: ['style', 'background', 'srcset', 'poster'],
+        FORBID_ATTR: ['style', 'background', 'srcset', 'poster', 'data-original-src'],
     });
     /** @type {Map<Element, string>} */
     const rejected_sources = new Map();
@@ -77,7 +107,10 @@ function sanitizeRichText(markup) {
         const parent = source.parentElement;
         const kind = parent && MEDIA_ELEMENT_KINDS[parent.nodeName];
         const src = source.getAttribute('src');
-        if (kind && kind !== 'image' && src && shouldRenderMediaFromURL(src, kind)) continue;
+        if (kind && kind !== 'image' && src && shouldRenderMediaFromURL(src, kind)) {
+            embedMedia(source, src);
+            continue;
+        }
 
         if (kind && src && !rejected_sources.has(parent)) rejected_sources.set(parent, src);
         source.remove();
@@ -90,7 +123,9 @@ function sanitizeRichText(markup) {
         const src = el.getAttribute('src');
         if (!kind) {
             el.removeAttribute('src');
-        } else if (!shouldRenderMediaFromURL(src, kind)) {
+        } else if (shouldRenderMediaFromURL(src, kind)) {
+            embedMedia(el, src);
+        } else {
             replaceWithLink(el, src);
         }
     }
@@ -155,7 +190,9 @@ export default (el) => {
     const render_media = api.settings.get('render_media');
     const renderConstruct = (/** @type {string} */ text, /** @type {string} */ xhtml) =>
         xhtml
-            ? html`<div class="social-post__richtext">${unsafeHTML(sanitizeRichText(xhtml))}</div>`
+            ? html`<div class="social-post__richtext" @error=${onRichTextMediaError}>
+                  ${unsafeHTML(sanitizeRichText(xhtml))}
+              </div>`
             : renderTexture(text, 0, {
                   render_styling: true,
                   render_hashtags: true,

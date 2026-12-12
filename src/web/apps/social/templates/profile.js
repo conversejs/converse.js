@@ -3,6 +3,7 @@ import { repeat } from 'lit/directives/repeat.js';
 import { until } from 'lit/directives/until.js';
 import { __ } from 'i18n';
 import { _converse, u } from '@converse/headless';
+import { isSafeMediaHref, shouldRenderMediaFromURL } from 'utils/url.js';
 import { isJIDName, shortenJID } from '../utils.js';
 
 /**
@@ -16,7 +17,8 @@ const isImageEnclosure = (enc) =>
 
 /**
  * The image tiles for an XEP-0472 gallery: one per image enclosure across the
- * rendered post window. Clicking a tile opens the shared lightbox.
+ * rendered post window. Clicking a tile opens the shared lightbox. An image
+ * that the media settings don't allow gets a tile that links to it instead.
  * @param {import('../profile.js').default} el
  * @param {import('@converse/skeletor').Model[]} posts
  */
@@ -25,15 +27,26 @@ function galleryTiles(el, posts) {
     for (const p of posts) {
         if (p instanceof _converse.exports.PubsubPlaceholderMessage) continue;
         for (const enc of (p.get('enclosures') ?? []).filter(isImageEnclosure)) {
+            if (!isSafeMediaHref(enc.href)) continue;
+
             tiles.push(
-                html`<a
-                    class="social-gallery__tile"
-                    href="${enc.href}"
-                    title="${enc.title ?? ''}"
-                    @click=${(/** @type {MouseEvent} */ ev) => el.onTileClick(ev, enc)}
-                >
-                    <img src="${enc.href}" alt="${enc.title ?? ''}" loading="lazy" />
-                </a>`,
+                shouldRenderMediaFromURL(enc.href, 'image')
+                    ? html`<a
+                          class="social-gallery__tile"
+                          href="${enc.href}"
+                          title="${enc.title ?? ''}"
+                          @click=${(/** @type {MouseEvent} */ ev) => el.onTileClick(ev, enc)}
+                      >
+                          <img src="${enc.href}" alt="${enc.title ?? ''}" loading="lazy" />
+                      </a>`
+                    : html`<a
+                          class="social-gallery__tile social-gallery__tile--link"
+                          href="${enc.href}"
+                          title="${enc.href}"
+                          target="_blank"
+                          rel="noopener"
+                          >${enc.title || u.getURL(enc.href).hostname}</a
+                      >`,
             );
         }
     }

@@ -62,7 +62,8 @@ export type RosterContactAttributes = {
     ask?: 'subscribe'; // The Jabber ID of the user being added and subscribed to
     name?: string; // The name of that user
     groups?: string[]; // Any roster groups the user might belong to
-    requesting?: boolean;
+    requesting?: boolean; // They asked to see our presence, and we haven't answered
+    request_message?: string | null; // The note they sent with that request. Untrusted
 };
 
 export type ContactDisplayNameOptions = {

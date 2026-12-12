@@ -8,8 +8,8 @@
  *
  * - `restricted`: either level. What a restricted connection may then do,
  *   such as whom it may send to, is up to the send policy.
- * - `full`: the user's own access. Stopping the daemon, sending or dropping
- *   drafts, sending or discarding a failed send again, and trusting a device.
+ * - `full`: the user's own access. Stopping the daemon, changing the roster,
+ *   sending or dropping drafts, sending or discarding a failed send again, and trusting a device.
  * - `drafts`: full access, and restricted access in "as_user" mode too. There
  *   the drafts wait in the daemon, so the agent may see which are still
  *   waiting, but not send or drop them.
@@ -19,7 +19,11 @@
  * @type {Record<string, 'restricted'|'full'|'drafts'>}
  */
 const METHOD_ACCESS = {
+    'contacts.add': 'full',
+    'contacts.approve': 'full',
+    'contacts.deny': 'full',
     'contacts.list': 'restricted',
+    'contacts.remove': 'full',
     'contacts.whois': 'restricted',
     'conversations.list': 'restricted',
     'daemon.status': 'restricted',

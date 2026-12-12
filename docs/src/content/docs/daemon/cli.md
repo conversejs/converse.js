@@ -364,6 +364,47 @@ owner is told that it was withdrawn.
 Lists your roster contacts with their presence. A query matches a contact's name
 or JID, ignoring case.
 
+Someone who asked to see your presence, and has no answer yet, is listed too,
+marked `[wants to subscribe]`, with the note they sent quoted. Answer them with
+`contacts approve` or `contacts deny`.
+
+The four commands below change who sees your presence, and who can message you
+on a server that blocks strangers, so they need full access. A restricted
+client, such as an agent, can't add a contact or accept a request.
+
+### `contacts add <jid>`
+
+Puts a JID on your roster and asks to see their presence. No note is sent with
+the request.
+
+- `--name <name>`: the name to show for them on your roster.
+- `--group <group>`: puts them in a roster group. Give it once for each group.
+- `--approve`: also lets them see your presence before they ask
+  ([pre-approval](https://www.rfc-editor.org/rfc/rfc6121#section-3.4)), so that
+  their request is accepted with no answer from you.
+
+Adding someone who asked first accepts their request. Someone already on your
+roster gets only what's missing, and the name and groups you give, keeping
+those you don't. The exit code is still 0, so a setup script can run it every
+time.
+
+### `contacts remove <contact>`
+
+Takes a contact off your roster. You stop seeing their presence, and they stop
+seeing yours.
+
+### `contacts approve <contact>`
+
+Lets a contact see your presence: the answer to their request, or, before they
+ask, pre-approval of it.
+
+### `contacts deny <contact>`
+
+Refuses a contact's request to see your presence, or stops them seeing it if
+they already do. Someone who only asked, and isn't on your roster, is then
+forgotten, unless you have a conversation with them: they're then still listed
+by `contacts`, as anyone you chatted with is.
+
 ### `whois <contact>`
 
 Shows a contact's vCard. It also lists each client the contact is connected with,

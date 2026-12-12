@@ -5,9 +5,9 @@ import api from '../../shared/api/index.js';
 import converse from '../../shared/api/public.js';
 import ColorAwareModel from '../../shared/color.js';
 import ModelWithVCard from '../../shared/model-with-vcard.js';
-import { rejectPresenceSubscription } from './utils.js';
+import { rejectPresenceSubscription, toRosterError } from './utils.js';
 
-const { Strophe, stx, u } = converse.env;
+const { Strophe, stx } = converse.env;
 
 class RosterContact extends ModelWithVCard(ColorAwareModel(Model)) {
     get idAttribute() {
@@ -135,7 +135,45 @@ class RosterContact extends ModelWithVCard(ColorAwareModel(Model)) {
      */
     unauthorize(message) {
         rejectPresenceSubscription(this.get('jid'), message);
-        this.save({ requesting: false });
+        this.save({ requesting: false, request_message: null });
+        return this;
+    }
+
+    /**
+     * Let this contact see our presence: accept their request, or, if they
+     * haven't asked, pre-approve it.
+     */
+    approve() {
+        if (this.get('requesting')) return this.authorize();
+        if (!this.seesOurPresence()) this.preApprove();
+        return this;
+    }
+
+    /**
+     * Refuse this contact's request to see our presence, or stop them seeing
+     * it. Someone who isn't on the roster held by the server is then
+     * forgotten, or, while we have a chat open with them, kept only for it.
+     */
+    deny() {
+        const on_roster = this.isOnServerRoster();
+        this.unauthorize();
+        if (on_roster) return;
+
+        const jid = this.get('jid');
+        if (_converse.state.chatboxes?.get(jid)) {
+            this.save({ subscription: undefined });
+        } else {
+            this.destroy();
+        }
+    }
+
+    /**
+     * Let this contact see our presence before they ask, so that their
+     * request is accepted without an answer from us. See RFC 6121, 3.4.
+     * Their subscription doesn't change until they ask.
+     */
+    preApprove() {
+        api.send(stx`<presence to="${this.get('jid')}" type="subscribed" xmlns="jabber:client"/>`);
         return this;
     }
 
@@ -154,6 +192,7 @@ class RosterContact extends ModelWithVCard(ColorAwareModel(Model)) {
 
         this.save({
             requesting: false,
+            request_message: null,
             subscription: 'from',
         });
         return this;
@@ -162,16 +201,15 @@ class RosterContact extends ModelWithVCard(ColorAwareModel(Model)) {
     /**
      * Remove this contact from the roster
      * @param {boolean} [unauthorize] - Whether to also unauthorize the
-     * @returns {Promise<Error|Element>}
+     * @returns {Promise<void>}
+     * @throws {Error} If the server refused, or didn't answer in time
      */
     async remove(unauthorize) {
-        const subscription = this.get('subscription');
-        if (this.get('requesting') && subscription === 'none' && this.get('ask') !== 'subscribe') {
-            // They only asked, so they're not on the roster held by the server.
+        if (!this.isOnServerRoster()) {
             this.destroy();
             return;
         }
-        if (this.get('ask') === 'subscribe' || subscription === 'to') {
+        if (this.get('ask') === 'subscribe' || this.get('subscription') === 'to') {
             // See: https://datatracker.ietf.org/doc/html/rfc6121#section-3.3.1
             api.send(stx`<presence type="unsubscribe" to="${this.get('jid')}" xmlns="jabber:client"></presence>`);
         }
@@ -183,13 +221,9 @@ class RosterContact extends ModelWithVCard(ColorAwareModel(Model)) {
         if (this.collection) this.destroy();
 
         try {
-            return await promise;
+            await promise;
         } catch (e) {
-            if (u.isElement(e)) {
-                // Return if it's only an error stanza
-                return /** @type {Element} */ (e);
-            }
-            throw e;
+            throw await toRosterError(e);
         }
     }
 
@@ -223,8 +257,21 @@ class RosterContact extends ModelWithVCard(ColorAwareModel(Model)) {
         return await api.sendIQ(iq);
     }
 
+    /**
+     * Whether this contact is only known locally: someone we chatted with
+     * without adding them.
+     */
     isUnsaved() {
         return this.get('subscription') === undefined;
+    }
+
+    /**
+     * Whether the server holds this contact on our roster. Someone we only
+     * chatted with, or who only asked to see our presence, isn't on it.
+     */
+    isOnServerRoster() {
+        if (this.isUnsaved()) return false;
+        return !(this.get('requesting') && this.get('subscription') === 'none' && this.get('ask') !== 'subscribe');
     }
 }
 

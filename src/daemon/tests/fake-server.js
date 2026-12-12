@@ -1,8 +1,8 @@
 /**
  * Answers the IQs a daemon on the MockConnection sends that a real server
  * would answer on its own: service discovery, including that of the rooms on
- * the MUC service, their member lists, and MAM queries against an archive the
- * spec supplies. What it doesn't answer, a spec answers itself.
+ * the MUC service, their member lists, roster changes, and MAM queries
+ * against an archive the spec supplies. What it doesn't answer, a spec answers itself.
  */
 import { converse } from '@converse/headless';
 
@@ -99,6 +99,10 @@ export function serve({
                         <feature var="${Strophe.NS.MUC}"/>
                     </query>
                 </iq>`;
+        }
+        if (iq.getAttribute('type') === 'set' && iq.querySelector(`query[xmlns="${Strophe.NS.ROSTER}"]`)) {
+            // A roster change is accepted. The roster push that would follow isn't sent.
+            return stx`<iq xmlns="jabber:client" type="result" to="${jid}" id="${id}"/>`;
         }
         if (disco_info && Strophe.getDomainFromJid(to) === muc_domain && Strophe.getNodeFromJid(to)) {
             // Every room asked about exists. Whether it lets us in is up to the spec.

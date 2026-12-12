@@ -112,7 +112,7 @@ export default {
         async remove(jid, unsubscribe) {
             await api.waitUntil('rosterContactsFetched');
             const contact = await api.contacts.get(jid);
-            contact.remove(unsubscribe);
+            return await contact.remove(unsubscribe);
         },
 
         /**

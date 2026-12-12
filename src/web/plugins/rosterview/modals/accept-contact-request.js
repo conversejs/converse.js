@@ -1,4 +1,4 @@
-import { _converse, api, log } from '@converse/headless';
+import { api, log } from '@converse/headless';
 import 'shared/autocomplete/index.js';
 import BaseModal from 'plugins/modal/modal.js';
 import tplAcceptContactRequest from './templates/accept-contact-request.js';
@@ -46,12 +46,7 @@ export default class AcceptContactRequestModal extends BaseModal {
                 .map((g) => g.trim())
                 .filter((g) => g) || [];
         try {
-            await _converse.state.roster.sendContactAddIQ({
-                jid: this.contact.get('jid'),
-                name,
-                groups,
-            });
-            this.contact.authorize().subscribe();
+            await api.contacts.add({ jid: this.contact.get('jid'), name, groups });
         } catch (e) {
             log.error(e);
             api.toast.show('accept-request-error', {
@@ -60,10 +55,6 @@ export default class AcceptContactRequestModal extends BaseModal {
             });
             return;
         }
-        this.contact.save({
-            nickname: name,
-            groups,
-        });
         api.toast.show('accept-request-success', {
             type: 'success',
             body: __('Successfully accepted the contact request'),

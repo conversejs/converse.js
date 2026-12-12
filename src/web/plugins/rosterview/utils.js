@@ -55,7 +55,9 @@ export async function declineContactRequest(contact) {
 
     if (result) {
         const chat = await api.chats.get(contact.get('jid'));
-        contact.unauthorize();
+        contact.deny();
+        // Kept only for the open chat, where we needn't offer to add them.
+        if (contact.collection) contact.save({ hide_contact_add_alert: true });
 
         if (blocking_supported && Array.isArray(result) && result.find((i) => i.name === 'block')?.value === 'on') {
             api.blocklist.add(contact.get('jid'));
@@ -70,7 +72,6 @@ export async function declineContactRequest(contact) {
                 body: __('Contact request declined'),
             });
         }
-        if (!chat) contact.destroy();
     }
 }
 

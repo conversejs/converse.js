@@ -118,8 +118,8 @@ describe('Access levels', () => {
     });
 
     it('refuses to start serving a method that has no access level listed', () => {
-        expect(() => checkMethodAccess(['contacts.list', 'contacts.remove', 'rooms.destroy'])).toThrow(
-            'No access level is listed for contacts.remove, rooms.destroy.',
+        expect(() => checkMethodAccess(['contacts.list', 'contacts.block', 'rooms.destroy'])).toThrow(
+            'No access level is listed for contacts.block, rooms.destroy.',
         );
         expect(() => checkMethodAccess(['contacts.list', 'daemon.stop'])).not.toThrow();
     });
@@ -129,8 +129,9 @@ describe('Access levels', () => {
             expect(mayCall('messages.send', 'restricted', mode)).toBe(true);
             expect(mayCall('drafts.send', 'restricted', mode)).toBe(false);
             expect(mayCall('drafts.send', 'full', mode)).toBe(true);
-            expect(mayCall('contacts.remove', 'restricted', mode)).toBe(false);
-            expect(mayCall('contacts.remove', 'full', mode)).toBe(false);
+            expect(mayCall('contacts.add', 'restricted', mode)).toBe(false);
+            expect(mayCall('contacts.add', 'full', mode)).toBe(true);
+            expect(mayCall('rooms.destroy', 'full', mode)).toBe(false);
             expect(mayCall('toString', 'restricted', mode)).toBe(false);
         }
         expect(mayCall('drafts.list', 'restricted', 'owner_only')).toBe(false);

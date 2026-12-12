@@ -126,7 +126,9 @@ export async function main(argv, io) {
         return EXIT.ERROR;
     }
     if (asking || values.help) {
-        io.out(commandHelp(command, COMMANDS[command]));
+        // A command that heads a group too, such as "contacts", is shown with the group's.
+        const heads = Object.keys(COMMANDS).filter((key) => key.startsWith(`${command} `));
+        io.out([command, ...heads].map((key) => commandHelp(key, COMMANDS[key])).join('\n'));
         return EXIT.OK;
     }
     const unexpected = unexpectedOptions(COMMANDS[command], values);

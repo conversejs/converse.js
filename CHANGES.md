@@ -74,6 +74,7 @@
 - `api.send` and `api.sendIQ` refuse to send before login has finished
 - Reconnecting no longer gives up when a retry fails before login
 - OOB media now respects the media domain allowlists (thanks to arpitjain099)
+- `http:` images, videos and audio show inline on `https:` pages, over https
 - A failed connection is retried over the other transport, if configured
 - `connected`, not `reconnected`, fires when the first connection is a retry
 - A groupchat that has dropped us is rejoined, also when it says so only later

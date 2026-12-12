@@ -3,7 +3,7 @@ import { AsyncDirective } from 'lit/async-directive.js';
 import { directive } from 'lit/directive.js';
 import { u } from '@converse/headless';
 import { getHyperlinkTemplate } from 'utils/html.js';
-import { isSafeMediaHref } from 'utils/url.js';
+import { getMediaEmbedURL, isSafeMediaHref } from 'utils/url.js';
 
 const { isURLWithImageExtension } = u;
 
@@ -41,7 +41,7 @@ class ImageDirective extends AsyncDirective {
     renderImage(src, href, onLoad, onClick, filename) {
         return html`<img class="chat-image img-thumbnail"
                     loading="lazy"
-                    src="${src}"
+                    src="${getMediaEmbedURL(src)}"
                     data-filename="${filename || nothing}"
                     @click=${onClick}
                     @error=${() => this.onError(src, href, onLoad, onClick, filename)}
@@ -61,8 +61,11 @@ class ImageDirective extends AsyncDirective {
             return href ? getHyperlinkTemplate(href) : html`<span>Image failed to load</span>`;
         }
 
-        if (isURLWithImageExtension(src)) {
-            href && this.setValue(getHyperlinkTemplate(href));
+        if (!href) {
+            // Without a link to fall back on, don't guess at another URL.
+            this.setValue(getHyperlinkTemplate(src));
+        } else if (isURLWithImageExtension(src)) {
+            this.setValue(getHyperlinkTemplate(href));
         } else {
             try {
                 const url = new URL(src);

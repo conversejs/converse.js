@@ -1,5 +1,5 @@
 import { html } from 'lit';
-import { isSafeMediaHref } from 'utils/url.js';
+import { getMediaEmbedURL, isSafeMediaHref } from 'utils/url.js';
 import 'shared/gif/component.js';
 
 /**
@@ -7,6 +7,6 @@ import 'shared/gif/component.js';
  * @param {boolean} hide_url
  */
 export default (url, hide_url) =>
-    html`<converse-gif autoplay noloop fallback="empty" src=${url}></converse-gif>${
+    html`<converse-gif autoplay noloop fallback="empty" src=${getMediaEmbedURL(url)}></converse-gif>${
             hide_url || !isSafeMediaHref(url) ? '' : html`<a target="_blank" rel="noopener" href="${url}">${url}</a>`
         }`;

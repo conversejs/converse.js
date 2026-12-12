@@ -6,8 +6,9 @@
 import { html } from 'lit';
 import { api, u } from '@converse/headless';
 import { CustomElement } from 'shared/components/element.js';
-import { isSafeMediaHref } from 'utils/url.js';
+import { getMediaEmbedURL, isSafeMediaHref } from 'utils/url.js';
 import { __ } from 'i18n';
+import tplMediaLink from '../templates/media-link.js';
 
 import 'shared/components/icons.js';
 import '../styles/audio-player.scss';
@@ -93,7 +94,7 @@ class AudioPlayer extends CustomElement {
     #setupAudio() {
         this.audio = new Audio();
         this.audio.preload = 'metadata';
-        this.audio.src = this.src;
+        this.audio.src = getMediaEmbedURL(this.src);
 
         // Event listeners
         this.audio.addEventListener('loadedmetadata', this.#onLoadedMetadata);
@@ -349,6 +350,9 @@ class AudioPlayer extends CustomElement {
     }
 
     render() {
+        // A player that can't play is no use, so offer a link to the audio instead.
+        if (this.has_error) return tplMediaLink(this.src);
+
         const { hostname } = this.src ? u.getURL(this.src) : { hostname: '' };
         const i18n_play = __('Play');
         const i18n_pause = __('Pause');
@@ -358,7 +362,6 @@ class AudioPlayer extends CustomElement {
         const i18n_volume = __('Volume');
         const i18n_audio_player = __('Audio player');
         const i18n_loading = __('Loading audio...');
-        const i18n_error = __('Error loading audio');
         const i18n_current_time = __('Current time');
         const i18n_duration = __('Duration');
         const i18n_playback_speed = __('Playback speed');
@@ -400,7 +403,6 @@ class AudioPlayer extends CustomElement {
                         @keydown=${this.#onPlayPauseKeyDown}
                         aria-label="${play_pause_label}"
                         aria-pressed="${this.is_playing}"
-                        ?disabled=${this.has_error}
                     >
                         ${
                             this.is_loading
@@ -449,7 +451,7 @@ class AudioPlayer extends CustomElement {
                             aria-valuemax="${this.duration || 0}"
                             aria-valuenow="${this.current_time}"
                             aria-valuetext="${formatTime(this.current_time)} of ${formatTime(this.duration)}"
-                            ?disabled=${this.has_error || this.duration === 0}
+                            ?disabled=${this.duration === 0}
                             style="--progress-percent: ${progress_percent}%"
                         />
                     </div>
@@ -464,7 +466,6 @@ class AudioPlayer extends CustomElement {
                             @keydown=${this.#onMuteKeyDown}
                             aria-label="${mute_label}"
                             aria-pressed="${this.is_muted}"
-                            ?disabled=${this.has_error}
                         >
                             <converse-icon
                                 aria-hidden="true"
@@ -490,7 +491,6 @@ class AudioPlayer extends CustomElement {
                                 aria-valuemax="100"
                                 aria-valuenow="${Math.round(this.is_muted ? 0 : this.volume * 100)}"
                                 aria-valuetext="${Math.round(this.is_muted ? 0 : this.volume * 100)}%"
-                                ?disabled=${this.has_error}
                                 style="--volume-percent: ${this.is_muted ? 0 : volume_percent}%"
                             />
                         </div>
@@ -503,7 +503,6 @@ class AudioPlayer extends CustomElement {
                         @click=${this.cyclePlaybackSpeed}
                         @keydown=${this.#onSpeedKeyDown}
                         aria-label="${speed_label}"
-                        ?disabled=${this.has_error}
                     >
                         ${formatSpeed(this.playback_speed)}
                     </button>
@@ -511,7 +510,7 @@ class AudioPlayer extends CustomElement {
 
                 <!-- Status announcements for screen readers -->
                 <div class="visually-hidden" role="status" aria-live="polite" aria-atomic="true">
-                    ${this.has_error ? i18n_error : this.is_loading ? i18n_loading : ''}
+                    ${this.is_loading ? i18n_loading : ''}
                 </div>
             </figure>
         `;

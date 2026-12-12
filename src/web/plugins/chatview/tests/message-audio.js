@@ -233,4 +233,19 @@ describe('A Chat Message', function () {
             },
         ),
     );
+
+    it(
+        'will show a link instead of an audio player whose audio fails to load',
+        mock.initConverse(converse, ['chatBoxesFetched'], {}, async function (_converse) {
+            await mock.waitForRoster(_converse, 'current', 1);
+            const message = `${window.location.origin}/no-such-audio.mp3`;
+            const contact_jid = mock.cur_names[0].replace(/ /g, '.').toLowerCase() + '@montague.lit';
+            await mock.openChatBoxFor(_converse, contact_jid);
+            const view = _converse.chatboxviews.get(contact_jid);
+            await mock.sendMessage(_converse, view, message);
+            const player = await u.waitUntil(() => view.querySelector('.chat-content converse-audio-player'));
+            const link = await u.waitUntil(() => !player.querySelector('button') && player.querySelector('a'));
+            expect(link.getAttribute('href')).toBe(message);
+        }),
+    );
 });

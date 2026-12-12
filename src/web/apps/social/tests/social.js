@@ -334,6 +334,42 @@ describe('The social feed', function () {
     );
 
     it(
+        'shows a link instead of media in rich Atom content that fails to load',
+        mock.initConverse(converse, [], {}, async function (_converse) {
+            await mock.waitForRoster(_converse, 'current', 0);
+            const bare_jid = _converse.bare_jid;
+            const el = mountSocialFeed();
+            await u.waitUntil(() => el.querySelector('.social-rich__editable'));
+
+            const src = `${window.location.origin}/no-such-image.png`;
+            receive(
+                _converse,
+                stx`
+                <message xmlns="jabber:client" from="${bare_jid}" to="${bare_jid}" type="headline">
+                  <event xmlns="http://jabber.org/protocol/pubsub#event">
+                    <items node="${MICROBLOG_NODE}">
+                      <item id="rich-broken-1" publisher="${bare_jid}">
+                        <entry xmlns="${ATOM}">
+                          <title>Broken</title>
+                          <content type="xhtml">
+                            <div xmlns="http://www.w3.org/1999/xhtml"><p><img src="${src}" alt="gone"/></p></div>
+                          </content>
+                          <published>2026-06-28T16:39:45Z</published>
+                          <updated>2026-06-28T16:39:45Z</updated>
+                        </entry>
+                      </item>
+                    </items>
+                  </event>
+                </message>`,
+            );
+            const content = await u.waitUntil(() => el.querySelector('.social-post .social-post__content'));
+            const link = await u.waitUntil(() => content.querySelector(`a[href="${src}"]`));
+            expect(link.textContent).toBe('gone');
+            expect(content.querySelector('img')).toBe(null);
+        }),
+    );
+
+    it(
         'plays video sources in rich Atom content that allowed_video_domains allows',
         mock.initConverse(converse, [], { allowed_video_domains: ['allowed.example'] }, async function (_converse) {
             await mock.waitForRoster(_converse, 'current', 0);

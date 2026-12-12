@@ -1,7 +1,8 @@
 import mock from '../../shared/tests/mock.js';
 import converse from '../../../dist/converse.js';
 
-const { isDomainWhitelisted, isDomainAllowed, shouldRenderMediaFromURL } = converse.env.utils;
+const { isDomainWhitelisted, isDomainAllowed, shouldRenderMediaFromURL, isAllowedProtocolForMedia, getMediaEmbedURL } =
+    converse.env.utils;
 
 describe('URL Utility Functions', () => {
     describe('isDomainWhitelisted', () => {
@@ -92,6 +93,20 @@ describe('URL Utility Functions', () => {
 
         it('should reject other protocols', () => {
             expect(shouldRenderMediaFromURL('ftp://image.com/img.jpg', 'image')).toBe(false);
+        });
+    });
+
+    describe('on an https page', () => {
+        it('embeds http media over https and other schemes not at all', () => {
+            expect(isAllowedProtocolForMedia('http://example.org/a.jpg', 'https:')).toBe(true);
+            expect(isAllowedProtocolForMedia('aesgcm://example.org/a.jpg', 'https:')).toBe(true);
+            expect(isAllowedProtocolForMedia('ftp://example.org/a.jpg', 'https:')).toBe(false);
+            expect(isAllowedProtocolForMedia('/a.jpg', 'https:')).toBe(false);
+
+            expect(getMediaEmbedURL('http://example.org/a.jpg', 'https:')).toBe('https://example.org/a.jpg');
+            expect(getMediaEmbedURL('HTTP://example.org/a.jpg', 'https:')).toBe('https://example.org/a.jpg');
+            expect(getMediaEmbedURL('http://example.org/a.jpg', 'http:')).toBe('http://example.org/a.jpg');
+            expect(getMediaEmbedURL('aesgcm://example.org/a.jpg', 'https:')).toBe('aesgcm://example.org/a.jpg');
         });
     });
 });

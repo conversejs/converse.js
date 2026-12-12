@@ -48,23 +48,38 @@ export function isMediaURLDomainAllowed(o) {
  * Given a url, check whether the protocol being used is allowed for rendering
  * the media in the chat (as opposed to just rendering a URL hyperlink).
  * A URL that can't be parsed (such as a relative one) is not allowed.
+ * On an https page an `http:` URL is allowed, since it's embedded from
+ * {@link getMediaEmbedURL}, which upgrades it to https.
  * @param {string} url
+ * @param {string} [page_protocol] - The page's protocol, for tests.
  * @returns {boolean}
  */
-export function isAllowedProtocolForMedia(url) {
+export function isAllowedProtocolForMedia(url, page_protocol = window.location.protocol) {
     let uri;
     try {
         uri = u.getURL(url);
     } catch {
         return false;
     }
-    const { protocol } = window.location;
-    if (['chrome-extension:', 'file:'].includes(protocol)) {
+    if (['chrome-extension:', 'file:', 'http:'].includes(page_protocol)) {
         return true;
     }
-    return (
-        protocol === 'http:' || (protocol === 'https:' && ['https:', 'aesgcm:'].includes(uri.protocol.toLowerCase()))
-    );
+    return page_protocol === 'https:' && ['https:', 'http:', 'aesgcm:'].includes(uri.protocol.toLowerCase());
+}
+
+/**
+ * The URL to load embedded media from. On an https page, an `http:` URL is
+ * upgraded to https: browsers would upgrade the request or block it anyway,
+ * and `fetch()` (used for GIFs and WebP) is blocked outright. Links to the
+ * media keep the original URL.
+ * @param {string} url
+ * @param {string} [page_protocol] - The page's protocol, for tests.
+ * @returns {string}
+ */
+export function getMediaEmbedURL(url, page_protocol = window.location.protocol) {
+    if (page_protocol !== 'https:' || !/^http:/i.test(url)) return url;
+
+    return url.replace(/^http:/i, 'https:');
 }
 
 /**

@@ -66,6 +66,77 @@ describe("The 'Add Contact' widget", function () {
     );
 
     it(
+        'reports success only once the server has accepted the contact',
+        mock.initConverse(converse, [], {}, async function (_converse) {
+            const { api } = _converse;
+            vi.spyOn(window, 'alert').mockImplementation(() => {});
+            vi.spyOn(api.toast, 'show');
+            await mock.waitForRoster(_converse, 'all');
+            await mock.openControlBox(_converse);
+
+            const cbview = _converse.chatboxviews.get('controlbox');
+            const dropdown = await u.waitUntil(() => cbview.querySelector('.dropdown--contacts'));
+            dropdown.querySelector('.add-contact').click();
+
+            const modal = api.modal.get('converse-add-contact-modal');
+            await u.waitUntil(() => u.isVisible(modal), 1000);
+
+            const connection = api.connection.get();
+            const submit = (jid) => {
+                modal.querySelector('input[name="jid"]').value = jid;
+                modal.querySelector('button[type="submit"]').click();
+                return u.waitUntil(() =>
+                    connection.IQ_stanzas.find(
+                        (iq) => sizzle(`query[xmlns="${Strophe.NS.ROSTER}"] item[jid="${jid}"]`, iq).length,
+                    ),
+                );
+            };
+
+            // The server refuses the first add
+            const refused_iq = await submit('refused@montague.lit');
+            expect(api.toast.show).not.toHaveBeenCalled();
+
+            // A second submit while the add is pending sends nothing
+            const button = modal.querySelector('button[type="submit"]');
+            await u.waitUntil(() => button.disabled);
+            modal.querySelector('form').requestSubmit();
+            const roster_sets = () =>
+                connection.IQ_stanzas.filter((iq) => sizzle(`query[xmlns="${Strophe.NS.ROSTER}"] item`, iq).length);
+            connection._dataRecv(
+                mock.createRequest(
+                    _converse,
+                    stx`<iq type="error" id="${refused_iq.getAttribute('id')}" xmlns="jabber:client">
+                        <error type="modify"><bad-request xmlns="urn:ietf:params:xml:ns:xmpp-stanzas"/></error>
+                    </iq>`,
+                ),
+            );
+            const alert = await u.waitUntil(() => modal.querySelector('.alert-danger'));
+            expect(alert.textContent.trim()).toBe('Sorry, something went wrong while adding the contact');
+            expect(u.isVisible(modal)).toBe(true);
+            expect(modal.querySelector('input[name="jid"]').value).toBe('refused@montague.lit');
+            expect(api.toast.show).not.toHaveBeenCalled();
+            expect(_converse.state.chatboxes.get('refused@montague.lit')).toBeUndefined();
+            expect(_converse.state.roster.get('refused@montague.lit')).toBeUndefined();
+
+            // The server accepts the second
+            const accepted_iq = await submit('accepted@montague.lit');
+            connection._dataRecv(
+                mock.createRequest(
+                    _converse,
+                    stx`<iq type="result" id="${accepted_iq.getAttribute('id')}" xmlns="jabber:client"/>`,
+                ),
+            );
+            await u.waitUntil(() => !u.isVisible(modal));
+            expect(api.toast.show).toHaveBeenCalledWith('contact-added', {
+                type: 'success',
+                body: 'Contact added successfully',
+            });
+            await u.waitUntil(() => _converse.state.chatboxes.get('accepted@montague.lit'));
+            expect(roster_sets().length).toBe(2);
+        }),
+    );
+
+    it(
         'integrates with xhr_user_search_url to search for contacts',
         mock.initConverse(converse, [], { xhr_user_search_url: 'http://example.org/?' }, async function (_converse) {
             await mock.waitForRoster(_converse, 'all', 0);

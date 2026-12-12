@@ -21,7 +21,7 @@ import { ROOM } from './shared.js';
 const NICK = option(
     'nick',
     '<name>',
-    'The nickname to use there (default: the consumer name, agent unless configured)',
+    'The nickname to use there (default: the config\'s "nick", the consumer name or, acting as you, your JID\'s local part)',
 );
 
 /** The options that say how a room is to be set up, which `rooms create` and `rooms config set` share. */

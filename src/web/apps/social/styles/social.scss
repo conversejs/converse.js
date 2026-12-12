@@ -269,6 +269,16 @@
             }
         }
 
+        // An image the media settings don't allow: a link instead of a thumbnail.
+        .social-gallery__tile--link {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 0.5em;
+            text-align: center;
+            overflow-wrap: anywhere;
+        }
+
         // Sticky back bar so leaving the thread is always one click away.
         .social-post-detail__bar {
             position: sticky;

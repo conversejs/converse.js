@@ -48,6 +48,7 @@
 - While offline, the UI shows it and marks messages as not sent yet
 - On trusted devices, a dropped session stays shown and keeps retrying
 - Reconnection attempts back off, from 3 seconds up to a minute
+- New `connect_timeout` setting: an attempt not logged in by then is retried
 - `retry_initial_connection` retries when the server is unreachable at startup
 - Logging in with the browser's stored password can be turned off
 - Plugins can vouch for resuming a session through `unattendedLogin`
@@ -73,6 +74,8 @@
 - Credentials that a plugin supplies log in to the account they name
 - `api.send` and `api.sendIQ` refuse to send before login has finished
 - Reconnecting no longer gives up when a retry fails before login
+- A server that never answers a connection attempt no longer stops reconnecting
+- Under Node, giving up on a connection that's still opening no longer crashes
 - OOB media now respects the media domain allowlists (thanks to arpitjain099)
 - `http:` images, videos and audio show inline on `https:` pages, over https
 - A failed connection is retried over the other transport, if configured

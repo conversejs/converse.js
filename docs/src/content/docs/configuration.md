@@ -588,6 +588,14 @@ Links that Converse handles itself, such as `xmpp:` URIs and invitation links th
 
 A confirmed link opens in a new tab. A shift-click opens it in a new window, but a Ctrl- or Cmd-click opens it in the foreground rather than in a background tab.
 
+### connect_timeout
+
+- Default: `30000`
+
+How many milliseconds a connection attempt may take, from opening the connection until logged in, before Converse gives up on it. It's then retried as a failed attempt would be (see [auto_reconnect](#auto_reconnect)). A server that's starting up, or a network that drops packets, can take a connection and never answer it, and without a timeout the attempt would wait forever. Looking up the server's connection methods beforehand (see [discover_connection_methods](#discover_connection_methods)) has a timeout of the same length, so an attempt can take up to twice this long before it's retried.
+
+Set it to `0` to wait for as long as it takes.
+
 ### connection_options
 
 - Default: `{}`

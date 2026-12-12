@@ -12,6 +12,8 @@
  * @property {Boolean} [retry_initial_connection=false]
  * @property {Array<String>} [blacklisted_plugins]
  * @property {Boolean} [clear_cache_on_logout=false]
+ * @property {Number} [connect_timeout=30000] - Milliseconds to wait for a connection attempt to log
+ *  in, and, before it, for the XEP-0156 lookup of the server's connection methods. 0 waits forever.
  * @property {Object} [connection_options]
  * @property {Boolean} [discover_connection_methods=true]
  * @property {RegExp} [geouri_regex]
@@ -47,6 +49,7 @@ export const DEFAULT_SETTINGS = {
     retry_initial_connection: false,
     blacklisted_plugins: [],
     clear_cache_on_logout: false,
+    connect_timeout: 30000,
     connection_options: {},
     disable_effects: false, // Disabled UI transition effects. Mainly used for tests.
     discover_connection_methods: true,

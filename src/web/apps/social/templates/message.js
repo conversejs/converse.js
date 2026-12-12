@@ -8,6 +8,7 @@ import renderTexture from 'shared/texture/directives/texture.js';
 import { renderImage } from 'shared/texture/directives/image.js';
 import tplVideo from 'shared/texture/templates/video.js';
 import tplAudio from 'shared/texture/templates/audio.js';
+import { isSafeMediaHref, shouldRenderMediaFromURL } from 'utils/url.js';
 import { getExtraCategories, tplHashtag } from '../texture.js';
 import { isJIDName, shortenJID } from '../utils.js';
 import 'shared/components/time.js';
@@ -20,10 +21,111 @@ import 'shared/components/time.js';
  */
 function enclosureKind(enc) {
     const type = (enc.type || '').toLowerCase();
+    if (!type && !isSafeMediaHref(enc.href)) return 'other';
+
     if (type.startsWith('image/') || (!type && u.isURLWithImageExtension(enc.href))) return 'image';
     if (type.startsWith('video/') || (!type && u.isVideoURL(enc.href))) return 'video';
     if (type.startsWith('audio/') || (!type && u.isAudioURL(enc.href))) return 'audio';
     return 'other';
+}
+
+/** @type {Record<string, 'image'|'video'|'audio'>} */
+const MEDIA_ELEMENT_KINDS = { IMG: 'image', PICTURE: 'image', VIDEO: 'video', AUDIO: 'audio' };
+
+/**
+ * The URLs an image, video or audio element would load, its `<source>` and
+ * `<track>` children included.
+ * @param {Element} media
+ * @returns {string[]}
+ */
+function getMediaElementURLs(media) {
+    const urls = [];
+    for (const e of [media, ...media.querySelectorAll('source, track')]) {
+        for (const attr of ['src', 'poster']) {
+            const value = e.getAttribute(attr);
+            if (value) urls.push(value);
+        }
+        const srcset = e.getAttribute('srcset');
+        // Split on ASCII whitespace only, as the browser does: JS `\s` would
+        // also split on a non-breaking space, which the browser keeps in the URL.
+        if (srcset) urls.push(...srcset.split(',').map((s) => s.split(/[\t\n\f\r ]+/).find(Boolean)));
+    }
+    return urls.filter(Boolean);
+}
+
+/**
+ * Remove the declarations of an inline style that would load an image that
+ * the media settings don't allow. A style that uses CSS variables is removed
+ * whole, since what a variable loads can't be read from the declaration.
+ * @param {HTMLElement} el
+ */
+function sanitizeInlineStyle(el) {
+    const { style } = el;
+    if (/var\(|--/.test(style.cssText)) {
+        el.removeAttribute('style');
+        return;
+    }
+    for (const prop of [...style]) {
+        const value = style.getPropertyValue(prop);
+        if (!/url\(|image-set\(/i.test(value)) continue;
+
+        const urls = [...value.matchAll(/url\(\s*(['"]?)(.*?)\1\s*\)/gi)].map((m) => m[2]);
+        if (/image-set\(/i.test(value) || !urls.every((url) => shouldRenderMediaFromURL(url, 'image'))) {
+            style.removeProperty(prop);
+        }
+    }
+    if (!style.length) el.removeAttribute('style');
+}
+
+/**
+ * Sanitize Atom (X)HTML and apply the media settings to what it would load.
+ * - An image, video or audio element that would load a URL that the settings
+ *   don't allow is replaced by a link to its `src`, or removed if there's no
+ *   safe one.
+ * - Any other element loses its `src`, `srcset` and `poster`.
+ * - Inline styles lose the declarations that load images the settings don't allow.
+ * - `<style>` elements, the `background` attribute, SVG and MathML are not kept.
+ * @param {string} markup
+ * @returns {string}
+ */
+function sanitizeRichText(markup) {
+    const fragment = DOMPurify.sanitize(markup, {
+        RETURN_DOM_FRAGMENT: true,
+        USE_PROFILES: { html: true },
+        FORBID_TAGS: ['style'],
+        FORBID_ATTR: ['background'],
+    });
+    for (const media of fragment.querySelectorAll('img, picture, video, audio')) {
+        if (!fragment.contains(media)) continue; // inside a <picture> that was already replaced
+
+        const kind = MEDIA_ELEMENT_KINDS[media.nodeName];
+        const urls = getMediaElementURLs(media);
+        if (urls.length && urls.every((url) => shouldRenderMediaFromURL(url, kind))) continue;
+
+        const src = urls[0];
+        if (src && isSafeMediaHref(src)) {
+            const link = document.createElement('a');
+            link.href = src;
+            link.target = '_blank';
+            link.rel = 'noopener';
+            link.textContent = media.getAttribute('alt') || media.getAttribute('title') || src;
+            media.replaceWith(link);
+        } else {
+            media.remove();
+        }
+    }
+    for (const el of fragment.querySelectorAll('[src], [srcset], [poster]')) {
+        const is_media =
+            el.nodeName in MEDIA_ELEMENT_KINDS ||
+            (['SOURCE', 'TRACK'].includes(el.nodeName) && el.closest('picture, video, audio'));
+        if (!is_media) ['src', 'srcset', 'poster'].forEach((attr) => el.removeAttribute(attr));
+    }
+    for (const el of fragment.querySelectorAll('[style]')) {
+        sanitizeInlineStyle(/** @type {HTMLElement} */ (el));
+    }
+    const container = document.createElement('div');
+    container.append(fragment);
+    return container.innerHTML;
 }
 
 /**
@@ -82,7 +184,7 @@ export default (el) => {
     const render_media = api.settings.get('render_media');
     const renderConstruct = (/** @type {string} */ text, /** @type {string} */ xhtml) =>
         xhtml
-            ? html`<div class="social-post__richtext">${unsafeHTML(DOMPurify.sanitize(xhtml))}</div>`
+            ? html`<div class="social-post__richtext">${unsafeHTML(sanitizeRichText(xhtml))}</div>`
             : renderTexture(text, 0, {
                   render_styling: true,
                   render_hashtags: true,
@@ -95,8 +197,9 @@ export default (el) => {
 
     // Render a media attachment (<link rel="enclosure">)
     const renderEnclosure = (/** @type {{ href: string, type?: string, title?: string }} */ enc) => {
-        if (render_media) {
-            switch (enclosureKind(enc)) {
+        const kind = enclosureKind(enc);
+        if (kind !== 'other' && shouldRenderMediaFromURL(enc.href, kind)) {
+            switch (kind) {
                 case 'image':
                     // Pass the URL as the image's href so a failed load (e.g. an
                     // expired CDN link) degrades to a hyperlink via the directive's
@@ -112,6 +215,9 @@ export default (el) => {
                 case 'audio':
                     return tplAudio(enc.href, true, enc.title);
             }
+        }
+        if (!isSafeMediaHref(enc.href)) {
+            return html`<span class="social-post__enclosure-link">${enc.title || enc.href}</span>`;
         }
         return html`<a class="social-post__enclosure-link" href="${enc.href}" target="_blank" rel="noopener"
             >${enc.title || enc.href}</a

@@ -259,6 +259,114 @@ describe('The social feed', function () {
     );
 
     it(
+        'does not load images from rich Atom content when render_media is false',
+        mock.initConverse(converse, [], { render_media: false }, async function (_converse) {
+            await mock.waitForRoster(_converse, 'current', 0);
+            const bare_jid = _converse.bare_jid;
+            const el = mountSocialFeed();
+            await u.waitUntil(() => el.querySelector('.social-rich__editable'));
+
+            const src = 'https://tracker.example/p.png';
+            receive(
+                _converse,
+                stx`
+                <message xmlns="jabber:client" from="${bare_jid}" to="${bare_jid}" type="headline">
+                  <event xmlns="http://jabber.org/protocol/pubsub#event">
+                    <items node="${MICROBLOG_NODE}">
+                      <item id="rich-img-1" publisher="${bare_jid}">
+                        <entry xmlns="${ATOM}">
+                          <title>Pixel</title>
+                          <content type="xhtml">
+                            <div xmlns="http://www.w3.org/1999/xhtml"><p>Look <img src="${src}" alt="a pixel"/></p><p class="styled" style="color: red; background-image: url(https://tracker.example/bg.png)">Styled</p><style>p { background: url(https://tracker.example/css.png) }</style></div>
+                          </content>
+                          <published>2026-06-28T16:39:45Z</published>
+                          <updated>2026-06-28T16:39:45Z</updated>
+                        </entry>
+                      </item>
+                    </items>
+                  </event>
+                </message>`,
+            );
+            const content = await u.waitUntil(() => el.querySelector('.social-post .social-post__content'));
+            expect(content.querySelector('img')).toBe(null);
+            expect(content.querySelector(`a[href="${src}"]`).textContent).toBe('a pixel');
+            expect(content.querySelector('style')).toBe(null);
+            const styled = /** @type {HTMLElement} */ (content.querySelector('.styled'));
+            expect(styled.style.color).toBe('red');
+            expect(styled.style.backgroundImage).toBe('');
+        }),
+    );
+
+    it(
+        'does not load a srcset image from a host that allowed_image_domains excludes',
+        mock.initConverse(converse, [], { allowed_image_domains: ['allowed.example'] }, async function (_converse) {
+            await mock.waitForRoster(_converse, 'current', 0);
+            const bare_jid = _converse.bare_jid;
+            const el = mountSocialFeed();
+            await u.waitUntil(() => el.querySelector('.social-rich__editable'));
+
+            // A non-breaking space is not srcset whitespace, so the browser
+            // reads the userinfo and loads the image from evil.example.
+            receive(
+                _converse,
+                stx`
+                <message xmlns="jabber:client" from="${bare_jid}" to="${bare_jid}" type="headline">
+                  <event xmlns="http://jabber.org/protocol/pubsub#event">
+                    <items node="${MICROBLOG_NODE}">
+                      <item id="rich-srcset-1" publisher="${bare_jid}">
+                        <entry xmlns="${ATOM}">
+                          <title>Srcset</title>
+                          <content type="xhtml">
+                            <div xmlns="http://www.w3.org/1999/xhtml"><p><img src="https://allowed.example/a.png" srcset="https://allowed.example&#160;@evil.example/p.png 1x" alt="pic"/></p></div>
+                          </content>
+                          <published>2026-06-28T16:39:45Z</published>
+                          <updated>2026-06-28T16:39:45Z</updated>
+                        </entry>
+                      </item>
+                    </items>
+                  </event>
+                </message>`,
+            );
+            const content = await u.waitUntil(() => el.querySelector('.social-post .social-post__content'));
+            expect(content.querySelector('img')).toBe(null);
+        }),
+    );
+
+    it(
+        'renders a post whose untyped enclosure has a relative href when render_media is false',
+        mock.initConverse(converse, [], { render_media: false }, async function (_converse) {
+            await mock.waitForRoster(_converse, 'current', 0);
+            const bare_jid = _converse.bare_jid;
+            const el = mountSocialFeed();
+            await u.waitUntil(() => el.querySelector('.social-rich__editable'));
+
+            receive(
+                _converse,
+                stx`
+                <message xmlns="jabber:client" from="${bare_jid}" to="${bare_jid}" type="headline">
+                  <event xmlns="http://jabber.org/protocol/pubsub#event">
+                    <items node="${MICROBLOG_NODE}">
+                      <item id="relative-enc-1" publisher="${bare_jid}">
+                        <entry xmlns="${ATOM}">
+                          <title>Relative</title>
+                          <link href="files/a.png" rel="enclosure"/>
+                          <content type="text">Attached</content>
+                          <published>2026-06-28T16:39:45Z</published>
+                          <updated>2026-06-28T16:39:45Z</updated>
+                        </entry>
+                      </item>
+                    </items>
+                  </event>
+                </message>`,
+            );
+            const post = await u.waitUntil(() => el.querySelector('.social-post'));
+            const enc = await u.waitUntil(() => post.querySelector('.social-post__enclosure-link'));
+            expect(enc.textContent).toBe('files/a.png');
+            expect(enc.getAttribute('href')).toBe(null);
+        }),
+    );
+
+    it(
         'renders an image `<link rel="enclosure">`, degrading to a link if it fails to load',
         mock.initConverse(converse, [], {}, async function (_converse) {
             await mock.waitForRoster(_converse, 'current', 0);

@@ -419,7 +419,11 @@ class RosterContacts extends Collection {
                 contact.authorize();
             }
         } else {
-            if (contact) {
+            if (contact?.isUnsaved()) {
+                // Someone we only chatted with is asked about, as a stranger is.
+                contact.save({ requesting: true, request_message: attrs.status ?? null });
+                api.trigger('contactRequest', contact);
+            } else if (contact) {
                 if (contact.get('subscription') !== 'none') {
                     contact.authorize();
                 } else if (contact.get('ask') === 'subscribe') {

@@ -21,6 +21,23 @@ async function confirmAction(message) {
     return result !== false;
 }
 
+/**
+ * The question to ask before a roster link changes a contact's name or groups.
+ * @param {string} jid
+ * @param {import('@converse/headless').RosterContact} contact
+ * @param {{ name?: string, groups?: string[] }} attrs
+ * @returns {string}
+ */
+function askToChange(jid, contact, { name, groups }) {
+    const renames = !!name && name !== contact.get('nickname');
+    const regroups = !!groups && contact.differsFrom({ groups });
+    if (renames && regroups) {
+        return __('Change the name of %1$s to %2$s, and their groups to %3$s?', jid, name, groups.join(', '));
+    }
+    if (renames) return __('Change the name of %1$s to %2$s?', jid, name);
+    return __('Change the groups of %1$s to %2$s?', jid, groups.join(', '));
+}
+
 /** How long a groupchat link waits for the automatically joined groupchats before asking anyway. */
 const AUTO_JOIN_WAIT_MS = 5000;
 
@@ -42,7 +59,8 @@ async function waitForAutoJoin() {
 
 /**
  * Perform the in-app action for an `xmpp:` URI (XEP-0147). No-op (returns false)
- * for a URI whose action we don't handle. Errors are logged, never thrown.
+ * for a URI whose action we don't handle. Errors are logged and shown in a
+ * toast, never thrown.
  * @param {string} href
  * @returns {Promise<boolean>} Whether the URI was handled.
  */
@@ -111,10 +129,27 @@ export async function dispatchXMPPURI(href) {
             }
             case 'roster': {
                 // The plain roster action adds/edits a roster item without a presence
-                // subscription (that's the separate `subscribe` action).
-                if (!(await confirmAction(__('Add %1$s to your contacts?', jid)))) break;
-                const groups = params.group ? [].concat(params.group) : [];
-                await api.contacts.add({ jid, name: firstValue(params.name), groups }, true, false);
+                // subscription (that's the separate `subscribe` action). A name or
+                // groups the link leaves out are kept.
+                /** @type {{ jid: string, name?: string, groups?: string[] }} */
+                const attrs = { jid };
+                const name = firstValue(params.name);
+                if (name) attrs.name = name;
+                if (params.group) attrs.groups = [].concat(params.group);
+
+                const contact = await api.contacts.get(jid);
+                let question;
+                if (contact?.isOnServerRoster()) {
+                    if (!contact.differsFrom(attrs)) break;
+                    question = askToChange(jid, contact, attrs);
+                } else if (contact?.get('requesting')) {
+                    // Adding them lets them see our presence.
+                    question = __("Accept %1$s's contact request?", jid);
+                } else {
+                    question = __('Add %1$s to your contacts?', jid);
+                }
+                if (!(await confirmAction(question))) break;
+                await api.contacts.add(attrs, true, false);
                 break;
             }
             case 'subscribe': {
@@ -138,6 +173,10 @@ export async function dispatchXMPPURI(href) {
         }
     } catch (e) {
         log.error(e);
+        api.toast?.show('xmpp-uri-error', {
+            type: 'danger',
+            body: __('Sorry, something went wrong while following the link to %1$s', jid),
+        });
     }
     return true;
 }

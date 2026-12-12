@@ -250,10 +250,7 @@ class RosterContacts extends Collection {
         const nickname = attributes.name || contact.get('nickname');
         const groups = attributes.groups ?? contact.get('groups') ?? [];
         if (contact.isOnServerRoster()) {
-            const same_groups =
-                groups.length === contact.get('groups')?.length &&
-                groups.every((g) => contact.get('groups').includes(g));
-            if (nickname !== contact.get('nickname') || !same_groups) {
+            if (contact.differsFrom(attributes)) {
                 await this.sendContactAddIQ({ jid: contact.get('jid'), name: nickname, groups });
                 contact.save({ nickname, groups });
             }

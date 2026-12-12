@@ -402,7 +402,10 @@ agent, can read trust but never change it.
 
 Joins a room, and rejoins it after every restart until you leave it.
 
-- `--nick <name>`: the nickname to use in the room. The default is the consumer name, `agent` unless the config sets another.
+- `--nick <name>`: the nickname to use in the room. The default is the
+  config's `nick`: the consumer name (`agent` unless the config sets another),
+  or in `as_user` mode your JID's local part. A room you're already in keeps
+  the nickname you joined it with.
 - `--create`: creates the room if it doesn't exist, without asking.
 
 Restricted access may join only the rooms listed in `policy.rooms`.

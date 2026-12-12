@@ -53,6 +53,7 @@ describe('The account configuration', () => {
             websocket_url: 'wss://montague.lit/ws',
             resource: 'agent',
             consumer: 'agent',
+            nick: 'agent',
             access: 'restricted',
             mode: 'owner_only',
             allow_unencrypted_resend: false,
@@ -321,9 +322,21 @@ describe('The account configuration', () => {
 
     it('trims the consumer name, which is also the nickname in rooms', async () => {
         await writeConfig({ jid: 'romeo@montague.lit', consumer: ' bot ' });
-        expect(loadConfig(env).consumer).toBe('bot');
+        expect(loadConfig(env)).toMatchObject({ consumer: 'bot', nick: 'bot' });
         await writeConfig({ jid: 'romeo@montague.lit', consumer: '  ' });
-        expect(loadConfig(env).consumer).toBe('agent');
+        expect(loadConfig(env)).toMatchObject({ consumer: 'agent', nick: 'agent' });
+    });
+
+    it("acting as the user, takes the JID's local part as the nickname in rooms, not the agents' default", async () => {
+        await writeConfig({ jid: 'Romeo@Montague.lit', owner: 'romeo@montague.lit', mode: 'as_user' });
+        expect(loadConfig(env)).toMatchObject({ consumer: 'agent', nick: 'romeo' });
+    });
+
+    it('takes a nickname for rooms from the config, trimmed, in any mode', async () => {
+        await writeConfig({ jid: 'romeo@montague.lit', owner: 'romeo@montague.lit', mode: 'as_user', nick: ' Romeo ' });
+        expect(loadConfig(env).nick).toBe('Romeo');
+        await writeConfig({ jid: 'romeo@montague.lit', consumer: 'tab-1', nick: 'scout' });
+        expect(loadConfig(env)).toMatchObject({ consumer: 'tab-1', nick: 'scout' });
     });
 
     it('otherwise takes the password from the system keyring', async () => {

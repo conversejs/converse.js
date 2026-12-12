@@ -111,6 +111,7 @@ export type Config = {
     websocket_url?: string;
     resource: string;
     consumer: string; // The name a full access client goes by unless it gives another, and every restricted client's
+    nick: string; // The nickname in rooms: the consumer, or in "as_user" mode the JID's local part
     access: Access; // The level the CLI connects at
     mode: Mode; // How the account acts, see Mode
     // Whether the owner may send a failed send again in the clear. Off unless the config says so.

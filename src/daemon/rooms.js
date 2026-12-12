@@ -579,7 +579,7 @@ export function roomMethods({ config, policy, store, passwords, joining }) {
          * it down. Already in the room, the nickname stays the one we have.
          * @param {Object} params
          * @param {string} params.room - The room's JID
-         * @param {string} [params.nick] - The nickname to use there. Defaults to the config's "consumer".
+         * @param {string} [params.nick] - The nickname to use there. Defaults to the config's "nick".
          * @param {import('./types').Client} client
          * @returns {Promise<{ conversation: import('./types').ConversationDTO, nick: string }>}
          */
@@ -589,7 +589,7 @@ export function roomMethods({ config, policy, store, passwords, joining }) {
             checkAccess(client, jid);
             requireConnected('nothing was done');
 
-            const nickname = (nick ?? config.consumer).trim();
+            const nickname = (nick ?? config.nick).trim();
             const existing = await getRoom(jid);
             // Getting a room we're in with a nickname would overwrite the one we have there.
             let model = existing?.isEntered() ? existing : undefined;
@@ -639,7 +639,7 @@ export function roomMethods({ config, policy, store, passwords, joining }) {
          * the password under "rooms" in the config, if it has one there.
          * @param {Object} params
          * @param {string} params.room - The room's JID
-         * @param {string} [params.nick] - The nickname to use there. Defaults to the config's "consumer".
+         * @param {string} [params.nick] - The nickname to use there. Defaults to the config's "nick".
          * @param {Record<string, unknown>} [params.settings] - The room's settings, by field name (see room-config.js)
          * @param {Record<string, string[]>} [params.affiliations] - JIDs to give each affiliation
          * @param {import('./types').Client} client
@@ -664,7 +664,7 @@ export function roomMethods({ config, policy, store, passwords, joining }) {
                     kept: [],
                 };
             }
-            const nickname = (nick ?? config.consumer).trim();
+            const nickname = (nick ?? config.nick).trim();
             const before = store.get(jid);
             store.add(jid, nickname);
             let model, filled;

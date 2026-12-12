@@ -224,13 +224,17 @@ export function loadConfig(env = process.env) {
         throw new Error(`"allow_unencrypted_resend" in ${config_path} must be true or false.`);
     }
 
+    const consumer = (typeof raw.consumer === 'string' && raw.consumer.trim()) || DEFAULT_CONSUMER;
+
     return {
         account: account.name,
         jid,
         owner,
         websocket_url: raw.websocket_url,
         resource: raw.resource || DEFAULT_RESOURCE,
-        consumer: (typeof raw.consumer === 'string' && raw.consumer.trim()) || DEFAULT_CONSUMER,
+        consumer,
+        // The nickname in rooms. Acting as the user, it's theirs, not an agent's.
+        nick: (typeof raw.nick === 'string' && raw.nick.trim()) || (mode === 'as_user' ? jid.split('@')[0] : consumer),
         // The access level the CLI connects at. Restricted unless the user says otherwise.
         access,
         mode,

@@ -157,7 +157,7 @@ async function serve(config, gid) {
     const policy = createPolicy(config);
     const audit = createAudit(paths.audit);
     const drafts = createDraftStore(paths.drafts);
-    const rooms = withConfigRooms(createRoomStore(paths.rooms), config.rooms, config.consumer);
+    const rooms = withConfigRooms(createRoomStore(paths.rooms), config.rooms, config.nick);
     const joining = createJoins();
     limitRoomsTo(rooms, joining);
     const cursors = createCursors(paths.cursors);

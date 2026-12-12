@@ -175,6 +175,9 @@ account, see [Several accounts](#several-accounts).
   messages and drafts are kept under it. It defaults to `agent`. Every client of
   the restricted socket is this consumer, and the daemon refuses one that asks
   to be another.
+- `nick` is the nickname in rooms. It defaults to `consumer`, and in `as_user`
+  mode to your JID's local part (`you` for `you@example.org`), since the
+  daemon speaks as you there.
 - `mode` is how the agent acts. See "Modes" below. It defaults to `owner_only`.
 - `policy.allow` lists the people a draft may be for. A draft to anyone else is
   refused, and nothing is sent.
@@ -185,7 +188,7 @@ account, see [Several accounts](#several-accounts).
   `owner_only` and `as_user` modes a send to one of them is a draft. In `bot`
   mode it goes out directly.
 - `rooms` lists the rooms the daemon is to be in, mapped to what it needs to
-  join them. It joins each one on every start, as `consumer`, even after a
+  join them. It joins each one on every start, as `nick`, even after a
   `rooms leave`. Take a room out of `rooms` to stop joining it. `password` is
   the room's password, sent on every join and rejoin, so the agent never needs
   it. Only the daemon reads it, as with the account's password, but headless

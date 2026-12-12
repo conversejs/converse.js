@@ -349,7 +349,10 @@ export function formatRoomListing(room) {
  * @param {import('@converse/daemon/types').ContactSummary} contact
  */
 export function formatContact(contact) {
-    return `${escapeInvisible(contact.jid)}  ${contact.presence}  ${quoted(contact.name)}\n`;
+    const request = contact.requesting
+        ? `  [wants to subscribe${contact.request_message ? `: ${quote(contact.request_message)}` : ''}]`
+        : '';
+    return `${escapeInvisible(contact.jid)}  ${contact.presence}  ${quoted(contact.name)}${request}\n`;
 }
 
 /**

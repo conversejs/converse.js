@@ -10,6 +10,8 @@ import { RosterFilter } from '../../plugins/roster/filter.js';
 import { initStorage } from '../../utils/storage.js';
 import { isResumed, shouldClearCache } from '../../utils/session.js';
 import { parsePresence } from './parsers.js';
+import { parseErrorStanza } from '../../shared/parsers.js';
+import { TimeoutError } from '../../shared/errors.js';
 
 const { stx } = converse.env;
 
@@ -289,4 +291,16 @@ export function rejectPresenceSubscription(jid, message) {
 export function isUnsavedContact(contact) {
     const is_self = _converse.session.get('bare_jid') === contact.get('jid');
     return !is_self && !contact.get('subscription');
+}
+
+/**
+ * What a rejected roster IQ was rejected with, as an Error whose message is
+ * the server's error condition, such as `item-not-found`.
+ * @param {unknown} e - The error stanza, an Error, or null if the server
+ *  didn't answer in time
+ * @returns {Promise<Error>}
+ */
+export async function toRosterError(e) {
+    if (e === null) return new TimeoutError('The server did not answer in time');
+    return (await parseErrorStanza(/** @type {Element|Error} */ (e))) ?? new Error('The server answered with an error');
 }

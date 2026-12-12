@@ -1,11 +1,12 @@
 /**
- * The `contacts.*` methods: the roster, and what's known about a JID. They
- * only read, so restricted connections may call them.
+ * The `contacts.*` methods: the roster, what's known about a JID, and adding,
+ * removing and answering contacts. Those that change the roster also change
+ * who sees the account's presence, so they need full access (see access.js).
  * @module @converse/daemon/contacts
  */
 import { api } from '@converse/headless';
 import { ERRORS, RPCError } from './protocol.js';
-import { resolveJID } from './resolve.js';
+import { parseJID, resolveJID } from './resolve.js';
 import { requireRoster } from './session.js';
 import { TIMED_OUT, withTimeout } from './timeout.js';
 
@@ -72,7 +73,136 @@ export function contactMethods() {
                 resources,
             };
         },
+
+        /**
+         * Puts a JID on the roster and asks to see their presence. With
+         * `approve`, also lets them see ours before they ask (RFC 6121, 3.4).
+         * Adding someone who asked first approves their request, as accepting
+         * it in the web UI does. A contact already on the roster gets only
+         * what's missing, and the name and groups given, keeping those that
+         * aren't, so that a setup script can add the same JID every time. Nothing is sent with the
+         * request: a note would be text from us that the contact reads, and
+         * nothing needs it.
+         * @param {Object} params
+         * @param {string} params.jid
+         * @param {string} [params.name]
+         * @param {string[]} [params.groups]
+         * @param {boolean} [params.approve]
+         * @returns {Promise<{ contact: import('./types').ContactSummary, added: boolean, changed: boolean, asked: boolean }>}
+         *  `added`: they weren't on the roster. For one who was, `changed`: their
+         *  name or groups were changed, and `asked`: we asked to see their
+         *  presence, having not already
+         */
+        async 'contacts.add'({ jid, name, groups = [], approve = false }) {
+            const bare_jid = parseJID(jid, 'jid');
+            if (name !== undefined && (typeof name !== 'string' || !name.trim())) {
+                throw new RPCError(ERRORS.INVALID_PARAMS, '"name" must be text.');
+            }
+            if (!Array.isArray(groups) || groups.some((g) => typeof g !== 'string' || !g.trim())) {
+                throw new RPCError(ERRORS.INVALID_PARAMS, '"groups" must be a list of group names.');
+            }
+            if (typeof approve !== 'boolean') {
+                throw new RPCError(ERRORS.INVALID_PARAMS, '"approve" must be true or false.');
+            }
+            await requireRoster('Adding a contact');
+            const attrs = {
+                jid: bare_jid,
+                name: name?.trim(),
+                groups: groups.length ? groups.map((g) => g.trim()) : undefined,
+            };
+
+            const known = await api.contacts.get(bare_jid);
+            const added = !known?.isOnServerRoster();
+            const changed = !added && known.differsFrom(attrs);
+            const had_asked =
+                !added && (known.get('ask') === 'subscribe' || ['to', 'both'].includes(known.get('subscription')));
+            let contact;
+            try {
+                contact = await api.contacts.add(attrs);
+                if (approve) contact.approve();
+            } catch (e) {
+                throw rosterError(e, `add ${bare_jid}`);
+            }
+            const asked = !added && !had_asked && contact.get('ask') === 'subscribe';
+            return { contact: toContactSummary(contact), added, changed, asked };
+        },
+
+        /**
+         * Takes a contact off the roster. The server then ends both
+         * subscriptions, ours to them and theirs to us (RFC 6121, 2.5.2).
+         * @param {Object} params
+         * @param {string} params.jid - A JID, or a contact's name
+         * @returns {Promise<{ jid: string }>}
+         */
+        async 'contacts.remove'({ jid }) {
+            const contact = await requireContact(jid, 'Removing a contact');
+            const bare_jid = contact.get('jid');
+            try {
+                await contact.remove(true);
+            } catch (e) {
+                throw rosterError(e, `remove ${bare_jid}`);
+            }
+            return { jid: bare_jid };
+        },
+
+        /**
+         * Lets a contact see our presence: the answer to their request, or,
+         * before they ask, pre-approval of it.
+         * @param {Object} params
+         * @param {string} params.jid - A JID, or a contact's name
+         * @returns {Promise<{ jid: string }>}
+         */
+        async 'contacts.approve'({ jid }) {
+            const contact = await requireContact(jid, 'Approving a contact');
+            contact.approve();
+            return { jid: contact.get('jid') };
+        },
+
+        /**
+         * Refuses a contact's request to see our presence, or, if they see it
+         * already, stops them. Someone who only asked, and isn't on the roster,
+         * is then forgotten, unless we have a conversation with them: they're
+         * then still listed, as anyone we chatted with is.
+         * @param {Object} params
+         * @param {string} params.jid - A JID, or a contact's name
+         * @returns {Promise<{ jid: string }>}
+         */
+        async 'contacts.deny'({ jid }) {
+            const contact = await requireContact(jid, 'Denying a contact');
+            const bare_jid = contact.get('jid');
+            contact.deny();
+            return { jid: bare_jid };
+        },
     };
+
+    /**
+     * The roster contact a client named, refusing anyone who isn't one.
+     * @param {unknown} jid
+     * @param {string} doing - What the caller is doing, for the error message
+     */
+    async function requireContact(jid, doing) {
+        await requireRoster(doing);
+        const bare_jid = await resolveJID(jid, 'jid');
+        const contact = await api.contacts.get(bare_jid);
+        if (!contact) {
+            throw new RPCError(
+                ERRORS.NOT_FOUND,
+                `${bare_jid} is not a contact, and hasn't asked to be one. List your contacts with "contacts.list".`,
+                { see: ['contacts.list'] },
+            );
+        }
+        return contact;
+    }
+
+    /**
+     * An error from the server, or from sending to it, as the client sees it.
+     * @param {unknown} e
+     * @param {string} doing
+     */
+    function rosterError(e, doing) {
+        const reason = e instanceof Error ? e.message : String(e);
+        return new RPCError(ERRORS.INTERNAL_ERROR, `The server didn't let us ${doing}: ${reason}.`);
+    }
 
     /** @param {string} jid */
     async function fetchVCard(jid) {
@@ -118,5 +248,7 @@ export function toContactSummary(contact) {
         jid: contact.get('jid'),
         name: contact.getDisplayName({ no_jid: true }) ?? null,
         presence: contact.presence?.getStatus() ?? 'offline',
+        requesting: !!contact.get('requesting'),
+        request_message: contact.get('request_message') ?? null,
     };
 }

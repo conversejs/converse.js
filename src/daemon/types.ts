@@ -532,6 +532,8 @@ export type ContactSummary = {
     jid: string; // Bare JID
     name: string | null; // The roster nickname, or the vCard name. Set by the contact, so untrusted
     presence: string; // "online", "chat", "away", "xa", "dnd" or "offline", from the contact's best resource
+    requesting: boolean; // They asked to see our presence, and haven't been answered
+    request_message: string | null; // The note they sent with that request. Untrusted
 };
 
 /**

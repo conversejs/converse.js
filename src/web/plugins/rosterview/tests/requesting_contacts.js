@@ -176,6 +176,17 @@ describe('Requesting Contacts', function () {
                     </iq>`,
             );
 
+            // The server pushes the new item before it answers (RFC 6121, 2.3.2).
+            const push = stx`
+                <iq to="${api.connection.get().jid}" type="set" id="push-1" xmlns="jabber:client">
+                    <query xmlns="jabber:iq:roster">
+                        <item jid="${contact.get('jid')}" subscription="none" name="Escalus, prince of Verona">
+                            <group>Princes</group>
+                            <group>Veronese</group>
+                        </item>
+                    </query>
+                </iq>`;
+            api.connection.get()._dataRecv(mock.createRequest(_converse, push));
             const result = stx`
                 <iq to="${api.connection.get().jid}" type="result" id="${stanza.getAttribute('id')}" xmlns="jabber:client"/>`;
             api.connection.get()._dataRecv(mock.createRequest(_converse, result));
@@ -189,6 +200,9 @@ describe('Requesting Contacts', function () {
 
             await u.waitUntil(() => contact.authorize.calls.count());
             expect(contact.authorize).toHaveBeenCalled();
+            // And we ask to see theirs in return.
+            await u.waitUntil(() => sent_stanzas.some((s) => s.matches('presence[type="subscribe"]')));
+            await u.waitUntil(() => contact.get('groups')?.length);
             expect(contact.get('groups')).toEqual(['Princes', 'Veronese']);
         }),
     );

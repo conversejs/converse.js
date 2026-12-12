@@ -42,6 +42,26 @@ if (!(globalThis.document?.createElement('sample') instanceof xmldom.Element)) {
     );
 }
 
+// `ws`, which Strophe installs as the global `WebSocket`, emits `error` as any
+// Node EventEmitter does: with nobody listening, it throws, and the process
+// dies. A browser's WebSocket only reports it. Strophe stops listening before
+// it closes a socket, and closing one that's still connecting, to give up on
+// an attempt, emits "WebSocket was closed before the connection was
+// established". A listener of our own makes it behave as in a browser; the
+// `onerror` that Strophe sets still hears every error.
+const NodeWebSocket = /** @type {any} */ (globalThis.WebSocket);
+globalThis.WebSocket = /** @type {typeof globalThis.WebSocket} */ (
+    /** @type {unknown} */ (
+        class WebSocket extends NodeWebSocket {
+            /** @param {...any} args */
+            constructor(...args) {
+                super(...args);
+                this.on('error', () => {});
+            }
+        }
+    )
+);
+
 // Declared, but left undefined, because Node has no Web Storage. skeletor's
 // session-storage driver probes for it with a bare `sessionStorage` reference
 // inside a try/catch and logs the resulting ReferenceError, so every process

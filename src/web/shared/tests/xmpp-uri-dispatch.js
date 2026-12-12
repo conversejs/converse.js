@@ -104,7 +104,8 @@ describe('The XEP-0147 xmpp: URI dispatcher', function () {
             const { api } = _converse;
             spyOn(api, 'confirm').and.callFake(() => Promise.resolve(true));
             await clickXMPPURI(_converse, 'xmpp:someone@montague.lit?roster;name=Someone;group=Friends');
-            expect(api.confirm).toHaveBeenCalled();
+            await u.waitUntil(() => api.confirm.calls.count() === 1);
+            expect(api.confirm.calls.argsFor(0)[1]).toBe('Add someone@montague.lit to your contacts?');
 
             const { IQ_stanzas } = api.connection.get();
             const iq = await u.waitUntil(() =>
@@ -132,6 +133,82 @@ describe('The XEP-0147 xmpp: URI dispatcher', function () {
 
             const { IQ_stanzas } = api.connection.get();
             expect(IQ_stanzas.some((iq) => sizzle('item[jid="someone@montague.lit"]', iq).length)).toBe(false);
+        }),
+    );
+
+    it(
+        'roster action asks to accept the request of someone who asked, and only then lets them see our presence',
+        mock.initConverse(converse, ['chatBoxesFetched'], {}, async function (_converse) {
+            const { api } = _converse;
+            const link = await renderXMPPURI(_converse, 'xmpp:paris@montague.lit?roster');
+            await mock.createContacts(_converse, 'requesting');
+            const jid = mock.req_jids.find((j) => j.startsWith('paris'));
+            link.href = `xmpp:${jid}?roster`;
+
+            const { sent_stanzas } = api.connection.get();
+            const authorized = () => sent_stanzas.some((s) => s.matches(`presence[type="subscribed"][to="${jid}"]`));
+            let authorized_before_confirm;
+            spyOn(api, 'confirm').and.callFake(() => {
+                authorized_before_confirm = authorized();
+                return Promise.resolve(true);
+            });
+            link.click();
+
+            await u.waitUntil(() => api.confirm.calls.count() === 1);
+            expect(api.confirm.calls.argsFor(0)[1]).toBe(`Accept ${jid}'s contact request?`);
+            expect(authorized_before_confirm).toBe(false);
+            const iq = await u.waitUntil(() =>
+                api.connection.get().IQ_stanzas.find((iq) => sizzle(`item[jid="${jid}"]`, iq).length),
+            );
+            api.connection
+                .get()
+                ._dataRecv(
+                    mock.createRequest(
+                        _converse,
+                        stx`<iq type="result" id="${iq.getAttribute('id')}" to="${api.connection.get().jid}" xmlns="jabber:client"/>`,
+                    ),
+                );
+            await u.waitUntil(authorized);
+        }),
+    );
+
+    it(
+        'roster action does nothing, and asks nothing, for a contact it would not change',
+        mock.initConverse(converse, ['chatBoxesFetched'], {}, async function (_converse) {
+            const { api } = _converse;
+            const jid = mock.cur_names[0].replace(/ /g, '.').toLowerCase() + '@montague.lit';
+            const link = await renderXMPPURI(_converse, `xmpp:${jid}?roster`);
+            const contact = await api.contacts.get(jid);
+            link.href = `xmpp:${jid}?roster;name=${encodeURIComponent(contact.get('nickname'))}`;
+            spyOn(api, 'confirm').and.callFake(() => Promise.resolve(true));
+            const { IQ_stanzas } = api.connection.get();
+            const before = IQ_stanzas.length;
+
+            link.click();
+            await new Promise((resolve) => setTimeout(resolve, 100));
+            expect(api.confirm).not.toHaveBeenCalled();
+            expect(IQ_stanzas.slice(before).some((iq) => sizzle(`item[jid="${jid}"]`, iq).length)).toBe(false);
+        }),
+    );
+
+    it(
+        'roster action asks to rename a contact, and keeps the groups the link leaves out',
+        mock.initConverse(converse, ['chatBoxesFetched'], {}, async function (_converse) {
+            const { api } = _converse;
+            const jid = mock.cur_names[0].replace(/ /g, '.').toLowerCase() + '@montague.lit';
+            const link = await renderXMPPURI(_converse, `xmpp:${jid}?roster;name=Benvolio`);
+            const groups = (await api.contacts.get(jid)).get('groups');
+            expect(groups.length).toBeGreaterThan(0);
+            spyOn(api, 'confirm').and.callFake(() => Promise.resolve(true));
+
+            link.click();
+            await u.waitUntil(() => api.confirm.calls.count() === 1);
+            expect(api.confirm.calls.argsFor(0)[1]).toBe(`Change the name of ${jid} to Benvolio?`);
+            const iq = await u.waitUntil(() =>
+                api.connection.get().IQ_stanzas.find((iq) => sizzle(`item[jid="${jid}"]`, iq).length),
+            );
+            expect(iq.querySelector('item').getAttribute('name')).toBe('Benvolio');
+            expect(sizzle('group', iq).map((g) => g.textContent)).toEqual(groups);
         }),
     );
 

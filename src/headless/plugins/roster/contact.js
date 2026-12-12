@@ -266,6 +266,21 @@ class RosterContact extends ModelWithVCard(ColorAwareModel(Model)) {
     }
 
     /**
+     * Whether a name or groups would change this contact's. One that isn't
+     * given changes nothing.
+     * @param {{ name?: string, groups?: string[] }} attrs
+     * @returns {boolean}
+     */
+    differsFrom({ name, groups }) {
+        if (name && name !== this.get('nickname')) return true;
+        if (!groups) return false;
+
+        const current = this.get('groups') ?? [];
+        const wanted = new Set(groups);
+        return wanted.size !== current.length || current.some((g) => !wanted.has(g));
+    }
+
+    /**
      * Whether the server holds this contact on our roster. Someone we only
      * chatted with, or who only asked to see our presence, isn't on it.
      */

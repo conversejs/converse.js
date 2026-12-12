@@ -31,23 +31,27 @@ export function getConnectionServiceURL() {
 export async function fetchConnectionMethods(domain) {
     const none = { websocket: [], bosh: [] };
     const url = `https://${domain}/.well-known/host-meta`;
-    let response;
+    let xrd;
     try {
-        response = await fetch(url, {
+        const timeout = settings_api.get('connect_timeout');
+        const response = await fetch(url, {
             mode: /** @type {RequestMode} */ ('cors'),
             headers: { Accept: 'application/xrd+xml, text/xml' },
+            // A server that's down, or starting, may take the request and never
+            // answer it, or send the headers and never the body.
+            signal: timeout ? AbortSignal.timeout(timeout) : undefined,
         });
+        if (response.status < 200 || response.status >= 400) {
+            log.info('Could not discover XEP-0156 connection methods');
+            return none;
+        }
+        const text = await response.text();
+        xrd = new DOMParser().parseFromString(text, 'text/xml').firstElementChild;
     } catch (e) {
         log.info(`Failed to discover alternative connection methods at ${url}`);
         log.error(e);
         return none;
     }
-    if (response.status < 200 || response.status >= 400) {
-        log.info('Could not discover XEP-0156 connection methods');
-        return none;
-    }
-    const text = await response.text();
-    const xrd = new DOMParser().parseFromString(text, 'text/xml').firstElementChild;
     if (xrd?.nodeName != 'XRD' || xrd.namespaceURI != 'http://docs.oasis-open.org/ns/xri/xrd-1.0') {
         log.info('Could not discover XEP-0156 connection methods');
         return none;

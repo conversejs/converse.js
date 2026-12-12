@@ -408,6 +408,172 @@ describe('A connection that fails', function () {
     );
 });
 
+describe('A connection attempt that the server never answers', function () {
+    it(
+        'is given up on after connect_timeout, and retried',
+        mock.initConverse(converse, [], {}, async (_converse) => {
+            const { api } = _converse;
+            const connection = api.connection.get();
+            const reconnect = vi.spyOn(connection, 'requestReconnect').mockImplementation(() => {});
+            const drop = vi.spyOn(connection._proto, '_doDisconnect');
+
+            vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+            try {
+                connection.reconnecting = true;
+                connection.onConnectStatusChanged(Strophe.Status.CONNECTING);
+                // Authenticating is part of the same attempt, and doesn't restart the wait.
+                vi.advanceTimersByTime(20000);
+                connection.onConnectStatusChanged(Strophe.Status.AUTHENTICATING);
+                vi.advanceTimersByTime(9999);
+                expect(reconnect).not.toHaveBeenCalled();
+
+                vi.advanceTimersByTime(1);
+                expect(drop).toHaveBeenCalled();
+                expect(reconnect).toHaveBeenCalledOnce();
+                expect(connection.disconnection_reason).toBe('connect-timeout');
+                expect(_converse.state.connfeedback.get('message')).toBe('The chat server did not answer in time');
+            } finally {
+                vi.useRealTimers();
+                delete connection.reconnecting;
+            }
+        }),
+    );
+
+    it(
+        'is no longer timed once it has connected or failed',
+        mock.initConverse(converse, [], {}, async (_converse) => {
+            const { api } = _converse;
+            const connection = api.connection.get();
+            const reconnect = vi.spyOn(connection, 'requestReconnect').mockImplementation(() => {});
+            vi.spyOn(connection, 'onConnected').mockResolvedValue(undefined);
+            const drop = vi.spyOn(connection._proto, '_doDisconnect');
+
+            vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+            try {
+                connection.onConnectStatusChanged(Strophe.Status.CONNECTING);
+                connection.onConnectStatusChanged(Strophe.Status.CONNECTED);
+                vi.advanceTimersByTime(60000);
+                expect(drop).not.toHaveBeenCalled();
+
+                connection.onConnectStatusChanged(Strophe.Status.CONNECTING);
+                connection.onConnectStatusChanged(Strophe.Status.CONNFAIL, 'remote-connection-failed');
+                vi.advanceTimersByTime(60000);
+                expect(drop).not.toHaveBeenCalled();
+                expect(reconnect).not.toHaveBeenCalled();
+            } finally {
+                vi.useRealTimers();
+            }
+        }),
+    );
+
+    it(
+        'is no longer timed once retry() has dropped it for a new one',
+        mock.initConverse(converse, [], {}, async (_converse) => {
+            const { api } = _converse;
+            const connection = api.connection.get();
+            const reconnect = vi.spyOn(connection, 'requestReconnect').mockImplementation(() => {});
+            const login = vi.spyOn(connection, 'reconnect').mockResolvedValue(undefined);
+
+            vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+            try {
+                connection.reconnecting = true;
+                connection.onConnectStatusChanged(Strophe.Status.CONNECTING);
+                // The network is back, so the attempt that started without it is dropped.
+                connection.retry();
+                expect(login).toHaveBeenCalledOnce();
+
+                // The new attempt is still getting ready, for example looking up how to connect.
+                vi.advanceTimersByTime(60000);
+                expect(reconnect).not.toHaveBeenCalled();
+                expect(connection.status).toBe(Strophe.Status.CONNECTING);
+            } finally {
+                vi.useRealTimers();
+                delete connection.reconnecting;
+            }
+        }),
+    );
+
+    it(
+        'is no longer timed once another connection has replaced it',
+        mock.initConverse(converse, [], {}, async (_converse) => {
+            const { api } = _converse;
+            const connection = api.connection.get();
+            const reconnect = vi.spyOn(connection, 'requestReconnect').mockImplementation(() => {});
+            const drop = vi.spyOn(connection._proto, '_doDisconnect');
+
+            vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+            const replaced = vi.spyOn(api.connection, 'get').mockReturnValue(undefined);
+            try {
+                connection.onConnectStatusChanged(Strophe.Status.CONNECTING);
+                vi.advanceTimersByTime(60000);
+                expect(drop).not.toHaveBeenCalled();
+                expect(reconnect).not.toHaveBeenCalled();
+            } finally {
+                replaced.mockRestore();
+                vi.useRealTimers();
+            }
+        }),
+    );
+
+    it(
+        'is waited for as long as it takes if connect_timeout is 0',
+        mock.initConverse(converse, [], { connect_timeout: 0 }, async (_converse) => {
+            const connection = _converse.api.connection.get();
+            const drop = vi.spyOn(connection._proto, '_doDisconnect');
+
+            vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+            try {
+                connection.onConnectStatusChanged(Strophe.Status.CONNECTING);
+                vi.advanceTimersByTime(600000);
+                expect(drop).not.toHaveBeenCalled();
+            } finally {
+                vi.useRealTimers();
+            }
+        }),
+    );
+});
+
+describe("Looking up a server's connection methods", function () {
+    /**
+     * A `fetch` that the server takes and never finishes, until it's aborted.
+     * @param {'headers'|'body'} stalls - Whether it never sends the headers, or sends them and never the body.
+     */
+    function stallingFetch(stalls) {
+        return vi.spyOn(globalThis, 'fetch').mockImplementation((_url, init) => {
+            const signal = /** @type {AbortSignal} */ (init.signal);
+            return new Promise((resolve, reject) => {
+                const abort = () => reject(signal.reason);
+                if (stalls === 'headers') return signal.addEventListener('abort', abort);
+                const body = new ReadableStream({
+                    start(controller) {
+                        signal.addEventListener('abort', () => controller.error(signal.reason));
+                    },
+                });
+                resolve(new Response(body, { status: 200, headers: { 'Content-Type': 'application/xrd+xml' } }));
+            });
+        });
+    }
+
+    for (const stalls of /** @type {const} */ (['headers', 'body'])) {
+        it(
+            `gives up after connect_timeout if the server never sends the ${stalls}`,
+            mock.initConverse(converse, [], { connect_timeout: 50 }, async (_converse) => {
+                const { api } = _converse;
+                const connection = api.connection.get();
+                const websocket_url = api.settings.get('websocket_url');
+                const fetch = stallingFetch(stalls);
+                try {
+                    await connection.discoverConnectionMethods('montague.lit');
+                    expect(fetch).toHaveBeenCalledOnce();
+                    expect(api.settings.get('websocket_url')).toBe(websocket_url);
+                } finally {
+                    fetch.mockRestore();
+                }
+            }),
+        );
+    }
+});
+
 describe('A connection that comes up', function () {
     it(
         'counts as the first one if only a retry got it there',

@@ -8,6 +8,7 @@ import renderTexture from 'shared/texture/directives/texture.js';
 import { renderImage } from 'shared/texture/directives/image.js';
 import tplVideo from 'shared/texture/templates/video.js';
 import tplAudio from 'shared/texture/templates/audio.js';
+import { isSafeMediaHref, shouldRenderMediaFromURL } from 'utils/url.js';
 import { getExtraCategories, tplHashtag } from '../texture.js';
 import { isJIDName, shortenJID } from '../utils.js';
 import 'shared/components/time.js';
@@ -20,10 +21,82 @@ import 'shared/components/time.js';
  */
 function enclosureKind(enc) {
     const type = (enc.type || '').toLowerCase();
+    if (!type && !isSafeMediaHref(enc.href)) return 'other';
+
     if (type.startsWith('image/') || (!type && u.isURLWithImageExtension(enc.href))) return 'image';
     if (type.startsWith('video/') || (!type && u.isVideoURL(enc.href))) return 'video';
     if (type.startsWith('audio/') || (!type && u.isAudioURL(enc.href))) return 'audio';
     return 'other';
+}
+
+/** @type {Record<string, 'image'|'video'|'audio'>} */
+const MEDIA_ELEMENT_KINDS = { IMG: 'image', VIDEO: 'video', AUDIO: 'audio' };
+
+/**
+ * Replace a media element whose URL the settings don't allow by a link to it,
+ * or remove it if the URL isn't a safe link.
+ * @param {Element} el
+ * @param {string} src
+ */
+function replaceWithLink(el, src) {
+    if (!isSafeMediaHref(src)) {
+        el.remove();
+        return;
+    }
+    const link = document.createElement('a');
+    link.href = src;
+    link.target = '_blank';
+    link.rel = 'noopener';
+    link.textContent = el.getAttribute('alt') || el.getAttribute('title') || src;
+    el.replaceWith(link);
+}
+
+/**
+ * Sanitize Atom (X)HTML and apply the media settings to what it would load.
+ * DOMPurify drops everything that could load a URL other than `src`: inline
+ * styles, `<style>`, `srcset`, `poster`, `background`, `<picture>` and
+ * `<track>`, as well as SVG and MathML.
+ * - A `<source>` is kept only inside a video or audio element that may load it.
+ * - An image, video or audio element whose `src` the settings don't allow, or
+ *   a video or audio element left without a source, is replaced by a link to
+ *   its (first) URL, or removed if that isn't a safe link.
+ * - Any other element loses its `src`.
+ * @param {string} markup
+ * @returns {string}
+ */
+function sanitizeRichText(markup) {
+    const fragment = DOMPurify.sanitize(markup, {
+        RETURN_DOM_FRAGMENT: true,
+        USE_PROFILES: { html: true },
+        FORBID_TAGS: ['style', 'picture', 'track'],
+        FORBID_ATTR: ['style', 'background', 'srcset', 'poster'],
+    });
+    /** @type {Map<Element, string>} */
+    const rejected_sources = new Map();
+    for (const source of fragment.querySelectorAll('source')) {
+        const parent = source.parentElement;
+        const kind = parent && MEDIA_ELEMENT_KINDS[parent.nodeName];
+        const src = source.getAttribute('src');
+        if (kind && kind !== 'image' && src && shouldRenderMediaFromURL(src, kind)) continue;
+
+        if (kind && src && !rejected_sources.has(parent)) rejected_sources.set(parent, src);
+        source.remove();
+    }
+    for (const [media, src] of rejected_sources) {
+        if (!media.hasAttribute('src') && !media.querySelector('source')) replaceWithLink(media, src);
+    }
+    for (const el of fragment.querySelectorAll('[src]:not(source)')) {
+        const kind = MEDIA_ELEMENT_KINDS[el.nodeName];
+        const src = el.getAttribute('src');
+        if (!kind) {
+            el.removeAttribute('src');
+        } else if (!shouldRenderMediaFromURL(src, kind)) {
+            replaceWithLink(el, src);
+        }
+    }
+    const container = document.createElement('div');
+    container.append(fragment);
+    return container.innerHTML;
 }
 
 /**
@@ -82,7 +155,7 @@ export default (el) => {
     const render_media = api.settings.get('render_media');
     const renderConstruct = (/** @type {string} */ text, /** @type {string} */ xhtml) =>
         xhtml
-            ? html`<div class="social-post__richtext">${unsafeHTML(DOMPurify.sanitize(xhtml))}</div>`
+            ? html`<div class="social-post__richtext">${unsafeHTML(sanitizeRichText(xhtml))}</div>`
             : renderTexture(text, 0, {
                   render_styling: true,
                   render_hashtags: true,
@@ -95,8 +168,9 @@ export default (el) => {
 
     // Render a media attachment (<link rel="enclosure">)
     const renderEnclosure = (/** @type {{ href: string, type?: string, title?: string }} */ enc) => {
-        if (render_media) {
-            switch (enclosureKind(enc)) {
+        const kind = enclosureKind(enc);
+        if (kind !== 'other' && shouldRenderMediaFromURL(enc.href, kind)) {
+            switch (kind) {
                 case 'image':
                     // Pass the URL as the image's href so a failed load (e.g. an
                     // expired CDN link) degrades to a hyperlink via the directive's
@@ -112,6 +186,9 @@ export default (el) => {
                 case 'audio':
                     return tplAudio(enc.href, true, enc.title);
             }
+        }
+        if (!isSafeMediaHref(enc.href)) {
+            return html`<span class="social-post__enclosure-link">${enc.title || enc.href}</span>`;
         }
         return html`<a class="social-post__enclosure-link" href="${enc.href}" target="_blank" rel="noopener"
             >${enc.title || enc.href}</a

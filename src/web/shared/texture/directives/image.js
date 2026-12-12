@@ -3,6 +3,7 @@ import { AsyncDirective } from 'lit/async-directive.js';
 import { directive } from 'lit/directive.js';
 import { u } from '@converse/headless';
 import { getHyperlinkTemplate } from 'utils/html.js';
+import { isSafeMediaHref } from 'utils/url.js';
 
 const { isURLWithImageExtension } = u;
 
@@ -17,7 +18,7 @@ class ImageDirective extends AsyncDirective {
      * @returns {import('lit').TemplateResult}
      */
     render(src, href, onLoad, onClick, filename) {
-        return href
+        return href && isSafeMediaHref(href)
             ? html`<a
                   href="${href}"
                   class="chat-image__link"

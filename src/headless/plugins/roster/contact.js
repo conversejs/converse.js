@@ -285,8 +285,7 @@ class RosterContact extends ModelWithVCard(ColorAwareModel(Model)) {
      * chatted with, or who only asked to see our presence, isn't on it.
      */
     isOnServerRoster() {
-        if (this.isUnsaved()) return false;
-        return !(this.get('requesting') && this.get('subscription') === 'none' && this.get('ask') !== 'subscribe');
+        return !this.isUnsaved();
     }
 }
 

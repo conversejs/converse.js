@@ -122,6 +122,17 @@ export default (el) => {
             </span>
             ${num_unread ? html`<span class="msgs-indicator badge">${num_unread}</span>` : ''}
             <span class="contact-name contact-name--${show} ${num_unread ? 'unread-msgs' : ''}">${display_name}</span>
+            ${
+                el.model.presence?.get('is_bot')
+                    ? html`<converse-icon
+                          class="fa fa-robot contact-bot-badge"
+                          title="${__('Bot')}"
+                          aria-label="${__('Bot')}"
+                          color="var(--subdued-color)"
+                          size="0.85em"
+                      ></converse-icon>`
+                    : ''
+            }
         </a>
         <span class="contact-actions">
             <converse-dropdown class="btn-group dropstart list-item-action" .items=${btns}></converse-dropdown>

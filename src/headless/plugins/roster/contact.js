@@ -51,6 +51,7 @@ class RosterContact extends ModelWithVCard(ColorAwareModel(Model)) {
         this.listenTo(this.presence, 'change:show', () => this.trigger('presence:change'));
         this.listenTo(this.presence, 'change:presence', () => api.trigger('contactPresenceChanged', this));
         this.listenTo(this.presence, 'change:presence', () => this.trigger('presence:change'));
+        this.listenTo(this.presence, 'change:is_bot', () => this.trigger('presence:change'));
         /**
          * Synchronous event which provides a hook for further initializing a RosterContact
          * @event _converse#rosterContactInitialized

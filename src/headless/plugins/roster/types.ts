@@ -30,6 +30,7 @@ export type PresenceModelAttrs = ModelAttributes & {
     jid?: string;
     presence: PresenceTypes | 'offline';
     show?: string;
+    is_bot?: boolean; // One of the online resources advertises the client/bot identity
 };
 
 export type RosterContactUpdateAttrs = {

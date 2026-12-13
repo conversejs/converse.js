@@ -4,7 +4,7 @@ import log from '@converse/log';
 import api from '../../shared/api/index.js';
 import { initStorage } from '../../utils/storage.js';
 import CapsInfo from './model.js';
-import { getCapsCacheStorageKey } from './utils.js';
+import { getCapsCacheStorageKey, queryCapsInfo } from './utils.js';
 
 /**
  * A persistent cache of verified XEP-0115 entity capabilities, keyed by the
@@ -24,8 +24,20 @@ class CapsInfoCache extends Collection {
     }
 
     async initialize() {
+        /**
+         * Lookups under way, by `${hash}/${ver}`.
+         * @type {Map<string, Promise<CapsInfo|undefined>>}
+         */
+        this.pending = new Map();
+        /**
+         * Caps whose answer didn't verify, by `${hash}/${ver}`.
+         * @type {Set<string>}
+         */
+        this.unverifiable = new Set();
         initStorage(this, getCapsCacheStorageKey());
-        await this.fetchCache();
+        /** Settles once the cached capabilities have been read from storage. */
+        this.fetched = this.fetchCache();
+        await this.fetched;
 
         /**
          * Triggered once the {@link CapsInfoCache} has been created and any
@@ -62,6 +74,41 @@ class CapsInfoCache extends Collection {
         const model = this.get(`${hash}/${ver}`);
         model?.save({ last_used: Date.now() });
         return model;
+    }
+
+    /**
+     * Returns the verified disco#info for the caps that `jid` advertised, and
+     * asks `jid` for it if it isn't cached. Lookups of the same caps share one
+     * query. Resolves to `undefined` if no verified answer came. Caps whose
+     * answer didn't verify, or that can't be verified at all, aren't asked
+     * about again in this session; a lookup that failed is retried.
+     * @param {string} jid - The full JID that advertised the caps
+     * @param {import('./types').CapsAttributes} caps
+     * @returns {Promise<CapsInfo|undefined>}
+     */
+    async lookup(jid, caps) {
+        await this.fetched;
+        const cached = this.getCachedInfo(caps.hash, caps.ver);
+        if (cached) return cached;
+
+        const key = `${caps.hash}/${caps.ver}`;
+        if (caps.hash !== 'sha-1' || this.unverifiable.has(key)) return undefined;
+
+        if (!this.pending.has(key)) {
+            const lookup = queryCapsInfo(jid, caps)
+                .then((info) => {
+                    if (info) return this.store(caps, info);
+                    this.unverifiable.add(key);
+                    return undefined;
+                })
+                .catch((e) => {
+                    log.debug(`caps: no disco#info from ${jid} for ${key}`, e);
+                    return undefined;
+                })
+                .finally(() => this.pending.delete(key));
+            this.pending.set(key, lookup);
+        }
+        return this.pending.get(key);
     }
 
     /**

@@ -204,8 +204,9 @@ async function createContacts(_converse, type, length) {
     await _converse.api.waitUntil('rosterContactsFetched');
     let names, subscription, requesting, ask;
     if (type === 'requesting') {
+        // Strangers asking to see our presence aren't on the server's roster.
         names = req_names;
-        subscription = 'none';
+        subscription = undefined;
         requesting = true;
         ask = null;
     } else if (type === 'pending') {

@@ -37,7 +37,7 @@ class RosterContacts extends Collection {
      */
     removeUnsavedContact(model) {
         const contact = this.get(model.get('jid'));
-        if (contact?.isUnsaved()) {
+        if (contact?.isUnsaved() && !contact.get('requesting')) {
             contact.destroy();
         }
     }
@@ -420,34 +420,55 @@ class RosterContacts extends Collection {
         ];
 
         if (contact) {
-            // We only find out about requesting contacts via the
-            // presence handler, so if we receive a contact
-            // here, we know they aren't requesting anymore.
-            contact.save({ subscription, ask, nickname, groups, requesting: null, request_message: null });
+            // A pending request is only answered once we share our presence with them.
+            const requesting = ['from', 'both'].includes(subscription) ? null : contact.get('requesting');
+            const request_message = requesting ? contact.get('request_message') : null;
+            contact.save({ subscription, ask, nickname, groups, requesting, request_message });
         } else {
             this.create({ nickname, ask, groups, jid, subscription }, { sort: false });
         }
     }
 
     /**
+     * Mark someone as asking to see our presence. Someone not on the roster
+     * is added locally only, without a subscription, as the server's roster
+     * doesn't hold them.
      * @param {import('./types').PresenceAttributes} attrs
      */
-    createRequestingContact(attrs) {
-        const user_data = {
-            jid: attrs.bare_jid,
-            subscription: 'none',
-            ask: null,
-            requesting: true,
-            nickname: attrs.nickname,
-            request_message: attrs.status ?? null,
-        };
+    addContactRequest(attrs) {
+        const request_message = attrs.status ?? null;
+        let contact = this.get(attrs.bare_jid);
+        if (contact) {
+            contact.save({ requesting: true, request_message });
+        } else {
+            const user_data = {
+                jid: attrs.bare_jid,
+                ask: null,
+                requesting: true,
+                nickname: attrs.nickname,
+                request_message,
+            };
+            contact = /** @type {RosterContact} */ (this.create(user_data));
+        }
         /**
          * Triggered when someone has requested to subscribe to your presence (i.e. to be your contact).
          * @event _converse#contactRequest
          * @type {RosterContact}
          * @example _converse.api.listen.on('contactRequest', contact => { ... });
          */
-        api.trigger('contactRequest', this.create(user_data));
+        api.trigger('contactRequest', contact);
+    }
+
+    /**
+     * Someone withdrew a request we hadn't answered.
+     * @param {RosterContact} contact
+     */
+    cancelContactRequest(contact) {
+        if (contact.isUnsaved() && !_converse.state.chatboxes?.get(contact.get('jid'))) {
+            contact.destroy();
+        } else {
+            contact.save({ requesting: false, request_message: null });
+        }
     }
 
     /**
@@ -461,6 +482,7 @@ class RosterContacts extends Collection {
         if (!api.settings.get('allow_contact_requests')) {
             const { __ } = _converse;
             rejectPresenceSubscription(from, __('This client does not allow presence subscriptions'));
+            return;
         }
         if (api.settings.get('auto_subscribe')) {
             if (!contact || contact.get('subscription') !== 'to') {
@@ -468,20 +490,16 @@ class RosterContacts extends Collection {
             } else {
                 contact.authorize();
             }
+        } else if (contact?.get('requesting')) {
+            // Already asked: the server redelivers a pending request at every login.
+            return;
+        } else if (
+            contact &&
+            (['to', 'from', 'both'].includes(contact.get('subscription')) || contact.get('ask') === 'subscribe')
+        ) {
+            contact.authorize();
         } else {
-            if (contact?.isUnsaved()) {
-                // Someone we only chatted with is asked about, as a stranger is.
-                contact.save({ requesting: true, request_message: attrs.status ?? null });
-                api.trigger('contactRequest', contact);
-            } else if (contact) {
-                if (contact.get('subscription') !== 'none') {
-                    contact.authorize();
-                } else if (contact.get('ask') === 'subscribe') {
-                    contact.authorize();
-                }
-            } else {
-                this.createRequestingContact(attrs);
-            }
+            this.addContactRequest(attrs);
         }
     }
 
@@ -545,6 +563,7 @@ class RosterContacts extends Collection {
         } else if (presence_type === 'unsubscribed' && contact) {
             contact.ackUnsubscribe();
         } else if (presence_type === 'unsubscribe') {
+            if (contact?.get('requesting')) this.cancelContactRequest(contact);
             return;
         } else if (presence_type === 'subscribe') {
             this.handleIncomingSubscription(attrs);

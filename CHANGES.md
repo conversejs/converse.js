@@ -84,6 +84,7 @@
 - Logging out on a trusted device kept the chats open
 - With IndexedDB, all pending changes are written on page leave or logout
 - Clearing the cache could empty the roster on the next login
+- A contact request from a roster contact at "none" is no longer ignored
 - With URL routing, the address bar shows the open chat again after login
 - The info button in the "Query for Groupchats" modal works again
 - The "Add groupchat" modal lacked an address field for some configurations

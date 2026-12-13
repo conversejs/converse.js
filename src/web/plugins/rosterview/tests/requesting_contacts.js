@@ -238,6 +238,36 @@ describe('Requesting Contacts', function () {
     );
 
     it(
+        'on the roster keep their name and groups when accepted',
+        mock.initConverse(converse, [], {}, async function (_converse) {
+            await mock.waitUntilDiscoConfirmed(_converse, _converse.domain, [{ category: 'server', type: 'IM' }]);
+            await mock.waitForRoster(_converse, 'current', 0);
+            await mock.openControlBox(_converse);
+            const { api, roster } = _converse;
+            await new Promise((success) =>
+                roster.create(
+                    {
+                        jid: 'bob@example.org',
+                        nickname: 'Bob',
+                        groups: ['Colleagues'],
+                        subscription: 'none',
+                        requesting: true,
+                    },
+                    { success },
+                ),
+            );
+            const rosterview = document.querySelector('converse-roster');
+            await u.waitUntil(() => rosterview.querySelector('.accept-xmpp-request'));
+
+            rosterview.querySelector('.accept-xmpp-request').click();
+            const modal = api.modal.get('converse-accept-contact-request-modal');
+            await u.waitUntil(() => u.isVisible(modal), 1000);
+            expect(modal.querySelector('input[name="name"]').value).toBe('Bob');
+            await u.waitUntil(() => modal.querySelector('input[name="groups"]')?.value === 'Colleagues');
+        }),
+    );
+
+    it(
         "are persisted even if other contacts' change their presence ",
         mock.initConverse(converse, [], {}, async function (_converse) {
             await mock.openControlBox(_converse);

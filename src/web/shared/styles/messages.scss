@@ -305,6 +305,12 @@
                         fill: var(--secondary-color);
                     }
                 }
+                // Centred on the author's name, which is set larger than the
+                // heading, rather than sitting on its baseline.
+                .chat-msg__bot-badge {
+                    position: relative;
+                    top: -0.07em;
+                }
             }
             &.chat-msg--action {
                 // Inline flow, so that the author, the text and the trailing

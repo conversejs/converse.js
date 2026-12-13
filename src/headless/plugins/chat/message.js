@@ -1,5 +1,6 @@
 import { Strophe } from 'strophe.js';
 import api from '../../shared/api/index.js';
+import { safeSave } from '../../utils/init.js';
 import BaseMessage from '../../shared/message.js';
 
 /**
@@ -29,10 +30,31 @@ class Message extends BaseMessage {
         await api.trigger('messageInitialized', this, { synchronous: true });
     }
 
-    setContact() {
+    async setContact() {
         if (['chat', 'normal'].includes(this.get('type'))) {
-            return this.setModelContact(Strophe.getBareJidFromJid(this.get('from')));
+            await this.setModelContact(Strophe.getBareJidFromJid(this.get('from')));
+            this.watchForBot();
         }
+    }
+
+    /**
+     * Marks this message as coming from a bot once the resource that sent it
+     * advertises itself as one. The mark is kept, so the badge stays after
+     * that resource goes offline.
+     */
+    watchForBot() {
+        const name = Strophe.getResourceFromJid(this.get('from') ?? '');
+        const resources = /** @type {import('../roster/contact').default} */ (this.contact)?.presence?.resources;
+        if (!name || !resources || this.get('sender') !== 'them' || this.get('is_bot')) return;
+
+        const mark = () => {
+            if (!resources.get(name)?.get('is_bot')) return;
+            this.stopListening(resources);
+            safeSave(this, { is_bot: true });
+        };
+        this.stopListening(resources);
+        this.listenTo(resources, 'add change:is_bot', mark);
+        mark();
     }
 
     getDisplayName() {

@@ -143,6 +143,11 @@
                             margin-inline-start: 0.25em;
                         }
                     }
+
+                    .contact-bot-badge {
+                        flex-shrink: 0;
+                        margin-inline-start: 0.35em;
+                    }
                 }
                 &.odd {
                     background-color: #dceac5;

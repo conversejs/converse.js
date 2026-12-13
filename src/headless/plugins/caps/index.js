@@ -46,7 +46,8 @@ converse.plugins.add('converse-caps', {
         api.listen.on('constructedMUCPresence', (_, p) => addCapsNode(p));
 
         // Enrich incoming presence with the sender's advertised XEP-0115 caps,
-        // so the roster handler stores them on the sender's Resource.
+        // and whether they make it a bot, so the roster handler stores them on
+        // the sender's Resource.
         api.listen.on('parsePresence', onParsePresence);
 
         // On session end, reset the send-side optimization state, so the first

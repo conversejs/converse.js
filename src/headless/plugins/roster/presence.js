@@ -26,7 +26,8 @@ class Presence extends Model {
     onResourcesChanged() {
         const hpr = this.getHighestPriorityResource();
         const { presence, show } = hpr?.attributes ?? {};
-        this.save({ presence, show });
+        const is_bot = this.resources.models.some((r) => r.get('is_bot'));
+        this.save({ presence, show, is_bot });
     }
 
     getStatus() {
@@ -89,7 +90,7 @@ class Presence extends Model {
      */
     async reset() {
         await this.resources.clearStore();
-        await this.save({ presence: 'offline', show: undefined }, { promise: true });
+        await this.save({ presence: 'offline', show: undefined, is_bot: false }, { promise: true });
     }
 }
 

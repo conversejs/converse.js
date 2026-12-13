@@ -167,13 +167,68 @@ export function getEntityCaps(jid) {
  * roster handler can persist them on the sender's Resource (see roster
  * `addResource`), where disco later looks them up. An unavailable presence
  * carries no caps and drops the resource (and its caps) on the roster side.
+ *
+ * If the caps are cached, it also adds whether the sender is a bot. Otherwise,
+ * for a roster contact, it looks them up and marks the resource afterwards.
  * @param {Element} stanza
  * @param {import('../roster/types').PresenceAttributes} attrs
  * @returns {import('../roster/types').PresenceAttributes}
  */
 export function onParsePresence(stanza, attrs) {
     const caps = getCapsAttrs(stanza);
-    return caps ? { ...attrs, caps } : attrs;
+    if (!caps) return attrs;
+
+    // Synchronous, so that a presence with caps is never overtaken by a later
+    // one without.
+    const cache = _converse.state.caps_cache;
+    const cached = cache?.getCachedInfo(caps.hash, caps.ver);
+    if (cached) return { ...attrs, caps, is_bot: isBot(cached.get('identities')) };
+
+    if (cache && _converse.state.roster?.get(attrs.bare_jid)) {
+        cache.lookup(attrs.from, caps).then((info) => info && markBots(info));
+    }
+    return { ...attrs, caps };
+}
+
+/**
+ * Whether the disco identities include `client/bot`, which a bot such as
+ * the Converse daemon advertises. Self-declared, so only good as a label.
+ * @param {import('../disco/types').DiscoIdentity[]} [identities]
+ * @returns {boolean}
+ */
+function isBot(identities = []) {
+    return identities.some((i) => i.category === 'client' && i.type === 'bot');
+}
+
+/**
+ * Sets `is_bot` on every online resource that advertised the given caps.
+ * @param {import('./model').default} info
+ */
+function markBots(info) {
+    const is_bot = isBot(info.get('identities'));
+    for (const presence of _converse.state.presences?.models ?? []) {
+        for (const resource of presence.resources.models) {
+            const c = /** @type {import('./types').CapsAttributes|undefined} */ (resource.get('caps'));
+            if (c?.hash === info.get('hash') && c?.ver === info.get('ver') && resource.get('is_bot') !== is_bot) {
+                resource.save({ is_bot });
+            }
+        }
+    }
+}
+
+/**
+ * Asks `jid` for the disco#info behind the caps it advertised (XEP-0115 § 6.2),
+ * and returns it if it hashes to the advertised `ver`. Rejects if no answer came.
+ * @param {string} jid - The full JID that advertised the caps
+ * @param {import('./types').CapsAttributes} caps
+ * @returns {Promise<import('./types').CapsInfoData|undefined>}
+ */
+export async function queryCapsInfo(jid, { hash, node, ver }) {
+    const info = parseDiscoInfoForCaps(await _converse.api.disco.info(jid, `${node}#${ver}`));
+    if (await verifyCaps(info, hash, ver)) return info;
+
+    log.debug(`caps: not caching unverified capabilities for ${jid} (${hash}/${ver})`);
+    return undefined;
 }
 
 /**
@@ -211,24 +266,30 @@ export function parseDiscoInfoForCaps(stanza) {
  * that disco can skip or scope its network query. Returns `null` if the entity
  * advertised no caps.
  * @param {import('../disco/entity').default} entity
- * @returns {import('../disco/types').DiscoInfoLookup|null}
+ * @returns {import('../disco/types').DiscoInfoLookup|null|Promise<import('../disco/types').DiscoInfoLookup>}
  */
 export function onDiscoEntityInfoRequested(entity) {
     const caps = getEntityCaps(entity.get('jid'));
     if (!caps) return null;
 
-    const cached = _converse.state.caps_cache?.getCachedInfo(caps.hash, caps.ver);
-    return {
+    const cache = _converse.state.caps_cache;
+    /** @param {import('./model').default} [info] */
+    const answer = (info) => ({
         // The caps query node (XEP-0115 § 6.2); disco treats it as opaque.
         node: `${caps.node}#${caps.ver}`,
-        info: cached
+        info: info
             ? {
-                  identities: cached.get('identities'),
-                  features: cached.get('features'),
-                  dataforms: cached.get('dataforms'),
+                  identities: info.get('identities'),
+                  features: info.get('features'),
+                  dataforms: info.get('dataforms'),
               }
             : null,
-    };
+    });
+
+    // Wait for a lookup of the same caps already under way, rather than send
+    // a second query. Otherwise answer at once, so that disco isn't held up.
+    const pending = cache?.pending.get(`${caps.hash}/${caps.ver}`);
+    return pending ? pending.then(answer) : answer(cache?.getCachedInfo(caps.hash, caps.ver));
 }
 
 /**

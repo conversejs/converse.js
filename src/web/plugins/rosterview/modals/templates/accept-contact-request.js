@@ -19,7 +19,7 @@ export default (el) => {
                 <input
                     type="text"
                     name="name"
-                    value="${el.contact.vcard?.get('fullname') || ''}"
+                    value="${el.contact.get('nickname') || el.contact.vcard?.get('fullname') || ''}"
                     class="form-control"
                 />
             </div>
@@ -31,6 +31,7 @@ export default (el) => {
                 <converse-autocomplete
                     .list=${getGroupsAutoCompleteList()}
                     name="groups"
+                    value="${(el.contact.get('groups') ?? []).join(', ')}"
                     .suffix=""
                 ></converse-autocomplete>
             </div>

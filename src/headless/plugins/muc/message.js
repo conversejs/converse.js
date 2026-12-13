@@ -31,6 +31,15 @@ class MUCMessage extends BaseMessage {
     }
 
     /**
+     * Whether the sender advertises itself as a bot. Self-declared, so only
+     * good as a label.
+     * @returns {boolean}
+     */
+    isFromBot() {
+        return !!this.occupant?.get('is_bot');
+    }
+
+    /**
      * Determines whether this message may be moderated,
      * based on configuration settings and server support.
      * @method _converse.ChatRoomMessages#mayBeModerated

@@ -111,6 +111,18 @@ export default (el) => {
                                       ${username}
                                   </button>
                               </span>
+                              ${
+                                  el.model.isFromBot()
+                                      ? html`<converse-icon
+                                            class="fa fa-robot chat-msg__bot-badge"
+                                            title="${__('Bot')}"
+                                            aria-label="${__('Bot')}"
+                                            role="img"
+                                            color="var(--subdued-color)"
+                                            size="1.1em"
+                                        ></converse-icon>`
+                                      : ''
+                              }
                               ${hats.map((h) => html`<span class="badge badge-secondary">${h.title}</span>`)}
 
                               <converse-time timestamp="${display_time}" class="chat-msg__time"></converse-time>

@@ -29,10 +29,28 @@ class Message extends BaseMessage {
         await api.trigger('messageInitialized', this, { synchronous: true });
     }
 
-    setContact() {
+    async setContact() {
         if (['chat', 'normal'].includes(this.get('type'))) {
-            return this.setModelContact(Strophe.getBareJidFromJid(this.get('from')));
+            await this.setModelContact(Strophe.getBareJidFromJid(this.get('from')));
+            if (this.contact) {
+                // Whether the sender is a bot depends on the contact's presence.
+                this.stopListening(this.contact, 'presence:change');
+                this.listenTo(this.contact, 'presence:change', () => this.trigger('contact:change'));
+            }
         }
+    }
+
+    /**
+     * Whether the resource that sent this message advertises itself as a bot.
+     * Self-declared, so only good as a label.
+     * @returns {boolean}
+     */
+    isFromBot() {
+        const resource = Strophe.getResourceFromJid(this.get('from') ?? '');
+        if (!resource) return false;
+
+        const presence = /** @type {import('../roster/contact').default} */ (this.contact)?.presence;
+        return !!presence?.resources?.get(resource)?.get('is_bot');
     }
 
     getDisplayName() {

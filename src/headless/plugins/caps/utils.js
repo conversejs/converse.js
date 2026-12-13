@@ -175,16 +175,43 @@ export function getEntityCaps(jid) {
  * @returns {import('../roster/types').PresenceAttributes}
  */
 export function onParsePresence(stanza, attrs) {
+    return addCaps(stanza, attrs, !!_converse.state.roster?.get(attrs.bare_jid));
+}
+
+/**
+ * Handler for the `parseMUCPresence` hook, which does for a groupchat occupant
+ * what {@link onParsePresence} does for a roster contact. The lookup goes to
+ * the occupant's JID in the room.
+ * @param {Element} stanza
+ * @param {import('../muc/types').MUCPresenceAttributes} attrs
+ * @returns {import('../muc/types').MUCPresenceAttributes}
+ */
+export function onParseMUCPresence(stanza, attrs) {
+    return addCaps(stanza, attrs, true);
+}
+
+/**
+ * Adds the caps that the presence advertises to its parsed attributes, and,
+ * if they're cached, whether the sender is a bot. Otherwise, if `lookup` is
+ * true, it looks them up and marks the sender afterwards (see {@link markBots}).
+ *
+ * Synchronous, so that a presence with caps is never overtaken by a later one
+ * without.
+ * @template {{ from: string }} T
+ * @param {Element} stanza
+ * @param {T} attrs
+ * @param {boolean} lookup
+ * @returns {T}
+ */
+function addCaps(stanza, attrs, lookup) {
     const caps = getCapsAttrs(stanza);
     if (!caps) return attrs;
 
-    // Synchronous, so that a presence with caps is never overtaken by a later
-    // one without.
     const cache = _converse.state.caps_cache;
     const cached = cache?.getCachedInfo(caps.hash, caps.ver);
     if (cached) return { ...attrs, caps, is_bot: isBot(cached.get('identities')) };
 
-    if (cache && _converse.state.roster?.get(attrs.bare_jid)) {
+    if (cache && lookup) {
         cache.lookup(attrs.from, caps).then((info) => info && markBots(info));
     }
     return { ...attrs, caps };
@@ -201,17 +228,20 @@ function isBot(identities = []) {
 }
 
 /**
- * Sets `is_bot` on every online resource that advertised the given caps.
+ * Sets `is_bot` on every roster resource and groupchat occupant that
+ * advertised the given caps.
  * @param {import('./model').default} info
  */
 function markBots(info) {
     const is_bot = isBot(info.get('identities'));
-    for (const presence of _converse.state.presences?.models ?? []) {
-        for (const resource of presence.resources.models) {
-            const c = /** @type {import('./types').CapsAttributes|undefined} */ (resource.get('caps'));
-            if (c?.hash === info.get('hash') && c?.ver === info.get('ver') && resource.get('is_bot') !== is_bot) {
-                resource.save({ is_bot });
-            }
+    const models = [
+        ...(_converse.state.presences?.models ?? []).flatMap((p) => p.resources.models),
+        ...(_converse.state.chatboxes?.models ?? []).flatMap((c) => c.occupants?.models ?? []),
+    ];
+    for (const model of models) {
+        const c = /** @type {import('./types').CapsAttributes|undefined} */ (model.get('caps'));
+        if (c?.hash === info.get('hash') && c?.ver === info.get('ver') && model.get('is_bot') !== is_bot) {
+            model.save({ is_bot });
         }
     }
 }

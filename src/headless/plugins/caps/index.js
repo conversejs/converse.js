@@ -11,6 +11,7 @@ import {
     detectCapsOptimizationSupport,
     onDiscoEntityInfoReceived,
     onDiscoEntityInfoRequested,
+    onParseMUCPresence,
     onParsePresence,
 } from './utils.js';
 
@@ -49,6 +50,7 @@ converse.plugins.add('converse-caps', {
         // and whether they make it a bot, so the roster handler stores them on
         // the sender's Resource.
         api.listen.on('parsePresence', onParsePresence);
+        api.listen.on('parseMUCPresence', onParseMUCPresence);
 
         // On session end, reset the send-side optimization state, so the first
         // presence of the next session re-advertises our `<c/>` (XEP-0115 § 8.4).

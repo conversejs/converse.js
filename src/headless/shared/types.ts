@@ -345,6 +345,7 @@ export type MessageAttributes = EncryptionAttrs &
         message?: string; // Used with info and error messages
         fullname: string; // The full name of the sender
         is_archived: boolean; //  Is this message from a XEP-0313 MAM archive?
+        is_bot?: boolean; // Did the sender advertise the client/bot identity?
         is_carbon: boolean; // Is this message a XEP-0280 Carbon?
         is_delayed: boolean; // Was delivery of this message was delayed as per XEP-0203?
         is_encrypted: boolean; //  Is this message XEP-0384  encrypted?

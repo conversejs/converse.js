@@ -196,7 +196,13 @@ export async function startDaemon({
             // Headless sends the join while it's still creating the room, and
             // a room it doesn't have yet would ignore being let in.
             const { chatboxes } = _converse.state;
-            await u.waitUntil(() => chatboxes.get(room));
+            const model = await u.waitUntil(() => chatboxes.get(room)?.session && chatboxes.get(room));
+            // Listened for rather than polled, as the daemon may leave again at once.
+            const entered = new Promise((resolve) => {
+                const check = () => model.isEntered() && resolve();
+                model.session.on('change:connection_status', check);
+                check();
+            });
             receive(stx`
                 <presence xmlns="jabber:client" from="${room}/${given}" to="${JID}">
                     <x xmlns="http://jabber.org/protocol/muc#user">
@@ -205,8 +211,7 @@ export async function startDaemon({
                         ${given === nick ? '' : stx`<status code="210"/>`}
                     </x>
                 </presence>`);
-            const model = await api.rooms.get(room);
-            await u.waitUntil(() => model.isEntered());
+            await entered;
         },
         /**
          * Turns down the daemon's join of a room, by default as one it's banned from.

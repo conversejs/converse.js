@@ -711,6 +711,30 @@ describe('A roster contact', function () {
     );
 
     it(
+        'is no longer a bot once its resource advertises caps that are not known to be a bot',
+        mock.initConverse(converse, [], {}, async (_converse) => {
+            await mock.waitForRoster(_converse, 'current');
+            await _converse.api.waitUntil('capsInitialized');
+            _converse.state.caps_cache.store({ hash: 'sha-1', node, ver }, info);
+
+            receivePresence(_converse, `${jid(5)}/daemon`);
+            const presence = await u.waitUntil(() => _converse.state.presences.get(jid(5)));
+            await u.waitUntil(() => presence.get('is_bot') === true);
+
+            _converse.api.connection.get()._dataRecv(
+                mock.createRequest(
+                    _converse,
+                    stx`<presence xmlns="jabber:client" to="romeo@montague.lit/orchard" from="${jid(5)}/daemon">
+                        <c xmlns="http://jabber.org/protocol/caps" hash="sha-1" node="${node}" ver="uncached"/>
+                    </presence>`,
+                ),
+            );
+            await u.waitUntil(() => presence.get('is_bot') === false);
+            expect(presence.resources.get('daemon').get('is_bot')).toBe(false);
+        }),
+    );
+
+    it(
         'is found to be a bot with one disco#info query per verification hash',
         mock.initConverse(converse, [], {}, async (_converse) => {
             await mock.waitForRoster(_converse, 'current');

@@ -24,6 +24,10 @@ const NICK = option(
     'The nickname to use there (default: the config\'s "nick", the consumer name or, acting as you, your JID\'s local part)',
 );
 
+// Setting rooms up is the owner's to do, so these always ask for full access,
+// as resend does, whatever access the config gives the CLI.
+const FULL = { access: /** @type {const} */ ('full') };
+
 /** The options that say how a room is to be set up, which `rooms create` and `rooms config set` share. */
 const SETUP_OPTIONS = [
     option(
@@ -226,7 +230,7 @@ const showKept = (kept, would = false) =>
 async function create(ctx, room, { settings, affiliations }) {
     const { options, out } = ctx;
     /** @type {import('@converse/daemon/types').RoomCreated} */
-    const result = await request(ctx, 'rooms.create', { room, nick: options.nick, settings, affiliations });
+    const result = await request(ctx, 'rooms.create', { room, nick: options.nick, settings, affiliations }, FULL);
     if (options.json) {
         out(formatJSON(result));
     } else if (result.created) {
@@ -330,7 +334,7 @@ export const ROOMS_COMMANDS = {
             const { options, out } = ctx;
             const room = takeOne(ctx, 'room');
             /** @type {import('@converse/daemon/types').RoomConfig} */
-            const config = await request(ctx, 'rooms.config', { room });
+            const config = await request(ctx, 'rooms.config', { room }, FULL);
             if (options.json) {
                 out(formatJSON(config));
                 return EXIT.OK;
@@ -386,7 +390,7 @@ export const ROOMS_COMMANDS = {
             if (!params.dry_run && Object.keys(affiliations).length && atTerminal(ctx)) {
                 // A ban the spec would lift is lifted only if the user says so.
                 /** @type {import('@converse/daemon/types').RoomConfigured} */
-                const preview = await request(ctx, 'rooms.configure', { ...params, unban, dry_run: true });
+                const preview = await request(ctx, 'rooms.configure', { ...params, unban, dry_run: true }, FULL);
                 const banned = preview.kept.filter((k) => k.affiliation === 'outcast');
                 const listed = banned.map((k) => `${token(k.jid)} (as ${k.asked})`).join(', ');
                 if (
@@ -397,7 +401,7 @@ export const ROOMS_COMMANDS = {
                 }
             }
             /** @type {import('@converse/daemon/types').RoomConfigured} */
-            const result = await request(ctx, 'rooms.configure', { ...params, unban });
+            const result = await request(ctx, 'rooms.configure', { ...params, unban }, FULL);
             if (options.json) {
                 out(formatJSON(result));
                 return EXIT.OK;
@@ -411,6 +415,27 @@ export const ROOMS_COMMANDS = {
             out(showGrants(result.affiliations, would));
             out(showKept(result.kept, would));
             if (!result.changes.length && !result.affiliations.length) out(`Nothing to change in ${result.room}.\n`);
+            return EXIT.OK;
+        },
+    },
+    'rooms destroy': {
+        summary: 'Destroy a room you own',
+        description:
+            'Destroy a room you own, telling whoever is in it, with the reason if given, and forget it, ' +
+            "so a restart won't try to rejoin it. You needn't be in it. Needs full access, and owner of the room.",
+        args: [ROOM],
+        options: [option('reason', '<text>', 'Why it is destroyed, for those in it')],
+        exits: [EXIT.NOT_FOUND, EXIT.FORBIDDEN],
+        examples: [
+            'converse rooms destroy review-42@conference.example.org',
+            'converse rooms destroy review-42@conference.example.org --reason "Review done"',
+        ],
+        async run(ctx) {
+            const { options, out } = ctx;
+            const room = takeOne(ctx, 'room');
+            /** @type {{ room: string }} */
+            const result = await request(ctx, 'rooms.destroy', { room, reason: options.reason }, FULL);
+            out(options.json ? formatJSON(result) : `Destroyed ${result.room}.\n`);
             return EXIT.OK;
         },
     },

@@ -50,6 +50,7 @@ const METHOD_ACCESS = {
     'rooms.config': 'full',
     'rooms.configure': 'full',
     'rooms.create': 'full',
+    'rooms.destroy': 'full',
     'rooms.discover': 'restricted',
     'rooms.join': 'restricted',
     'rooms.leave': 'restricted',

@@ -791,6 +791,28 @@ export function roomMethods({ config, policy, store, passwords, joining }) {
         },
 
         /**
+         * Destroys a room we own (XEP-0045 § 10.9), and forgets it, so that a
+         * restart doesn't try to rejoin it. Its occupants are told, with the
+         * reason, if given. We needn't be in it.
+         * @param {Object} params
+         * @param {string} params.room - The room's JID, or the name of one we know
+         * @param {string} [params.reason] - Why it's destroyed
+         * @returns {Promise<{ room: string }>}
+         */
+        async 'rooms.destroy'({ room, reason }) {
+            const jid = await resolveRoomJID(room, 'room');
+            if (reason !== undefined && typeof reason !== 'string') {
+                throw new RPCError(ERRORS.INVALID_PARAMS, '"reason" must be a string.');
+            }
+            requireConnected('nothing was destroyed');
+            await askRoom(jid, 'destroy it', () => api.rooms.destroy(jid, { reason: reason?.trim() || undefined }));
+            store.remove(jid);
+            const model = await getRoom(jid);
+            if (model && !joining.has(jid)) await forgetAfterJoin(model);
+            return { room: jid };
+        },
+
+        /**
          * Leaves a room, and forgets it, so that a restart doesn't rejoin it.
          * A room we're meant to be in but aren't, because it wouldn't let us
          * back in or we haven't rejoined it yet, is forgotten all the same.

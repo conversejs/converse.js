@@ -173,6 +173,21 @@ describe('Creating and configuring rooms on a real Prosody', () => {
         ).rejects.toMatchObject({ code: ERRORS.FORBIDDEN });
     });
 
+    it('destroys a room it owns, and forgets it, but not one it does not own', async () => {
+        const doomed = newRoom('doomed');
+        await romeo.requestFull('rooms.create', { room: doomed, settings: AGENTS_ROOM });
+        await expect(juliet.requestFull('rooms.destroy', { room: doomed })).rejects.toMatchObject({
+            code: ERRORS.FORBIDDEN,
+        });
+        await expect(romeo.requestRestricted('rooms.destroy', { room: doomed })).rejects.toMatchObject({
+            code: ERRORS.ACCESS_DENIED,
+        });
+        expect(await romeo.requestFull('rooms.destroy', { room: doomed, reason: 'Done' })).toEqual({ room: doomed });
+        expect(await listed(doomed)).toBe(false);
+        const conversations = (await romeo.request('conversations.list', {})).conversations ?? [];
+        expect(conversations.some((c) => c.jid === doomed)).toBe(false);
+    });
+
     it('takes neither from restricted access', async () => {
         await expect(romeo.requestRestricted('rooms.create', { room: newRoom('restricted') })).rejects.toMatchObject({
             code: ERRORS.ACCESS_DENIED,

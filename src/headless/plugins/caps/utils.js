@@ -192,8 +192,9 @@ export function onParseMUCPresence(stanza, attrs) {
 
 /**
  * Adds the caps that the presence advertises to its parsed attributes, and,
- * if they're cached, whether the sender is a bot. Otherwise, if `lookup` is
- * true, it looks them up and marks the sender afterwards (see {@link markBots}).
+ * if they're cached, whether the sender is a bot. Otherwise the sender counts
+ * as no bot, and if `lookup` is true, it looks the caps up and marks the sender
+ * afterwards (see {@link markBots}).
  *
  * Synchronous, so that a presence with caps is never overtaken by a later one
  * without.
@@ -205,7 +206,7 @@ export function onParseMUCPresence(stanza, attrs) {
  */
 function addCaps(stanza, attrs, lookup) {
     const caps = getCapsAttrs(stanza);
-    if (!caps) return attrs;
+    if (!caps) return { ...attrs, is_bot: false };
 
     const cache = _converse.state.caps_cache;
     const cached = cache?.getCachedInfo(caps.hash, caps.ver);
@@ -214,7 +215,7 @@ function addCaps(stanza, attrs, lookup) {
     if (cache && lookup) {
         cache.lookup(attrs.from, caps).then((info) => info && markBots(info));
     }
-    return { ...attrs, caps };
+    return { ...attrs, caps, is_bot: false };
 }
 
 /**

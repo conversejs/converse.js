@@ -245,6 +245,15 @@ describe('The account configuration', () => {
         expect(() => loadConfig(env)).toThrow('"policy.rate_limit.overall" in');
     });
 
+    it('takes a room name ending in "*" on policy.rooms, but no "*" anywhere else', async () => {
+        await writeConfig({ jid: 'romeo@montague.lit', policy: { rooms: ['Agents-*@Conference.montague.lit'] } });
+        expect(loadConfig(env).policy.rooms).toEqual(['agents-*@conference.montague.lit']);
+        for (const entry of ['a*b@conference.montague.lit', 'agents@*.montague.lit', 'agents-**@conference.montague.lit']) {
+            await writeConfig({ jid: 'romeo@montague.lit', policy: { rooms: [entry] } });
+            expect(() => loadConfig(env)).toThrow('"policy.rooms" in');
+        }
+    });
+
     it("names the socket after a hash of the account's name when the name would make its path too long", async () => {
         const name = 'r'.repeat(64);
         await fs.writeFile(

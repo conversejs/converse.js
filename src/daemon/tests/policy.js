@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import { afterEach, describe, expect, it } from 'vitest';
 import { BENVOLIO } from './account.js';
 import { startDaemon } from './harness.js';
+import { roomListed } from '../policy.js';
 
 const JULIET = 'juliet@capulet.lit';
 const MERCUTIO = 'mercutio@montague.lit';
@@ -187,5 +188,22 @@ describe('The send policy', () => {
             [TYBALT, 'refused'],
             [MERCUTIO, 'sent'],
         ]);
+    });
+});
+
+describe('roomListed', () => {
+    const rooms = ['hall@conference.montague.lit', 'agents-*@conference.montague.lit'];
+
+    it('lists a room by its JID, in any case', () => {
+        expect(roomListed(rooms, 'Hall@conference.montague.lit')).toBe(true);
+        expect(roomListed(rooms, 'hallway@conference.montague.lit')).toBe(false);
+    });
+
+    it('lists every room on the service whose name starts with the prefix of an entry ending in "*"', () => {
+        expect(roomListed(rooms, 'agents-tab-1-tab-2@conference.montague.lit')).toBe(true);
+        expect(roomListed(rooms, 'agents-@conference.montague.lit')).toBe(true);
+        expect(roomListed(rooms, 'agents@conference.montague.lit')).toBe(false);
+        expect(roomListed(rooms, 'agents-x@conference.capulet.lit')).toBe(false);
+        expect(roomListed(rooms, 'agents-x@sub.conference.montague.lit')).toBe(false);
     });
 });

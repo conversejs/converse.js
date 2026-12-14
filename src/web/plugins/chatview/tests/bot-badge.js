@@ -50,6 +50,14 @@ describe('A message from a bot', function () {
             await u.waitUntil(() => bot_msg.querySelector('.chat-msg__bot-badge'));
             expect(human_msg.querySelector('.chat-msg__author')).not.toBe(null);
             expect(human_msg.querySelector('.chat-msg__bot-badge')).toBe(null);
+
+            // The badge stays once the bot has gone offline.
+            send(
+                stx`<presence xmlns="jabber:client" to="romeo@montague.lit/orchard" from="${jid}/agent" type="unavailable"/>`,
+            );
+            await u.waitUntil(() => !_converse.state.presences.get(jid).resources.get('agent'));
+            await view.querySelector('converse-chat-message')?.updateComplete;
+            expect(bot_msg.querySelector('.chat-msg__bot-badge')).not.toBe(null);
         }),
     );
 });

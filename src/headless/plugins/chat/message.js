@@ -1,5 +1,6 @@
 import { Strophe } from 'strophe.js';
 import api from '../../shared/api/index.js';
+import { safeSave } from '../../utils/init.js';
 import BaseMessage from '../../shared/message.js';
 
 /**
@@ -32,25 +33,28 @@ class Message extends BaseMessage {
     async setContact() {
         if (['chat', 'normal'].includes(this.get('type'))) {
             await this.setModelContact(Strophe.getBareJidFromJid(this.get('from')));
-            if (this.contact) {
-                // Whether the sender is a bot depends on the contact's presence.
-                this.stopListening(this.contact, 'presence:change');
-                this.listenTo(this.contact, 'presence:change', () => this.trigger('contact:change'));
-            }
+            this.watchForBot();
         }
     }
 
     /**
-     * Whether the resource that sent this message advertises itself as a bot.
-     * Self-declared, so only good as a label.
-     * @returns {boolean}
+     * Marks this message as coming from a bot once the resource that sent it
+     * advertises itself as one. The mark is kept, so the badge stays after
+     * that resource goes offline.
      */
-    isFromBot() {
-        const resource = Strophe.getResourceFromJid(this.get('from') ?? '');
-        if (!resource) return false;
+    watchForBot() {
+        const name = Strophe.getResourceFromJid(this.get('from') ?? '');
+        const resources = /** @type {import('../roster/contact').default} */ (this.contact)?.presence?.resources;
+        if (!name || !resources || this.get('sender') !== 'them' || this.get('is_bot')) return;
 
-        const presence = /** @type {import('../roster/contact').default} */ (this.contact)?.presence;
-        return !!presence?.resources?.get(resource)?.get('is_bot');
+        const mark = () => {
+            if (!resources.get(name)?.get('is_bot')) return;
+            this.stopListening(resources);
+            safeSave(this, { is_bot: true });
+        };
+        this.stopListening(resources);
+        this.listenTo(resources, 'add change:is_bot', mark);
+        mark();
     }
 
     getDisplayName() {

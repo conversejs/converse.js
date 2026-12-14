@@ -52,6 +52,14 @@ describe('A message from a bot', function () {
             await u.waitUntil(() => bot_msg.querySelector('.chat-msg__bot-badge'));
             expect(human_msg.querySelector('.chat-msg__author')).not.toBe(null);
             expect(human_msg.querySelector('.chat-msg__bot-badge')).toBe(null);
+
+            // The badge stays once the bot has left.
+            send(stx`<presence xmlns="jabber:client" to="romeo@montague.lit/orchard" from="${muc_jid}/agent" type="unavailable">
+                <x xmlns="http://jabber.org/protocol/muc#user"><item affiliation="none" role="none"/></x>
+            </presence>`);
+            await u.waitUntil(() => !model.occupants.findWhere({ nick: 'agent' }));
+            await view.querySelector('converse-chat-message')?.updateComplete;
+            expect(bot_msg.querySelector('.chat-msg__bot-badge')).not.toBe(null);
         }),
     );
 });

@@ -82,6 +82,7 @@ export default (el) => {
     const num_unread = getUnreadMsgsDisplay(el.model);
     const display_name = el.model.getDisplayName({ context: 'roster' });
     const jid = el.model.get('jid');
+    const is_bot = el.model.presence?.get('is_bot');
     const i18n_chat = is_self
         ? __('Click to chat with yourself')
         : __('Click to chat with %1$s (XMPP address: %2$s)', display_name, jid);
@@ -122,6 +123,17 @@ export default (el) => {
             </span>
             ${num_unread ? html`<span class="msgs-indicator badge">${num_unread}</span>` : ''}
             <span class="contact-name contact-name--${show} ${num_unread ? 'unread-msgs' : ''}">${display_name}</span>
+            ${
+                is_bot
+                    ? html`<converse-icon
+                          class="fa fa-robot contact-bot-badge"
+                          title="${__('Bot')}"
+                          aria-label="${__('Bot')}"
+                          color="var(--subdued-color)"
+                          size="1.3em"
+                      ></converse-icon>`
+                    : ''
+            }
         </a>
         <span class="contact-actions">
             <converse-dropdown class="btn-group dropstart list-item-action" .items=${btns}></converse-dropdown>

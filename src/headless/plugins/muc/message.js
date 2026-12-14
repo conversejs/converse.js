@@ -1,5 +1,6 @@
 import { Strophe } from 'strophe.js';
 import api from '../../shared/api/index.js';
+import { safeSave } from '../../utils/init.js';
 import BaseMessage from '../../shared/message.js';
 
 class MUCMessage extends BaseMessage {
@@ -157,6 +158,11 @@ class MUCMessage extends BaseMessage {
         ) {
             this.save('from_real_jid', occupant_jid);
         }
+
+        // Kept on the message, so that the badge stays after the occupant leaves.
+        const markBot = () => this.occupant?.get('is_bot') && !this.get('is_bot') && safeSave(this, { is_bot: true });
+        markBot();
+        this.listenTo(this.occupant, 'change:is_bot', markBot);
 
         this.trigger('occupant:add');
         this.listenTo(this.occupant, 'change', (changed) => this.trigger('occupant:change', changed));

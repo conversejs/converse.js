@@ -1578,3 +1578,44 @@ describe('The Contacts Roster', function () {
         );
     });
 });
+
+describe('A roster contact', function () {
+    it(
+        'shows a bot badge while a resource advertising the client/bot identity is online',
+        mock.initConverse(converse, [], {}, async function (_converse) {
+            const { api } = _converse;
+            await mock.waitForRoster(_converse, 'current');
+            await mock.openControlBox(_converse);
+            await api.waitUntil('capsInitialized');
+
+            const node = 'https://conversejs.org/daemon';
+            const ver = 'WqGDXqJrmS8Zl0YG/Hec9mVgZAw=';
+            _converse.state.caps_cache.store(
+                { hash: 'sha-1', node, ver },
+                {
+                    identities: [{ category: 'client', type: 'bot', name: 'conversed', lang: '' }],
+                    features: ['http://jabber.org/protocol/caps', 'http://jabber.org/protocol/disco#info'],
+                    dataforms: [],
+                },
+            );
+
+            const jid = mock.cur_names[0].replace(/ /g, '.').toLowerCase() + '@montague.lit';
+            const el = await u.waitUntil(() =>
+                document.querySelector(`converse-roster-contact a.open-chat[data-jid="${jid}"]`),
+            );
+            expect(el.querySelector('.contact-bot-badge')).toBe(null);
+
+            const send = (stanza) => api.connection.get()._dataRecv(mock.createRequest(_converse, stanza));
+            send(stx`<presence xmlns="jabber:client" to="romeo@montague.lit/orchard" from="${jid}/daemon">
+                <c xmlns="http://jabber.org/protocol/caps" hash="sha-1" node="${node}" ver="${ver}"/>
+            </presence>`);
+            const badge = await u.waitUntil(() => el.querySelector('.contact-bot-badge'));
+            expect(badge.getAttribute('title')).toBe('Bot');
+
+            send(
+                stx`<presence xmlns="jabber:client" to="romeo@montague.lit/orchard" from="${jid}/daemon" type="unavailable"/>`,
+            );
+            await u.waitUntil(() => !el.querySelector('.contact-bot-badge'));
+        }),
+    );
+});

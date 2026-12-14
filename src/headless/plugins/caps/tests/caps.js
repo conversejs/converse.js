@@ -624,26 +624,183 @@ describe('XEP-0115 disco integration', function () {
             );
             await waitForCaps(_converse, full_jid);
 
+            // The query sent on presence is answered, but doesn't verify, so
+            // disco asks again for itself.
             api.disco.entities.get(full_jid, true);
-            const iq = await waitForDiscoInfoQuery(_converse, full_jid);
-            const id = connection.IQ_ids[connection.IQ_stanzas.indexOf(iq)];
-            connection._dataRecv(
-                mock.createRequest(
-                    _converse,
-                    stx`
-                <iq xmlns="jabber:client" type="result" from="${full_jid}" to="romeo@montague.lit/orchard" id="${id}">
-                    <query xmlns="http://jabber.org/protocol/disco#info" node="${node}#${ver}">
-                        <identity category="client" type="pc" name="Exodus 0.9.1"/>
-                        <feature var="http://jabber.org/protocol/muc"/>
-                    </query>
-                </iq>`,
-                ),
-            );
+            const sel = `iq[to="${full_jid}"] query[xmlns="http://jabber.org/protocol/disco#info"]`;
+            const queries = () => connection.IQ_stanzas.filter((iq) => sizzle(sel, iq).length);
+            for (const n of [1, 2]) {
+                await u.waitUntil(() => queries().length >= n);
+                const id = connection.IQ_ids[connection.IQ_stanzas.indexOf(queries()[n - 1])];
+                connection._dataRecv(
+                    mock.createRequest(
+                        _converse,
+                        stx`
+                    <iq xmlns="jabber:client" type="result" from="${full_jid}" to="romeo@montague.lit/orchard" id="${id}">
+                        <query xmlns="http://jabber.org/protocol/disco#info" node="${node}#${ver}">
+                            <identity category="client" type="pc" name="Exodus 0.9.1"/>
+                            <feature var="http://jabber.org/protocol/muc"/>
+                        </query>
+                    </iq>`,
+                    ),
+                );
+            }
 
             // The live result is still usable for this JID...
             expect(await api.disco.supports('http://jabber.org/protocol/muc', full_jid)).toBe(true);
             // ...but the unverified ver is never cached.
             expect(_converse.state.caps_cache.getCachedInfo('sha-1', ver)).toBeUndefined();
+
+            // Nor is it asked about again.
+            connection._dataRecv(
+                mock.createRequest(
+                    _converse,
+                    stx`
+                <presence xmlns="jabber:client" to="romeo@montague.lit/orchard" from="${full_jid}">
+                    <status>again</status>
+                    <c xmlns="http://jabber.org/protocol/caps" hash="sha-1" node="${node}" ver="${ver}"/>
+                </presence>`,
+                ),
+            );
+            const presence = _converse.state.presences.get(contact_jid);
+            await u.waitUntil(() => presence.resources.get('spoofed').get('status') === 'again');
+            await new Promise((resolve) => setTimeout(resolve, 50));
+            expect(queries().length).toBe(2);
+        }),
+    );
+});
+
+describe('A roster contact', function () {
+    const node = 'https://conversejs.org/daemon';
+    const ver = 'WqGDXqJrmS8Zl0YG/Hec9mVgZAw=';
+    const info = {
+        identities: [{ category: 'client', type: 'bot', name: 'conversed', lang: '' }],
+        features: ['http://jabber.org/protocol/caps', 'http://jabber.org/protocol/disco#info'],
+        dataforms: [],
+    };
+    const jid = (i) => mock.cur_names[i].replace(/ /g, '.').toLowerCase() + '@montague.lit';
+
+    /**
+     * @param {any} _converse
+     * @param {string} from
+     * @param {boolean} [available]
+     */
+    function receivePresence(_converse, from, available = true) {
+        const stanza = available
+            ? stx`<presence xmlns="jabber:client" to="romeo@montague.lit/orchard" from="${from}">
+                  <c xmlns="http://jabber.org/protocol/caps" hash="sha-1" node="${node}" ver="${ver}"/>
+              </presence>`
+            : stx`<presence xmlns="jabber:client" to="romeo@montague.lit/orchard" from="${from}" type="unavailable"/>`;
+        _converse.api.connection.get()._dataRecv(mock.createRequest(_converse, stanza));
+    }
+
+    it(
+        'is a bot while a resource advertising the client/bot identity is online',
+        mock.initConverse(converse, [], {}, async (_converse) => {
+            await mock.waitForRoster(_converse, 'current');
+            await _converse.api.waitUntil('capsInitialized');
+            _converse.state.caps_cache.store({ hash: 'sha-1', node, ver }, info);
+
+            receivePresence(_converse, `${jid(5)}/daemon`);
+            const presence = await u.waitUntil(() => _converse.state.presences.get(jid(5)));
+            await u.waitUntil(() => presence.get('is_bot') === true);
+
+            receivePresence(_converse, `${jid(5)}/daemon`, false);
+            await u.waitUntil(() => presence.get('is_bot') === false);
+        }),
+    );
+
+    it(
+        'is no longer a bot once its resource advertises caps that are not known to be a bot',
+        mock.initConverse(converse, [], {}, async (_converse) => {
+            await mock.waitForRoster(_converse, 'current');
+            await _converse.api.waitUntil('capsInitialized');
+            _converse.state.caps_cache.store({ hash: 'sha-1', node, ver }, info);
+
+            receivePresence(_converse, `${jid(5)}/daemon`);
+            const presence = await u.waitUntil(() => _converse.state.presences.get(jid(5)));
+            await u.waitUntil(() => presence.get('is_bot') === true);
+
+            _converse.api.connection.get()._dataRecv(
+                mock.createRequest(
+                    _converse,
+                    stx`<presence xmlns="jabber:client" to="romeo@montague.lit/orchard" from="${jid(5)}/daemon">
+                        <c xmlns="http://jabber.org/protocol/caps" hash="sha-1" node="${node}" ver="uncached"/>
+                    </presence>`,
+                ),
+            );
+            await u.waitUntil(() => presence.get('is_bot') === false);
+            expect(presence.resources.get('daemon').get('is_bot')).toBe(false);
+        }),
+    );
+
+    it(
+        'is found to be a bot with one disco#info query per verification hash',
+        mock.initConverse(converse, [], {}, async (_converse) => {
+            await mock.waitForRoster(_converse, 'current');
+            await _converse.api.waitUntil('capsInitialized');
+            const connection = _converse.api.connection.get();
+            const disco_queries = () =>
+                connection.IQ_stanzas.filter(
+                    (iq) =>
+                        iq.getAttribute('to')?.endsWith('/daemon') &&
+                        sizzle('query[xmlns="http://jabber.org/protocol/disco#info"]', iq).length,
+                );
+
+            receivePresence(_converse, `${jid(5)}/daemon`);
+            receivePresence(_converse, `${jid(6)}/daemon`);
+            await u.waitUntil(() => _converse.state.presences.get(jid(6))?.resources.get('daemon'));
+            await u.waitUntil(() => disco_queries().length);
+
+            const [iq] = disco_queries();
+            expect(sizzle('query', iq).pop().getAttribute('node')).toBe(`${node}#${ver}`);
+            const id = connection.IQ_ids[connection.IQ_stanzas.indexOf(iq)];
+            connection._dataRecv(
+                mock.createRequest(
+                    _converse,
+                    stx`<iq xmlns="jabber:client" type="result" from="${iq.getAttribute('to')}" to="romeo@montague.lit/orchard" id="${id}">
+                        <query xmlns="http://jabber.org/protocol/disco#info" node="${node}#${ver}">
+                            <identity category="client" type="bot" name="conversed"/>
+                            <feature var="http://jabber.org/protocol/caps"/>
+                            <feature var="http://jabber.org/protocol/disco#info"/>
+                        </query>
+                    </iq>`,
+                ),
+            );
+
+            await u.waitUntil(() => _converse.state.presences.get(jid(5)).get('is_bot'));
+            await u.waitUntil(() => _converse.state.presences.get(jid(6)).get('is_bot'));
+            expect(disco_queries().length).toBe(1);
+        }),
+    );
+
+    it(
+        'is looked up again after a lookup that failed',
+        mock.initConverse(converse, [], {}, async (_converse) => {
+            await mock.waitForRoster(_converse, 'current');
+            await _converse.api.waitUntil('capsInitialized');
+            const connection = _converse.api.connection.get();
+            const disco_queries = () =>
+                connection.IQ_stanzas.filter(
+                    (iq) => sizzle('query[xmlns="http://jabber.org/protocol/disco#info"]', iq).length,
+                );
+            const daemon_jid = `${jid(5)}/daemon`;
+
+            receivePresence(_converse, daemon_jid);
+            const iq = await u.waitUntil(() => disco_queries().find((iq) => iq.getAttribute('to') === daemon_jid));
+            const id = connection.IQ_ids[connection.IQ_stanzas.indexOf(iq)];
+            connection._dataRecv(
+                mock.createRequest(
+                    _converse,
+                    stx`<iq xmlns="jabber:client" type="error" from="${daemon_jid}" to="romeo@montague.lit/orchard" id="${id}">
+                        <error type="cancel"><service-unavailable xmlns="urn:ietf:params:xml:ns:xmpp-stanzas"/></error>
+                    </iq>`,
+                ),
+            );
+            await u.waitUntil(() => !_converse.state.caps_cache.pending.size);
+
+            receivePresence(_converse, daemon_jid);
+            await u.waitUntil(() => disco_queries().filter((iq) => iq.getAttribute('to') === daemon_jid).length === 2);
         }),
     );
 });

@@ -111,6 +111,15 @@ class BaseMessage extends ModelWithVCard(ModelWithContact(ColorAwareModel(Messag
     }
 
     /**
+     * Whether the sender advertised itself as a bot when the message came in.
+     * Self-declared, so only good as a label.
+     * @returns {boolean}
+     */
+    isFromBot() {
+        return !!this.get('is_bot');
+    }
+
+    /**
      * Returns a boolean indicating whether this message is a XEP-0245 /me command.
      * @returns {boolean}
      */

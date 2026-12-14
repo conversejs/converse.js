@@ -116,6 +116,12 @@
                 }
 
                 .open-chat {
+                    // A row, so that a long name is truncated and not the
+                    // badges after it.
+                    display: flex;
+                    align-items: center;
+                    column-gap: 0.25em;
+
                     converse-icon.chat-status {
                         position: relative;
                         border: 2px solid var(--background-color);
@@ -127,21 +133,25 @@
                     &.unread-msgs {
                         font-weight: bold;
                         color: var(--info-color);
-                        .contact-name {
-                            width: 70%;
-                        }
                     }
 
                     .contact-name {
-                        max-width: 85%;
+                        flex: 0 1 auto;
+                        min-width: 0;
+                        overflow: hidden;
+                        text-overflow: ellipsis;
                         float: none;
-                        height: 100%;
-                        &.unread-msgs {
-                            max-width: 60%;
-                        }
                         &.contact-name--offline {
                             margin-inline-start: 0.25em;
                         }
+                    }
+
+                    .contact-bot-badge {
+                        flex: none;
+                        margin-inline-start: 0.1em;
+                        // Centred on the letters rather than on the line box.
+                        position: relative;
+                        top: -0.06em;
                     }
                 }
                 &.odd {

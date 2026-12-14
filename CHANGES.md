@@ -36,6 +36,7 @@
 - `converse rooms create` and `rooms config` set up a groupchat from a spec file
 - `converse accounts register` registers an account, with an invite if needed
 - `converse contacts add`, `remove`, `approve` and `deny` manage the roster
+- Contacts and message senders that are bots show a robot badge
 - `api.account.register()` and `api.account.form` for in-band registration
 - The daemon never creates a groupchat on a join, nor with the server's defaults
 - 1:1 audio calls over Jingle (XEP-0167, XEP-0353 and XEP-0215)

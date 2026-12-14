@@ -167,13 +167,99 @@ export function getEntityCaps(jid) {
  * roster handler can persist them on the sender's Resource (see roster
  * `addResource`), where disco later looks them up. An unavailable presence
  * carries no caps and drops the resource (and its caps) on the roster side.
+ *
+ * If the caps are cached, it also adds whether the sender is a bot. Otherwise,
+ * for a roster contact, it looks them up and marks the resource afterwards.
  * @param {Element} stanza
  * @param {import('../roster/types').PresenceAttributes} attrs
  * @returns {import('../roster/types').PresenceAttributes}
  */
 export function onParsePresence(stanza, attrs) {
+    return addCaps(stanza, attrs, !!_converse.state.roster?.get(attrs.bare_jid));
+}
+
+/**
+ * Handler for the `parseMUCPresence` hook, which does for a groupchat occupant
+ * what {@link onParsePresence} does for a roster contact. The lookup goes to
+ * the occupant's JID in the room.
+ * @param {Element} stanza
+ * @param {import('../muc/types').MUCPresenceAttributes} attrs
+ * @returns {import('../muc/types').MUCPresenceAttributes}
+ */
+export function onParseMUCPresence(stanza, attrs) {
+    return addCaps(stanza, attrs, true);
+}
+
+/**
+ * Adds the caps that the presence advertises to its parsed attributes, and,
+ * if they're cached, whether the sender is a bot. Otherwise the sender counts
+ * as no bot, and if `lookup` is true, it looks the caps up and marks the sender
+ * afterwards (see {@link markBots}).
+ *
+ * Synchronous, so that a presence with caps is never overtaken by a later one
+ * without.
+ * @template {{ from: string }} T
+ * @param {Element} stanza
+ * @param {T} attrs
+ * @param {boolean} lookup
+ * @returns {T}
+ */
+function addCaps(stanza, attrs, lookup) {
     const caps = getCapsAttrs(stanza);
-    return caps ? { ...attrs, caps } : attrs;
+    if (!caps) return { ...attrs, is_bot: false };
+
+    const cache = _converse.state.caps_cache;
+    const cached = cache?.getCachedInfo(caps.hash, caps.ver);
+    if (cached) return { ...attrs, caps, is_bot: isBot(cached.get('identities')) };
+
+    if (cache && lookup) {
+        cache.lookup(attrs.from, caps).then((info) => info && markBots(info));
+    }
+    return { ...attrs, caps, is_bot: false };
+}
+
+/**
+ * Whether the disco identities include `client/bot`, which a bot such as
+ * the Converse daemon advertises. Self-declared, so only good as a label.
+ * @param {import('../disco/types').DiscoIdentity[]} [identities]
+ * @returns {boolean}
+ */
+function isBot(identities = []) {
+    return identities.some((i) => i.category === 'client' && i.type === 'bot');
+}
+
+/**
+ * Sets `is_bot` on every roster resource and groupchat occupant that
+ * advertised the given caps.
+ * @param {import('./model').default} info
+ */
+function markBots(info) {
+    const is_bot = isBot(info.get('identities'));
+    const models = [
+        ...(_converse.state.presences?.models ?? []).flatMap((p) => p.resources.models),
+        ...(_converse.state.chatboxes?.models ?? []).flatMap((c) => c.occupants?.models ?? []),
+    ];
+    for (const model of models) {
+        const c = /** @type {import('./types').CapsAttributes|undefined} */ (model.get('caps'));
+        if (c?.hash === info.get('hash') && c?.ver === info.get('ver') && model.get('is_bot') !== is_bot) {
+            model.save({ is_bot });
+        }
+    }
+}
+
+/**
+ * Asks `jid` for the disco#info behind the caps it advertised (XEP-0115 § 6.2),
+ * and returns it if it hashes to the advertised `ver`. Rejects if no answer came.
+ * @param {string} jid - The full JID that advertised the caps
+ * @param {import('./types').CapsAttributes} caps
+ * @returns {Promise<import('./types').CapsInfoData|undefined>}
+ */
+export async function queryCapsInfo(jid, { hash, node, ver }) {
+    const info = parseDiscoInfoForCaps(await _converse.api.disco.info(jid, `${node}#${ver}`));
+    if (await verifyCaps(info, hash, ver)) return info;
+
+    log.debug(`caps: not caching unverified capabilities for ${jid} (${hash}/${ver})`);
+    return undefined;
 }
 
 /**
@@ -211,13 +297,16 @@ export function parseDiscoInfoForCaps(stanza) {
  * that disco can skip or scope its network query. Returns `null` if the entity
  * advertised no caps.
  * @param {import('../disco/entity').default} entity
- * @returns {import('../disco/types').DiscoInfoLookup|null}
+ * @returns {Promise<import('../disco/types').DiscoInfoLookup|null>}
  */
-export function onDiscoEntityInfoRequested(entity) {
+export async function onDiscoEntityInfoRequested(entity) {
     const caps = getEntityCaps(entity.get('jid'));
     if (!caps) return null;
 
-    const cached = _converse.state.caps_cache?.getCachedInfo(caps.hash, caps.ver);
+    // Wait for a lookup of the same caps already under way, rather than send
+    // a second query.
+    const cache = _converse.state.caps_cache;
+    const cached = cache?.getCachedInfo(caps.hash, caps.ver) ?? (await cache?.pending.get(`${caps.hash}/${caps.ver}`));
     return {
         // The caps query node (XEP-0115 § 6.2); disco treats it as opaque.
         node: `${caps.node}#${caps.ver}`,

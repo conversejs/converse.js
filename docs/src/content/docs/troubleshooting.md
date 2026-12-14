@@ -42,6 +42,14 @@ The most common cause is missing CORS headers on your HTTP file upload server.
 
 See [HTTP File Upload (XEP-0363)](https://xmpp.org/extensions/xep-0363.html) for server-specific configuration guides.
 
+## Encrypted file download not working
+
+Assuming there is no problem with the file itself, this is usually caused by missing CORS headers on the HTTP file upload server of the person who is *sending* you the file.
+
+You can identify this by following the same steps as in [File upload not working](#file-upload-not-working). However, the missing header in Step 4 will have to be added by the operator of the sending server (not necessarily your own server).
+
+Unencrypted files are rendered directly by the browser without script-level processing, so they are not affected by this issue.
+
 ## Performance with large rosters
 
 Rosters over 1,000 contacts may cause noticeable slowdowns. To improve performance:

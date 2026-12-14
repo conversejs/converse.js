@@ -173,6 +173,26 @@ describe('Creating and configuring rooms on a real Prosody', () => {
         ).rejects.toMatchObject({ code: ERRORS.FORBIDDEN });
     });
 
+    it('invites someone to a members-only room it is in, making them a member', async () => {
+        const invited = newRoom('invited');
+        await romeo.requestFull('rooms.create', { room: invited, settings: AGENTS_ROOM });
+        await expect(
+            romeo.requestRestricted('rooms.invite', { room: invited, jid: accounts[2].jid }),
+        ).rejects.toMatchObject({ code: ERRORS.ACCESS_DENIED });
+        await expect(
+            juliet.requestFull('rooms.invite', { room: invited, jid: accounts[2].jid }),
+        ).rejects.toMatchObject({ code: ERRORS.NOT_FOUND });
+        expect(
+            await romeo.requestFull('rooms.invite', { room: invited, jid: accounts[2].jid, reason: 'PR 42' }),
+        ).toEqual({ room: invited, jid: accounts[2].jid });
+        await expect
+            .poll(async () => (await romeo.requestFull('rooms.config', { room: invited })).affiliations.member)
+            .toContain(accounts[2].jid);
+        expect(await mercutio.request('rooms.join', { room: invited, nick: 'mercutio' })).toMatchObject({
+            conversation: { jid: invited },
+        });
+    });
+
     it('destroys a room it owns, and forgets it, but not one it does not own', async () => {
         const doomed = newRoom('doomed');
         await romeo.requestFull('rooms.create', { room: doomed, settings: AGENTS_ROOM });

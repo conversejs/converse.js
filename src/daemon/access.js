@@ -52,6 +52,7 @@ const METHOD_ACCESS = {
     'rooms.create': 'full',
     'rooms.destroy': 'full',
     'rooms.discover': 'restricted',
+    'rooms.invite': 'full',
     'rooms.join': 'restricted',
     'rooms.leave': 'restricted',
     'rooms.occupants': 'restricted',

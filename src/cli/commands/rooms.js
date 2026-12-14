@@ -439,6 +439,29 @@ export const ROOMS_COMMANDS = {
             return EXIT.OK;
         },
     },
+    'rooms invite': {
+        summary: 'Invite someone to a room you are in',
+        description:
+            'Invite someone to a room you are in, with a direct invitation (XEP-0249), which their client ' +
+            'can offer to join. In a members-only room they are made a member first, so they can. ' +
+            'Needs full access, since it messages someone outside the send policy.',
+        args: [ROOM, ['<jid>', 'Whom to invite']],
+        options: [option('reason', '<text>', 'Why, shown with the invitation')],
+        exits: [EXIT.NOT_FOUND],
+        examples: [
+            'converse rooms invite review-42@conference.example.org juliet@capulet.lit',
+            'converse rooms invite review-42@conference.example.org juliet@capulet.lit --reason "PR 42 review"',
+        ],
+        async run(ctx) {
+            const { options, args, out } = ctx;
+            if (args.length !== 2) throw new UsageError('"rooms invite" needs a room and a JID.');
+            const [room, jid] = args;
+            /** @type {{ room: string, jid: string }} */
+            const result = await request(ctx, 'rooms.invite', { room, jid, reason: options.reason }, FULL);
+            out(options.json ? formatJSON(result) : `Invited ${result.jid} to ${result.room}.\n`);
+            return EXIT.OK;
+        },
+    },
     'rooms leave': {
         summary: 'Leave a room, and forget it',
         description: "Leave a room, and forget it, so a restart won't rejoin it. Restricted access, as for rooms join.",

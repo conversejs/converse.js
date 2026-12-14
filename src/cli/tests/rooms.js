@@ -66,7 +66,7 @@ describe('converse rooms', () => {
         const { code, stderr } = await run(daemon.env, 'rooms');
         expect(code).toBe(EXIT.ERROR);
         expect(stderr).toBe(
-            'converse: "rooms" needs one of: join, create, config show, config set, destroy, leave, occupants, discover. ' +
+            'converse: "rooms" needs one of: join, create, config show, config set, destroy, invite, leave, occupants, discover. ' +
                 'Run "converse help rooms" for each one\'s usage.\n',
         );
     });

@@ -840,6 +840,31 @@ export function roomMethods({ config, policy, store, passwords, joining }) {
         },
 
         /**
+         * Invites someone to a room we're in, with a direct invitation
+         * (XEP-0249), which their client can offer to join. In a members-only
+         * room they're made a member first, so they can.
+         * @param {Object} params
+         * @param {string} params.room - The room's JID, or the name of one we know
+         * @param {string} params.jid - Whom to invite
+         * @param {string} [params.reason] - Why, shown with the invitation
+         * @returns {Promise<{ room: string, jid: string }>}
+         */
+        async 'rooms.invite'({ room, jid, reason }) {
+            const room_jid = await resolveRoomJID(room, 'room');
+            const invitee = parseJID(jid, 'jid');
+            if (reason !== undefined && typeof reason !== 'string') {
+                throw new RPCError(ERRORS.INVALID_PARAMS, '"reason" must be a string.');
+            }
+            requireConnected('nobody was invited');
+            const model = await getRooms(room_jid);
+            if (!model?.isEntered()) {
+                throw new RPCError(ERRORS.NOT_FOUND, `We aren't in ${room_jid}, so we can't invite anyone to it.`);
+            }
+            model.directInvite(invitee, reason?.trim() || undefined);
+            return { room: room_jid, jid: invitee };
+        },
+
+        /**
          * Who is in a room we're in, by nickname, with each one's presence and status message there.
          * A JID is shown only where the room reveals it.
          * @param {Object} params

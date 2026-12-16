@@ -38,6 +38,8 @@
 - `converse contacts add`, `remove`, `approve` and `deny` manage the roster
 - `api.account.register()` and `api.account.form` for in-band registration
 - The daemon never creates a groupchat on a join, nor with the server's defaults
+- The daemon's `policy.rooms` takes a prefix of room names, as `agents-*@service`
+- `converse rooms destroy` and `rooms invite` (XEP-0249) for full-access clients
 - 1:1 audio calls over Jingle (XEP-0167, XEP-0353 and XEP-0215)
 - Record and send voice messages with the opt-in `converse-voice-messages`
 - Search groupchats with XEP-0433; suggestions show their participant counts

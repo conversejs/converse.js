@@ -66,7 +66,7 @@ describe('converse rooms', () => {
         const { code, stderr } = await run(daemon.env, 'rooms');
         expect(code).toBe(EXIT.ERROR);
         expect(stderr).toBe(
-            'converse: "rooms" needs one of: join, create, config show, config set, leave, occupants, discover. ' +
+            'converse: "rooms" needs one of: join, create, config show, config set, destroy, invite, leave, occupants, discover. ' +
                 'Run "converse help rooms" for each one\'s usage.\n',
         );
     });
@@ -187,7 +187,7 @@ describe('converse rooms create and config', () => {
     });
 });
 
-describe('converse rooms create from restricted access', () => {
+describe('converse rooms create, at the restricted access the config gives', () => {
     let daemon;
 
     beforeAll(async () => {
@@ -198,10 +198,9 @@ describe('converse rooms create from restricted access', () => {
         await daemon?.stop();
     });
 
-    it('is refused, as it needs full access', async () => {
-        const { code, stderr } = await run(daemon.env, 'rooms', 'create', ROOM);
-        expect(code).toBe(EXIT.ERROR);
-        expect(stderr).toMatch(/full access|restricted/i);
+    it('asks for full access, as setting rooms up is the owner\'s to do', async () => {
+        const { code } = await run(daemon.env, 'rooms', 'create', ROOM);
+        expect(code).toBe(EXIT.OK);
     });
 });
 

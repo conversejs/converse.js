@@ -15,6 +15,8 @@ const DEFAULT_CONSUMER = 'agent';
 const ACCESS_LEVELS = ['restricted', 'full'];
 const MODES = ['owner_only', 'bot', 'as_user'];
 const BARE_JID = /^[^@/\s]+@[^@/\s]+$/;
+// A room, or every room on a service whose name starts with a prefix: agents-*@conference.example.org.
+const ROOM_ENTRY = /^[^@/\s*]*\*?@[^@/\s*]+$/;
 
 /**
  * Agents get restricted access and may send to nobody until the user lists
@@ -341,8 +343,14 @@ function parsePolicy(raw, config_path, mode) {
                 'is a draft for you to approve. Remove it, or list those contacts in "policy.allow".',
         );
     }
-    if (!Array.isArray(rooms) || !rooms.every((jid) => typeof jid === 'string' && BARE_JID.test(jid.trim()))) {
-        throw new Error(`"policy.rooms" in ${config_path} must be a list of room JIDs.`);
+    if (
+        !Array.isArray(rooms) ||
+        !rooms.every((jid) => typeof jid === 'string' && BARE_JID.test(jid.trim()) && ROOM_ENTRY.test(jid.trim()))
+    ) {
+        throw new Error(
+            `"policy.rooms" in ${config_path} must be a list of room JIDs, where a name may end in "*" ` +
+                'to stand for every room on that service whose name starts with what comes before it.',
+        );
     }
     for (const key of Object.keys(DEFAULT_POLICY.rate_limit)) {
         if (!Number.isInteger(rate_limit[key]) || rate_limit[key] < 1) {

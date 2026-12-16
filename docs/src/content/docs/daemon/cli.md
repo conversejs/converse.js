@@ -458,7 +458,10 @@ is created as `rooms create` does, from its spec if it has one.
 ### `rooms create <room>`
 
 Creates a room with the settings and affiliations given, and joins it as
-`rooms join` does. Full access only.
+`rooms join` does. Full access only: this command, `rooms config`,
+`rooms invite` and `rooms destroy` always connect at full access, whatever
+`access` the config gives the CLI, so they fail for a client that has only
+the restricted socket.
 
 - `--file <path>`: reads the settings and affiliations from this JSON file, or from stdin if it is `-`, instead of the room's spec: `{"settings": {"membersonly": true}, "affiliations": {"member": ["jid"]}}`.
 - `--set <name=value>`: sets one setting, overriding the file. Give it once for each setting. A setting that takes several values takes them comma-separated.
@@ -505,6 +508,23 @@ A JID may be promoted, but nobody is demoted and nobody with an affiliation is
 banned: such a JID is left as it is, and the output says so. A ban is lifted
 only with `--unban`, or, for a banned JID that the spec lists under another
 affiliation, if you say yes when asked at a terminal.
+
+### `rooms destroy <room>`
+
+Destroys a room you own, telling whoever is in it, and forgets it, so a restart
+won't try to rejoin it. Full access only, and owner of the room. You needn't be
+in it.
+
+- `--reason <text>`: why it is destroyed, for those in it.
+
+### `rooms invite <room> <jid>`
+
+Invites someone to a room you are in, with a direct invitation (XEP-0249),
+which their client can offer to join. In a members-only room they are made a
+member first, so they can. Full access only, since it messages someone
+outside the send policy.
+
+- `--reason <text>`: why, shown with the invitation.
 
 ### `rooms leave <room>`
 

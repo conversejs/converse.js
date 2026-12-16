@@ -58,6 +58,15 @@ describe('converse with CONVERSE_SOCKET', () => {
         );
     });
 
+    it("can't create, configure or destroy a room", async () => {
+        const room = 'hall@conference.montague.lit';
+        for (const args of [['create', room], ['config', 'show', room], ['destroy', room]]) {
+            const { code, stderr } = await run(env, 'rooms', ...args);
+            expect(code).toBe(EXIT.ERROR);
+            expect(stderr).toMatch(/only available at full access/);
+        }
+    });
+
     it('says in its help that it uses the socket and reads no config', async () => {
         const { stdout } = await run(env, '--help');
         expect(stdout).toContain(`CONVERSE_SOCKET points this client at the daemon's socket`);

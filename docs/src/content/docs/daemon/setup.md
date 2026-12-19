@@ -186,7 +186,9 @@ account, see [Several accounts](#several-accounts).
   mode the config refuses it.
 - `policy.rooms` lists the rooms the agent may join, leave and send to. In
   `owner_only` and `as_user` modes a send to one of them is a draft. In `bot`
-  mode it goes out directly.
+  mode it goes out directly. A name ending in `*`, such as
+  `agents-*@conference.example.org`, lists every room on that service whose
+  name starts with `agents-`, for rooms made as they are needed.
 - `rooms` lists the rooms the daemon is to be in, mapped to what it needs to
   join them. It joins each one on every start, as `nick`, even after a
   `rooms leave`. Take a room out of `rooms` to stop joining it. `password` is

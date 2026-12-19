@@ -31,6 +31,7 @@ export type Options = {
     unencrypted?: boolean; // Resend without encryption
     remove?: boolean; // Withdraw a reaction
     nick?: string; // The nickname to join a room with
+    reason?: string; // Why a room is destroyed, or someone is invited to it
     file?: string; // A JSON file with a room's settings and affiliations, or "-" for stdin
     set?: string[]; // Room settings, each as name=value
     member?: string[]; // JIDs to make members of a room

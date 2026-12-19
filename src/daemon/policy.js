@@ -56,7 +56,7 @@ export function createPolicy({ mode, owner, policy, paths }, { now = () => Date.
      */
     function routeOf(jid, room) {
         if (room) {
-            if (!rooms.includes(jid)) {
+            if (!roomListed(rooms, jid)) {
                 return refused(
                     'room_allowlist',
                     `Restricted sends are only drafted for the JIDs listed in "policy.rooms" in ${paths.config}, ` +
@@ -102,7 +102,7 @@ export function createPolicy({ mode, owner, policy, paths }, { now = () => Date.
          * @param {string} jid - The bare JID of the room
          */
         roomAllowed(jid) {
-            return rooms.includes(jid);
+            return roomListed(rooms, jid);
         },
     };
 
@@ -144,6 +144,23 @@ export function createPolicy({ mode, owner, policy, paths }, { now = () => Date.
         }
         return { allowed: true, route: verdict.route };
     }
+}
+
+/**
+ * Whether "policy.rooms" lists a room. An entry whose name ends in "*", such
+ * as agents-*@conference.example.org, lists every room on that service whose
+ * name starts with what comes before it, for rooms made as they are needed.
+ * @param {string[]} rooms - The entries, trimmed and in lower case
+ * @param {string} jid - The bare JID of the room
+ */
+export function roomListed(rooms, jid) {
+    const room = jid.toLowerCase();
+    return rooms.some((entry) => {
+        const [name, service] = entry.split('@');
+        if (!name.endsWith('*')) return entry === room;
+        const at = room.lastIndexOf('@');
+        return room.slice(at + 1) === service && room.slice(0, at).startsWith(name.slice(0, -1));
+    });
 }
 
 /**

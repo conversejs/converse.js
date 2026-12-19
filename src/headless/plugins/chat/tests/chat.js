@@ -64,4 +64,34 @@ describe('A ChatBox', function () {
             expect(newest_msg.get('message')).toBe('This is a chat message');
         }),
     );
+
+    it(
+        "doesn't send a 'received' marker when send_chat_markers excludes it",
+        mock.initConverse(
+            converse,
+            ['rosterInitialized', 'chatBoxesInitialized'],
+            { send_chat_markers: ['displayed', 'acknowledged'] },
+            async (_converse) => {
+                await mock.waitForRoster(_converse, 'current', 1);
+                const contact_jid = mock.cur_names[0].replace(/ /g, '.').toLowerCase() + '@montague.lit';
+                await mock.openChatBoxFor(_converse, contact_jid);
+
+                const sent_markers = [];
+                _converse.api.listen.on('sendMarker', (_chatbox, data) => {
+                    sent_markers.push(data.type);
+                    return data;
+                });
+
+                await _converse.handleMessageStanza(
+                    mock.createChatMessage(_converse, contact_jid, 'A markable message', 'chat'),
+                );
+                const chatbox = _converse.state.chatboxes.get(contact_jid);
+                expect(chatbox.getMostRecentMessage().get('message')).toBe('A markable message');
+
+                // Let the sendMarker hook chain run before checking it.
+                await new Promise((resolve) => setTimeout(resolve, 0));
+                expect(sent_markers).not.toContain('received');
+            },
+        ),
+    );
 });

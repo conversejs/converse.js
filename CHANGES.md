@@ -72,6 +72,7 @@
 
 - #1440: Converse no longer clashes with Bootstrap on the hosting page
 - #4132: The emoji picker no longer crashes when emoji.json can't be loaded
+- #4283: No `received` marker is sent when `send_chat_markers` leaves it out
 - Credentials that a plugin supplies log in to the account they name
 - `api.send` and `api.sendIQ` refuse to send before login has finished
 - Reconnecting no longer gives up when a retry fails before login

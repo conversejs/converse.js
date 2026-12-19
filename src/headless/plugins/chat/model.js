@@ -217,7 +217,8 @@ class ChatBox extends ModelWithVCard(ModelWithMessages(ModelWithContact(ColorAwa
                 this.contact &&
                 !['none', 'to', undefined].includes(this.contact.get('subscription')) &&
                 !attrs.is_archived &&
-                !attrs.is_carbon
+                !attrs.is_carbon &&
+                api.settings.get('send_chat_markers').includes('received')
             ) {
                 sendMarker(attrs.from, attrs.msgid, 'received');
             }

@@ -22,6 +22,7 @@ import converse from '../../shared/api/public.js';
 import { CHATROOMS_TYPE } from '../../shared/constants.js';
 import { addVisibilityListener } from '../../utils/environment.js';
 import {
+    claimMediatedInvitation,
     autoJoinRooms,
     disconnectChatRooms,
     enterOfflineRooms,
@@ -31,11 +32,10 @@ import {
     onAddClientFeatures,
     onBeforeResourceBinding,
     onBeforeTearDown,
-    onDirectMUCInvitation,
+    onMUCInvitation,
     onParsePresence,
     onStatusInitialized,
     onWindowStateChanged,
-    registerDirectInvitationHandler,
     registerInvitationHandler,
     startKeepingEntered,
     stopKeepingEntered,
@@ -193,7 +193,7 @@ converse.plugins.add('converse-muc', {
             MUCOccupants,
             getDefaultMUCNickname,
             isInfoVisible,
-            onDirectMUCInvitation,
+            onMUCInvitation,
         };
         Object.assign(_converse.exports, exports);
         Object.assign(_converse, exports); // XXX DEPRECATED
@@ -201,10 +201,9 @@ converse.plugins.add('converse-muc', {
         api.chatboxes.registry.add(CHATROOMS_TYPE, MUC);
 
         if (api.settings.get('allow_muc_invitations')) {
-            api.listen.on('connected', registerDirectInvitationHandler);
-            api.listen.on('reconnected', registerDirectInvitationHandler);
             api.listen.on('connected', registerInvitationHandler);
             api.listen.on('reconnected', registerInvitationHandler);
+            api.listen.on('beforeChatMessageParsed', claimMediatedInvitation);
         }
 
         api.listen.on('getDuplicateMessageQueries', getMUCDuplicateMessageQueries);

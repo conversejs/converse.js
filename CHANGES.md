@@ -22,6 +22,7 @@
 - Resource binding is skipped on stream resumption; listen to `streamResumed`
 - Modals no longer fire `*.bs.modal` events; listen to `converse:modal:*`
 - Modals close on `data-converse-dismiss`, no longer on `data-bs-dismiss`
+- The `confirmDirectMUCInvitation` hook is renamed `confirmMUCInvitation`
 
 ### Features
 
@@ -45,6 +46,7 @@
 - `converse rooms destroy` and `rooms invite` (XEP-0249) for full-access clients
 - #4311: `converse --json` prints errors as JSON, with the XMPP error condition
 - `converse wait --type` waits for presence, contact requests or invitations
+- Invitations sent through a groupchat (XEP-0045) can be accepted
 - 1:1 audio calls over Jingle (XEP-0167, XEP-0353 and XEP-0215)
 - Record and send voice messages with the opt-in `converse-voice-messages`
 - Search groupchats with XEP-0433; suggestions show their participant counts

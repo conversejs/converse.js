@@ -127,6 +127,16 @@ export async function handleMessageStanza(stanza) {
         return true;
     }
 
+    /**
+     * *Hook* which lets another plugin claim a message stanza, by setting
+     * `handled` to true. It's then not treated as a message in a private chat.
+     * @event _converse#beforeChatMessageParsed
+     * @example
+     *  api.listen.on('beforeChatMessageParsed', (stanza, data) => ({ ...data, handled: true }));
+     */
+    const { handled } = await api.hook('beforeChatMessageParsed', stanza, { handled: false });
+    if (handled) return;
+
     let attrs;
     try {
         attrs = await parseMessage(stanza);

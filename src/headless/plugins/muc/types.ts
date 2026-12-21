@@ -54,6 +54,7 @@ export type MUCInvitation = {
     from: string | null;
     mediated: boolean; // Sent through the groupchat (XEP-0045), not directly (XEP-0249)
     reason: string | null; // Written by who invited us, so untrusted
+    password: string | null; // For entering the groupchat
 };
 
 // An object containing the parsed {@link MUCMessageAttributes} and current {@link MUC}.

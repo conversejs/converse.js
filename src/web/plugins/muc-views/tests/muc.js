@@ -1777,7 +1777,7 @@ describe('Groupchats', function () {
                         id="9bceb415-f34b-4fa4-80d5-c0d076a24231">
                    <x xmlns="jabber:x:conference" jid="${muc_jid}" reason="${reason}"/>
                 </message>`.tree();
-                const promise = _converse.onDirectMUCInvitation(stanza);
+                const promise = _converse.onMUCInvitation(stanza);
                 await mock.waitForMUCDiscoInfo(_converse, muc_jid);
                 await mock.waitForReservedNick(_converse, muc_jid, 'romeo');
                 await mock.receiveOwnMUCPresence(_converse, muc_jid, 'romeo');
@@ -1789,6 +1789,62 @@ describe('Groupchats', function () {
                 expect(_converse.chatboxes.models.length).toBe(2);
                 expect(_converse.chatboxes.models[0].id).toBe('controlbox');
                 expect(_converse.chatboxes.models[1].id).toBe(muc_jid);
+            }),
+        );
+
+        it(
+            'can be joined from an invitation sent through the groupchat',
+            mock.initConverse(converse, [], {}, async function (_converse) {
+                const { api } = _converse;
+                await mock.waitUntilDiscoConfirmed(_converse, 'montague.lit', [], []);
+                await mock.waitForRoster(_converse, 'current', 1);
+                const name = mock.cur_names[0];
+                const inviter = name.replace(/ /g, '.').toLowerCase() + '@montague.lit';
+                const confirm = vi.spyOn(api, 'confirm').mockResolvedValue(false);
+
+                // Prosody adds the direct form and a body, for clients that don't support mediated invitations
+                const receiveInvitation = (muc_jid, from) =>
+                    api.connection.get()._dataRecv(
+                        mock.createRequest(
+                            _converse,
+                            stx`
+                            <message xmlns="jabber:client" to="${_converse.bare_jid}" from="${muc_jid}" id="${u.getUniqueId()}">
+                                <x xmlns="http://jabber.org/protocol/muc#user">
+                                    <invite from="${from}"><reason>Join us</reason></invite>
+                                    <password>cauldronburn</password>
+                                </x>
+                                <x xmlns="jabber:x:conference" jid="${muc_jid}">Join us</x>
+                                <body>${from} invited you to the room ${muc_jid} (Join us)</body>
+                            </message>`,
+                        ),
+                    );
+
+                // An anonymous groupchat only shows the inviter's nickname
+                receiveInvitation('coven@chat.shakespeare.lit', 'coven@chat.shakespeare.lit/thirdwitch');
+                await u.waitUntil(() => confirm.mock.calls.length);
+                expect(confirm).toHaveBeenLastCalledWith(
+                    'Invitation to a groupchat',
+                    'You have been invited to join the groupchat "coven@chat.shakespeare.lit", ' +
+                        'with the following reason: "Join us"',
+                );
+
+                confirm.mockResolvedValue(true);
+                const muc_jid = 'lounge@montague.lit';
+                receiveInvitation(muc_jid, `${inviter}/orchard`);
+                await mock.waitForMUCDiscoInfo(_converse, muc_jid);
+                await mock.waitForReservedNick(_converse, muc_jid, 'romeo');
+                await mock.receiveOwnMUCPresence(_converse, muc_jid, 'romeo');
+
+                expect(confirm).toHaveBeenCalledTimes(2);
+                expect(confirm).toHaveBeenLastCalledWith(
+                    'Invitation to a groupchat',
+                    `The groupchat "${muc_jid}" says that Mercutio has invited you to join it, ` +
+                        'and left the following reason: "Join us"',
+                );
+                const { chatboxes } = _converse.state;
+                expect(chatboxes.map((c) => c.id)).toEqual(['controlbox', muc_jid]);
+                expect(chatboxes.get(muc_jid).get('type')).toBe('chatroom');
+                expect(chatboxes.get(muc_jid).get('password')).toBe('cauldronburn');
             }),
         );
 

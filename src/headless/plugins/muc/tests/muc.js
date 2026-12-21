@@ -188,7 +188,7 @@ describe('Groupchats', function () {
 
                 expect(api.rooms.get(model.muc_jid)).not.toBeNull();
 
-                spyOn(_converse.exports, 'onDirectMUCInvitation').and.callThrough();
+                spyOn(_converse.exports, 'onMUCInvitation').and.callThrough();
                 spyOn(api, 'hook').and.callThrough();
                 const apiRoomsGet = api.rooms.get;
                 spyOn(api.rooms, 'get').and.callFake(function () {
@@ -212,13 +212,13 @@ describe('Groupchats', function () {
                     </result>
                 </message>`;
                 api.connection.get()._dataRecv(mock.createRequest(_converse, stanza));
-                await api.waitUntil(() => _converse.exports.onDirectMUCInvitation.calls.count());
-                expect(_converse.exports.onDirectMUCInvitation).toHaveBeenCalledTimes(1);
-                await _converse.exports.onDirectMUCInvitation.calls.all()[0].returnValue;
+                await api.waitUntil(() => _converse.exports.onMUCInvitation.calls.count());
+                expect(_converse.exports.onMUCInvitation).toHaveBeenCalledTimes(1);
+                await _converse.exports.onMUCInvitation.calls.all()[0].returnValue;
                 const hook_calls = api.hook.calls.all();
                 const rooms_get_calls = api.rooms.get.calls.all();
                 expect(
-                    hook_calls.filter((e) => e.args[0] == 'confirmDirectMUCInvitation' && e.args[1].jid == muc_jid),
+                    hook_calls.filter((e) => e.args[0] == 'confirmMUCInvitation' && e.args[1].jid == muc_jid),
                 ).toHaveSize(0);
                 expect(rooms_get_calls.filter((e) => e.args[0] == muc_jid)).toHaveSize(1);
             }),

@@ -7,7 +7,7 @@ import { safeSave } from '../../utils/init.js';
 import { CHATROOMS_TYPE } from '../../shared/constants.js';
 import { addUnloadListener, isAppHidden } from '../../utils/environment.js';
 import { TimeoutError } from '../../shared/errors.js';
-import { parseErrorStanza } from '../../shared/parsers.js';
+import { isArchived, parseErrorStanza } from '../../shared/parsers.js';
 import { parseInvitation } from './parsers.js';
 
 const { Strophe, sizzle, u } = converse.env;
@@ -97,27 +97,24 @@ export function occupantsComparator(occupant1, occupant2) {
     }
 }
 
-export function registerDirectInvitationHandler() {
-    api.connection.get().addHandler(
-        /** @param {Element} message */
-        (message) => {
-            _converse.exports.onDirectMUCInvitation(message);
-            return true;
-        },
-        'jabber:x:conference',
-        'message',
-    );
-}
-
 /**
- * Announces each invitation to a groupchat that arrives, direct or mediated.
- * Whether to accept a direct one is up to {@link onDirectMUCInvitation}.
+ * Announces and handles each invitation to a groupchat that arrives, direct or
+ * mediated. One from the archive isn't news, so it's handled but not announced,
+ * and only if it has the direct form.
  */
 export function registerInvitationHandler() {
     api.connection.get().addHandler(
         /** @param {Element} message */
         (message) => {
+            if (isArchived(message)) {
+                if (sizzle('x[xmlns="jabber:x:conference"]', message).length) {
+                    _converse.exports.onMUCInvitation(message).catch((e) => log.error(e));
+                }
+                return true;
+            }
+
             const invitation = parseInvitation(message);
+            if (!invitation) return true;
             /**
              * Triggered when someone has invited us to a groupchat, directly
              * (XEP-0249) or through the groupchat (XEP-0045).
@@ -125,12 +122,26 @@ export function registerInvitationHandler() {
              * @type {import('./types').MUCInvitation}
              * @example _converse.api.listen.on('roomInviteReceived', ({ jid, from }) => { ... });
              */
-            if (invitation) api.trigger('roomInviteReceived', invitation);
+            api.trigger('roomInviteReceived', invitation);
+            handleInvitation(invitation).catch((e) => log.error(e));
             return true;
         },
         null,
         'message',
     );
+}
+
+/**
+ * Hook handler for the `beforeChatMessageParsed` hook.
+ *
+ * An invitation sent through a groupchat is handled by
+ * {@link registerInvitationHandler}. Its body is only for clients that don't
+ * support those, so it's no chat message from the groupchat.
+ * @param {Element} stanza
+ * @param {{ handled: boolean }} data
+ */
+export function claimMediatedInvitation(stanza, data) {
+    return parseInvitation(stanza)?.mediated ? { ...data, handled: true } : data;
 }
 
 export function disconnectChatRooms() {
@@ -198,21 +209,24 @@ export async function openChatRoom(jid, settings) {
 }
 
 /**
- * A direct MUC invitation to join a groupchat has been received
+ * An invitation to join a groupchat has been received
  * See XEP-0249: Direct MUC invitations.
- * @method _converse.ChatRoom#onDirectMUCInvitation
+ * @method _converse.ChatRoom#onMUCInvitation
  * @param {Element} message - The message stanza containing the invitation.
  */
-export async function onDirectMUCInvitation(message) {
-    const x_el = sizzle('x[xmlns="jabber:x:conference"]', message).pop(),
-        from = Strophe.getBareJidFromJid(message.getAttribute('from')),
-        room_jid = x_el.getAttribute('jid'),
-        reason = x_el.getAttribute('reason');
+export async function onMUCInvitation(message) {
+    const invitation = parseInvitation(message);
+    if (invitation) await handleInvitation(invitation);
+}
 
+/**
+ * Joins the groupchat we're invited to, if the user (or a setting) agrees.
+ * @param {import('./types').MUCInvitation} invitation
+ */
+async function handleInvitation({ jid, from, mediated, reason, password }) {
     let result;
 
-    const { api } = _converse;
-    const room = await api.rooms.get(room_jid);
+    const room = await api.rooms.get(jid);
 
     if (room) {
         result = false;
@@ -220,24 +234,26 @@ export async function onDirectMUCInvitation(message) {
         result = true;
     } else {
         // Invite request might come from someone not your roster list
-        const contact = _converse.state.roster.get(from)?.getDisplayName() ?? from;
+        const contact = (from && _converse.state.roster.get(from)?.getDisplayName()) ?? from;
 
         /**
-         * *Hook* which is used to gather confirmation whether a direct MUC
-         * invitation should be accepted or not.
+         * *Hook* which is used to gather confirmation whether a MUC invitation,
+         * direct or mediated, should be accepted or not. The `contact` is null
+         * if the groupchat doesn't reveal who sent it. If `mediated` is true, we
+         * only have the groupchat's word for who the `contact` is.
          *
          * It's meant for consumers of `@converse/headless` to subscribe to
          * this hook and then ask the user to confirm.
          *
-         * @event _converse#confirmDirectMUCInvitation
+         * @event _converse#confirmMUCInvitation
          */
-        result = await api.hook('confirmDirectMUCInvitation', { contact, reason, jid: room_jid }, false);
+        result = await api.hook('confirmMUCInvitation', { contact, reason, jid, mediated }, false);
     }
 
     if (result) {
-        const chatroom = await openChatRoom(room_jid, { password: x_el.getAttribute('password') });
+        const chatroom = await openChatRoom(jid, { password });
         if (chatroom.session.get('connection_status') === converse.ROOMSTATUS.DISCONNECTED) {
-            _converse.state.chatboxes.get(room_jid).rejoin();
+            _converse.state.chatboxes.get(jid).rejoin();
         }
     }
 }

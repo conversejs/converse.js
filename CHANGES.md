@@ -12,6 +12,7 @@
 - `credentials_url` and `beforeFetchLoginCredentials` are removed
 - `api.user.login()` takes `{ automatic: true }` instead of a boolean
 - `chat.sendMessage()` rejects with an error whose `code` gives the reason
+- `api.adhoc.fetchCommandForm()` rejects with an `Error`, not a stanza or `null`
 - `api.modal.remove()` takes only the modal's name, not a modal instance
 - The `time_format` setting is removed; message times are shown as relative
 - `converse-location-button` and the toolbar's `show_*_button` props are gone

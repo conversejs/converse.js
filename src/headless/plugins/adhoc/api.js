@@ -2,9 +2,9 @@ import log from '@converse/log';
 import _converse from '../../shared/_converse.js';
 import api from '../../shared/api/index.js';
 import converse from '../../shared/api/public.js';
-import { parseCommandNote, parseCommandResult, parseForCommands } from './utils.js';
+import { getCommandError, parseCommandNote, parseCommandResult, parseForCommands } from './utils.js';
 
-const { Strophe, u, stx } = converse.env;
+const { Strophe, stx } = converse.env;
 
 export default {
     /**
@@ -43,13 +43,18 @@ export default {
          * @param {string} jid
          * @param {string} node
          * @returns {Promise<AdHocCommandResult>}
+         * @throws {StanzaError|TimeoutError} If the entity refused, or didn't answer
          */
         async fetchCommandForm(jid, node) {
             const stanza = stx`
                 <iq type="set" to="${jid}" xmlns="jabber:client">
                     <command xmlns="${Strophe.NS.ADHOC}" action="execute" node="${node}"></command>
                 </iq>`;
-            return parseCommandResult(await api.sendIQ(stanza));
+            const result = await api.sendIQ(stanza, null, false);
+            const error = await getCommandError(jid, result);
+            if (error) throw error;
+
+            return parseCommandResult(result);
         },
 
         /**
@@ -58,7 +63,8 @@ export default {
          * @param {String} sessionid
          * @param {import('./types').AdHocCommandAction} action
          * @param {String} node
-         * @param {Array<{ [k:string]: string }>} inputs
+         * @param {Array<{ name: string, value: string|string[] }>} inputs
+         * @returns {Promise<Partial<AdHocCommandResult>>} If the command failed, its `error` says why
          */
         async runCommand(jid, sessionid, node, action, inputs) {
             const iq = stx`<iq type="set" to="${jid}" xmlns="jabber:client">
@@ -83,19 +89,22 @@ export default {
                 </iq>`;
 
             const result = await api.sendIQ(iq, null, false);
-            if (result === null) {
-                log.warn(`A timeout occurred while trying to run an ad-hoc command`);
+            const error = await getCommandError(jid, result);
+            if (error) {
+                log.error('Error while trying to execute an ad-hoc command');
+                log.error(result ?? error);
                 const { __ } = _converse;
                 return {
                     status: 'error',
-                    note: /** @type {import('./types').AdHocCommandResultNote} */ ({
-                        text: __('A timeout occurred'),
-                        type: 'error',
-                    }),
+                    error,
+                    note:
+                        result === null
+                            ? /** @type {import('./types').AdHocCommandResultNote} */ ({
+                                  text: __('A timeout occurred'),
+                                  type: 'error',
+                              })
+                            : null,
                 };
-            } else if (u.isErrorStanza(result)) {
-                log.error('Error while trying to execute an ad-hoc command');
-                log.error(result);
             }
 
             const command = result.querySelector('command');

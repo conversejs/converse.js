@@ -1,4 +1,4 @@
-import { _converse, api, converse, log } from '@converse/headless';
+import { _converse, api, converse, errors, log } from '@converse/headless';
 import 'shared/autocomplete/index.js';
 import tplAdhoc from './templates/ad-hoc.js';
 import { CustomElement } from 'shared/components/element.js';
@@ -102,7 +102,7 @@ export default class AdHocCommands extends CustomElement {
                 const xform = await api.adhoc.fetchCommandForm(jid, node);
                 Object.assign(cmd, xform);
             } catch (e) {
-                if (e === null) {
+                if (e instanceof errors.TimeoutError) {
                     log.error(`Error: timeout while trying to execute command for ${jid}`);
                 } else {
                     log.error(`Error while trying to execute command for ${jid}`);

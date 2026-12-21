@@ -113,6 +113,7 @@ export function formatMessage(message, { full = false, now = new Date(), convers
  * grouped under headers. A draft is printed as `drafts list` prints one,
  * after what became of it. With `json`, the event's own fields, as one line:
  * the subscription it came from means nothing outside the connection.
+ * An event of another type starts with whom it's from, then says what happened.
  * @param {import('@converse/daemon/types').Event} event
  * @param {Object} options
  * @param {boolean} [options.json]
@@ -124,10 +125,38 @@ export function formatEvent(event, { json = false, full = false, now = new Date(
         const { type, action, draft } = event;
         return json ? formatJSON({ type, action, draft }) : `${action}  ${formatDraft(draft, { full, now })}`;
     }
+    if (event.type !== 'message') {
+        const { subscription: _subscription, ...fields } = event;
+        return json ? formatJSON(fields) : `${escapeInvisible(describeEvent(event, { full }))}\n`;
+    }
     const { type, message } = event;
     return json
         ? formatJSON({ type, message })
         : `${escapeInvisible(token(message.conversation))}  ${formatMessage(message, { full, now })}`;
+}
+
+/**
+ * What happened, for an event that isn't a message or a draft. A text the
+ * sender wrote comes last, as a JSON string, like a message's body.
+ * @param {Extract<import('@converse/daemon/types').Event, { type: 'presence'|'request'|'invitation' }>} event
+ * @param {{ full: boolean }} options
+ */
+function describeEvent(event, { full }) {
+    /** @param {string|null|undefined} text */
+    const written = (text) => (text ? `  ${formatBody(text, { full })}` : '');
+    switch (event.type) {
+        case 'presence': {
+            const { from, presence, previous } = event.presence;
+            return `${token(from)}  ${presence}  [was ${previous}]`;
+        }
+        case 'request':
+            return `${token(event.request.from)}  [wants to subscribe]${written(event.request.note)}`;
+        case 'invitation': {
+            const { room, from, mediated, reason } = event.invitation;
+            const how = mediated ? 'invites you, through the room, to' : 'invites you to';
+            return `${from ? token(from) : 'someone'}  [${how} ${token(room)}]${written(reason)}`;
+        }
+    }
 }
 
 /**

@@ -8,6 +8,7 @@ import { CHATROOMS_TYPE } from '../../shared/constants.js';
 import { addUnloadListener, isAppHidden } from '../../utils/environment.js';
 import { TimeoutError } from '../../shared/errors.js';
 import { parseErrorStanza } from '../../shared/parsers.js';
+import { parseInvitation } from './parsers.js';
 
 const { Strophe, sizzle, u } = converse.env;
 
@@ -104,6 +105,30 @@ export function registerDirectInvitationHandler() {
             return true;
         },
         'jabber:x:conference',
+        'message',
+    );
+}
+
+/**
+ * Announces each invitation to a groupchat that arrives, direct or mediated.
+ * Whether to accept a direct one is up to {@link onDirectMUCInvitation}.
+ */
+export function registerInvitationHandler() {
+    api.connection.get().addHandler(
+        /** @param {Element} message */
+        (message) => {
+            const invitation = parseInvitation(message);
+            /**
+             * Triggered when someone has invited us to a groupchat, directly
+             * (XEP-0249) or through the groupchat (XEP-0045).
+             * @event _converse#roomInviteReceived
+             * @type {import('./types').MUCInvitation}
+             * @example _converse.api.listen.on('roomInviteReceived', ({ jid, from }) => { ... });
+             */
+            if (invitation) api.trigger('roomInviteReceived', invitation);
+            return true;
+        },
+        null,
         'message',
     );
 }

@@ -16,6 +16,23 @@ The daemon itself has no user interface. Clients talk to it over its socket:
   driven by a script, an AI agent through a shell, or used by hand.
 - A planned Ink-based terminal UI, for you to use directly.
 
+## Events
+
+`events.subscribe` streams what the session receives. Its `type` is one of:
+
+- `message`, the default: each message, as it arrives or is sent.
+- `draft`: a draft was queued, sent or rejected. For clients that may list drafts.
+- `presence`: a contact's availability changed. What the server reports when the
+  daemon connects was there already, and isn't a change.
+- `request`: someone asked to see your presence, and wasn't answered yet.
+- `invitation`: someone invited you to a room, directly (XEP-0249) or through the
+  room (XEP-0045).
+
+`from` filters every type by sender. The last three types take no other filter,
+and subscribing to them accepts or declines nothing. The `note` of a request and
+the `reason` of an invitation may be a stranger's text, so restricted clients
+get the event without it.
+
 ## Access for AI agents
 
 The daemon has a configurable access policy, so you can allow an AI agent to

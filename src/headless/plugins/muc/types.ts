@@ -46,6 +46,16 @@ export type DefaultMUCAttributes = {
     type: 'chatroom';
 };
 
+// An invitation to a groupchat, as the `roomInviteReceived` event is triggered with
+export type MUCInvitation = {
+    jid: string; // The bare JID of the groupchat
+    // The bare JID of who invited us. For a mediated invitation, that's what the groupchat says,
+    // and it's null where the groupchat doesn't reveal it.
+    from: string | null;
+    mediated: boolean; // Sent through the groupchat (XEP-0045), not directly (XEP-0249)
+    reason: string | null; // Written by who invited us, so untrusted
+};
+
 // An object containing the parsed {@link MUCMessageAttributes} and current {@link MUC}.
 export type MUCMessageEventData = {
     stanza?: Element; // Absent for XEP-0316 MEP notifications

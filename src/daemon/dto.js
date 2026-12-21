@@ -2,11 +2,32 @@
  * The mapping from headless's models to the DTOs clients see.
  * @module @converse/daemon/dto
  */
-import { converse } from '@converse/headless';
+import { constants, converse } from '@converse/headless';
 import { isUndecryptable } from './history.js';
 import { ownJID } from './session.js';
 
 const { Strophe } = converse.env;
+
+const PRESENCES = ['online', 'offline', ...constants.PRES_SHOW_VALUES];
+
+/**
+ * A value that someone else sent, if it's one we expect, else the fallback.
+ * The CLI shows these bare, so nothing else may get through.
+ * @param {unknown} value
+ * @param {string[]} allowed
+ * @param {string} fallback
+ * @returns {string}
+ */
+export function oneOf(value, allowed, fallback) {
+    return typeof value === 'string' && allowed.includes(value) ? value : fallback;
+}
+
+/**
+ * A contact's availability. They choose what their client sends, so anything
+ * unknown is only passed on as "online".
+ * @param {string} status
+ */
+export const toPresence = (status) => oneOf(status, PRESENCES, 'online');
 
 /**
  * The ids a message can be addressed by, its DTO id first.

@@ -21,6 +21,7 @@ export async function parsePresence(stanza) {
         resource: Strophe.getResourceFromJid(from),
         show: /** @type {import('./types').PresenceShowValues|undefined} */ (stanza.querySelector('show')?.textContent),
         timestamp,
+        is_delayed: !!delay,
         type: /** @type {import('./types').PresenceTypes} */ (stanza.getAttribute('type')),
         priority,
         nickname: sizzle(`nick[xmlns="${Strophe.NS.NICK}"]`, stanza).pop()?.textContent,

@@ -6,7 +6,8 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { run } from '../../cli/tests/run.js';
 import { EXIT } from '../../cli/exit-codes.js';
-import { registerAccount, startDaemon } from './real-server.js';
+import { eventually, registerAccount, startDaemon, startProxy } from './real-server.js';
+import { MUC_DOMAIN } from '../../../tests/prosody/server.js';
 
 describe('Event subscriptions on a real Prosody', () => {
     const daemons = [];
@@ -78,5 +79,79 @@ describe('Event subscriptions on a real Prosody', () => {
             direction: 'incoming',
             body: expect.stringMatching(/^Ping \d+$/),
         });
+    });
+});
+
+describe('Events other than messages, on a real Prosody', () => {
+    let proxy, romeo, juliet;
+    const events = [];
+
+    beforeAll(async () => {
+        proxy = await startProxy();
+        [romeo, juliet] = await Promise.all([
+            registerAccount('romeo').then(startDaemon),
+            // Without Stream Management, a cut connection starts a new session, to which the server reports all presence.
+            registerAccount('juliet').then((account) =>
+                startDaemon(account, { websocket_url: proxy.websocket_url, settings: { enable_smacks: false } }),
+            ),
+        ]);
+        juliet.onEvent(({ subscription: _subscription, ...event }) => events.push(event));
+        for (const type of ['presence', 'request', 'invitation']) {
+            await juliet.request('events.subscribe', { type, from: romeo.jid });
+        }
+    });
+
+    afterAll(async () => {
+        await Promise.all([romeo?.stop(), juliet?.stop()]);
+        await proxy?.close();
+    });
+
+    const presenceOfRomeo = async () => {
+        const { contacts } = await juliet.request('contacts.list', { query: romeo.jid });
+        return contacts[0]?.presence;
+    };
+
+    it('delivers a subscription request', async () => {
+        await romeo.requestFull('contacts.add', { jid: juliet.jid, approve: true });
+        await eventually(async () => events.length, { what: 'the request' });
+        expect(events).toEqual([{ type: 'request', request: expect.objectContaining({ from: romeo.jid }) }]);
+    });
+
+    it("delivers a contact's changes of presence, but not what it still is after reconnecting", async () => {
+        await juliet.requestFull('contacts.add', { jid: romeo.jid, approve: true });
+        await eventually(async () => (await presenceOfRomeo()) === 'online', { what: 'Romeo to be online' });
+
+        events.length = 0;
+        proxy.drop();
+        await eventually(async () => proxy.sent().length > 1, { timeout: 30000, what: 'a new connection' });
+        // The server delivers this once we're available again, after it has told us who's online.
+        await romeo.request('messages.send', { to: juliet.jid, body: 'Still here' });
+        await eventually(
+            async () => {
+                const { messages } = await juliet.request('messages.list', { conversation: romeo.jid });
+                return messages.some((m) => m.body === 'Still here');
+            },
+            { timeout: 30000, what: 'the message' },
+        );
+        await eventually(async () => (await presenceOfRomeo()) === 'online', { what: 'Romeo to be online again' });
+        await romeo.requestFull('presence.set', { show: 'xa' });
+        await eventually(async () => events.length, { what: 'the change' });
+        expect(events).toEqual([
+            { type: 'presence', presence: { from: romeo.jid, presence: 'xa', previous: 'online' } },
+        ]);
+    });
+
+    it('delivers a direct invitation', async () => {
+        events.length = 0;
+        const room = `events-${Date.now()}@${MUC_DOMAIN}`;
+        await romeo.requestFull('rooms.create', { room });
+        await romeo.requestFull('rooms.invite', { room, jid: juliet.jid });
+        await eventually(async () => events.length, { what: 'the invitation' });
+        expect(events).toEqual([
+            {
+                type: 'invitation',
+                invitation: expect.objectContaining({ room, from: romeo.jid, mediated: false }),
+            },
+        ]);
     });
 });

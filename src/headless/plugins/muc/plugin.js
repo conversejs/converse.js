@@ -36,6 +36,7 @@ import {
     onStatusInitialized,
     onWindowStateChanged,
     registerDirectInvitationHandler,
+    registerInvitationHandler,
     startKeepingEntered,
     stopKeepingEntered,
 } from './utils.js';
@@ -202,6 +203,8 @@ converse.plugins.add('converse-muc', {
         if (api.settings.get('allow_muc_invitations')) {
             api.listen.on('connected', registerDirectInvitationHandler);
             api.listen.on('reconnected', registerDirectInvitationHandler);
+            api.listen.on('connected', registerInvitationHandler);
+            api.listen.on('reconnected', registerInvitationHandler);
         }
 
         api.listen.on('getDuplicateMessageQueries', getMUCDuplicateMessageQueries);

@@ -23,6 +23,14 @@ export type PresenceAttributes = Record<string | number, unknown> & {
     priority: number;
     show?: PresenceShowValues;
     timestamp: string;
+    is_delayed?: boolean; // Sent earlier (XEP-0203), as in a server's answer to a presence probe
+};
+
+// What the `contactPresenceReceived` event is triggered with
+export type ContactPresenceEventData = {
+    contact: import('./contact').default;
+    previous: string; // The contact's status before this presence, as `getStatus` returns it
+    is_initial: boolean; // The presence was there before we connected, and we're only now told of it
 };
 
 // Attributes for constructing an outgoing presence

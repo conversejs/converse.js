@@ -558,20 +558,35 @@ class RosterContacts extends Collection {
             contact.save({ status: attrs.status });
         }
 
-        if (presence_type === 'subscribed' && contact) {
-            contact.ackSubscribe();
-        } else if (presence_type === 'unsubscribed' && contact) {
-            contact.ackUnsubscribe();
+        if (presence_type === 'subscribed') {
+            contact?.ackSubscribe();
+        } else if (presence_type === 'unsubscribed') {
+            contact?.ackUnsubscribe();
         } else if (presence_type === 'unsubscribe') {
             if (contact?.get('requesting')) this.cancelContactRequest(contact);
             return;
         } else if (presence_type === 'subscribe') {
             this.handleIncomingSubscription(attrs);
-        } else if (presence_type === 'unavailable' && contact) {
-            contact.presence.removeResource(attrs);
         } else if (contact) {
-            // presence_type is undefined, i.e. an "available" presence
-            contact.presence.addResource(attrs);
+            const previous = contact.getStatus();
+            if (presence_type === 'unavailable') {
+                contact.presence.removeResource(attrs);
+            } else {
+                // presence_type is undefined, i.e. an "available" presence
+                contact.presence.addResource(attrs);
+            }
+            // When a session is resumed, the server resends what we missed, with a delay stamp too. That's news.
+            const is_initial = !!attrs.is_delayed && !api.connection.get().hasResumed();
+            /**
+             * Triggered for each presence a contact sends to say whether they're
+             * available, once it has been processed. Unlike `contactPresenceChanged`,
+             * it isn't triggered when we reset the presences ourselves, as we do
+             * when reconnecting.
+             * @event _converse#contactPresenceReceived
+             * @type {import('./types').ContactPresenceEventData}
+             * @example _converse.api.listen.on('contactPresenceReceived', ({ contact, previous }) => { ... });
+             */
+            api.trigger('contactPresenceReceived', { contact, previous, is_initial });
         }
     }
 }

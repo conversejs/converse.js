@@ -30,8 +30,8 @@ export const CONTACTS_COMMANDS = {
         description:
             "List your roster contacts: JID, presence, and name. A query matches a contact's name or " +
             'JID, ignoring case. Someone who asked to see your presence, and has no answer yet, is ' +
-            'listed too, marked [wants to subscribe], with the note they sent quoted: answer them ' +
-            'with contacts approve or contacts deny.',
+            'listed too, marked [wants to subscribe], with the note they sent quoted at full access: ' +
+            'answer them with contacts approve or contacts deny.',
         args: [['[query]', 'Only contacts whose name or JID contains this']],
         examples: ['converse contacts juliet'],
         async run(ctx) {

@@ -518,3 +518,81 @@ export async function parseMUCPresence(stanza, chatbox) {
      */
     return /** @type {import('./types').MUCPresenceAttributes}*/ (await api.hook('parseMUCPresence', stanza, attrs));
 }
+
+/**
+ * A JID that someone else wrote in a stanza, bare. One with whitespace isn't
+ * valid, and could pass off a sentence as a JID. A resource may contain almost
+ * anything, so it's left out before checking.
+ * @param {string|null|undefined} jid
+ * @returns {string|null}
+ */
+function parseBareJID(jid) {
+    const bare_jid = jid ? Strophe.getBareJidFromJid(jid) : null;
+    return bare_jid && !/\s/.test(bare_jid) && u.isValidJID(bare_jid) ? bare_jid.toLowerCase() : null;
+}
+
+/**
+ * The message that our server passes on in a carbon of one we received
+ * (XEP-0280), or from our archive (XEP-0313). Any other message is returned as
+ * it is, including one that only claims to be from our server.
+ * @param {Element} message
+ * @returns {Element}
+ */
+function unwrapMessage(message) {
+    const from = message.getAttribute('from');
+    if (from && from !== _converse.session.get('bare_jid')) return message;
+
+    // Only direct children, as what's forwarded may hold a forged wrapper of its own.
+    const findChild = (el, name, ns) =>
+        Array.from(el?.children ?? []).find((c) => c.nodeName === name && c.getAttribute('xmlns') === ns);
+    const wrapper = findChild(message, 'received', Strophe.NS.CARBONS) ?? findChild(message, 'result', Strophe.NS.MAM);
+    const forwarded = findChild(wrapper, 'forwarded', Strophe.NS.FORWARD);
+    return Array.from(forwarded?.children ?? []).find((c) => c.nodeName === 'message') ?? message;
+}
+
+/**
+ * Parses an invitation to a groupchat: a mediated one (XEP-0045, 7.8.2), or a
+ * direct one (XEP-0249).
+ *
+ * Only the message's own children are looked at, which leaves out one that's
+ * forwarded, such as in a carbon of one we sent. What {@link unwrapMessage}
+ * finds is looked at in place of what carries it.
+ * @param {Element} stanza
+ * @returns {import('./types').MUCInvitation|null}
+ */
+export function parseInvitation(stanza) {
+    const message = unwrapMessage(stanza);
+    // An error returns what we sent: it's our own invitation that bounced.
+    if (['error', 'groupchat'].includes(message.getAttribute('type'))) return null;
+
+    const sender = message.getAttribute('from');
+    const children = Array.from(message.children).filter((el) => el.nodeName === 'x');
+    const muc_user = children.find((el) => el.getAttribute('xmlns') === Strophe.NS.MUC_USER);
+    const invite = Array.from(muc_user?.children ?? []).find((el) => el.nodeName === 'invite');
+    // First, as servers add the direct form to a mediated invitation too, for older clients.
+    if (invite) {
+        const jid = parseBareJID(sender);
+        // From an occupant, it's in a private message, and not something the groupchat says.
+        if (!jid || Strophe.getResourceFromJid(sender)) return null;
+
+        const from = parseBareJID(invite.getAttribute('from'));
+        return {
+            jid,
+            // An anonymous groupchat gives the occupant's JID, which has the groupchat's as its bare JID.
+            from: from === jid ? null : from,
+            mediated: true,
+            reason: Array.from(invite.children).find((el) => el.nodeName === 'reason')?.textContent || null,
+        };
+    }
+
+    const direct = children.find((el) => el.getAttribute('xmlns') === 'jabber:x:conference');
+    const jid = parseBareJID(direct?.getAttribute('jid'));
+    if (!jid) return null;
+
+    return {
+        jid,
+        from: sender && Strophe.getBareJidFromJid(sender).toLowerCase(),
+        mediated: false,
+        reason: direct.getAttribute('reason') || null,
+    };
+}

@@ -79,6 +79,24 @@ describe('Rooms, under the mock connection', () => {
         });
         expect(discover).toHaveBeenCalledWith('conference.montague.lit', { timeout: expect.any(Number) });
     });
+
+    it('names the condition a service refused to list its rooms with, and none if it did not answer', async () => {
+        const discover = vi.spyOn(daemon.api.rooms, 'discover');
+        // As headless rejects: with the error stanza, or null once it times out.
+        const refusal = stx`
+            <iq xmlns="jabber:client" type="error">
+                <error type="cancel"><not-allowed xmlns="urn:ietf:params:xml:ns:xmpp-stanzas"/></error>
+            </iq>`.tree();
+        discover.mockRejectedValueOnce(refusal).mockRejectedValueOnce(null);
+        const list = () => full.request('rooms.discover', { service: 'conference.montague.lit' });
+        await expect(list()).rejects.toMatchObject({
+            code: ERRORS.INTERNAL_ERROR,
+            data: { condition: 'not-allowed' },
+        });
+        const unanswered = await list().catch((e) => e);
+        expect(unanswered.code).toBe(ERRORS.INTERNAL_ERROR);
+        expect(unanswered.data).not.toHaveProperty('condition');
+    });
 });
 
 describe('Joining and leaving, with rooms stored from an earlier run', () => {
@@ -202,7 +220,7 @@ describe('Joining and leaving, with rooms stored from an earlier run', () => {
         await u.waitUntil(() => stored().some(({ jid }) => jid === TOMB));
 
         await daemon.refuseRoom(TOMB);
-        await expect(joining).rejects.toMatchObject({ code: ERRORS.JOIN_REFUSED });
+        await expect(joining).rejects.toMatchObject({ code: ERRORS.JOIN_REFUSED, data: { condition: 'forbidden' } });
         expect(stored()).toEqual([{ jid: ORCHARD, nick: 'agent' }]);
         expect(await daemon.api.rooms.get(TOMB)).toBeFalsy();
     });
@@ -393,6 +411,7 @@ describe('Rooms from the config, with their passwords', () => {
         await expect(joining).rejects.toMatchObject({
             code: ERRORS.JOIN_REFUSED,
             message: expect.stringContaining('the one under "rooms" in the config is missing or wrong'),
+            data: { condition: 'not-authorized' },
         });
     });
 

@@ -8,11 +8,14 @@ import os from 'node:os';
 import path from 'node:path';
 import { Readable } from 'node:stream';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { converse, errors } from '@converse/headless';
 import { readSetup } from '../commands/rooms.js';
 import { ROOM_ECHO } from '../../daemon/send.js';
-import { startDaemon } from '../../daemon/tests/harness.js';
+import { JID, startDaemon } from '../../daemon/tests/harness.js';
 import { EXIT } from '../exit-codes.js';
 import { run } from './run.js';
+
+const { stx, u } = converse.env;
 
 const ROOM = 'garden@conference.montague.lit';
 
@@ -201,6 +204,99 @@ describe('converse rooms create, at the restricted access the config gives', () 
     it("asks for full access, as setting rooms up is the owner's to do", async () => {
         const { code } = await run(daemon.env, 'rooms', 'create', ROOM);
         expect(code).toBe(EXIT.OK);
+    });
+});
+
+describe('converse rooms, refused by the server', () => {
+    let daemon;
+
+    beforeAll(async () => {
+        daemon = await startDaemon({ access: 'full' });
+    });
+
+    afterEach(() => vi.restoreAllMocks());
+
+    afterAll(async () => {
+        await daemon?.stop();
+    });
+
+    /** @param {string} condition */
+    const refusal = (condition) =>
+        new errors.StanzaError(
+            /** @type {any} */ (condition),
+            new DOMParser().parseFromString(
+                `<error type="auth"><${condition} xmlns="urn:ietf:params:xml:ns:xmpp-stanzas"/></error>`,
+                'text/xml',
+            ).documentElement,
+        );
+
+    /**
+     * Runs `rooms create` for a new room, whose configuration the server refuses.
+     * @param {string} room
+     * @param {string} condition
+     * @param {...string} options
+     */
+    async function createRefused(room, condition, ...options) {
+        vi.spyOn(daemon.api.rooms, 'exists').mockResolvedValue(false);
+        vi.spyOn(daemon.api.rooms, 'destroy').mockResolvedValue(undefined);
+        vi.spyOn(daemon.api.rooms.config, 'set').mockRejectedValue(refusal(condition));
+        const creating = run(daemon.env, 'rooms', 'create', room, ...options);
+        await u.waitUntil(
+            () => daemon.connection.sent_stanzas.some((s) => s.getAttribute('to') === `${room}/agent`),
+            5000,
+        );
+        daemon.receive(stx`
+            <presence xmlns="jabber:client" from="${room}/agent" to="${JID}">
+                <x xmlns="http://jabber.org/protocol/muc#user">
+                    <item affiliation="owner" role="moderator" jid="${JID}"/>
+                    <status code="110"/>
+                    <status code="201"/>
+                </x>
+            </presence>`);
+        return creating;
+    }
+
+    it('names the condition of a refusal with --json, where the exit code is the same for several', async () => {
+        for (const condition of ['forbidden', 'not-allowed']) {
+            const room = `${condition}@conference.montague.lit`;
+            const { code, stdout, stderr } = await createRefused(room, condition, '--json');
+            expect(code).toBe(EXIT.FORBIDDEN);
+            const { error } = JSON.parse(stdout);
+            expect(error).toEqual({ condition, message: expect.stringContaining(room) });
+            expect(stderr).toBe(`converse: ${error.message}\n`);
+        }
+    });
+
+    it('prints a refusal on stderr alone without --json', async () => {
+        const { code, stdout, stderr } = await createRefused('plain@conference.montague.lit', 'forbidden');
+        expect({ code, stdout }).toEqual({ code: EXIT.FORBIDDEN, stdout: '' });
+        expect(stderr).toMatch(/^converse: plain@conference\.montague\.lit wouldn't let us configure it \(forbidden\)/);
+    });
+
+    it('names the condition a join was refused with', async () => {
+        const joining = run(daemon.env, 'rooms', 'join', ROOM, '--json');
+        await u.waitUntil(
+            () => daemon.connection.sent_stanzas.some((s) => s.getAttribute('to') === `${ROOM}/agent`),
+            5000,
+        );
+        await daemon.refuseRoom(ROOM);
+        const { code, stdout } = await joining;
+        expect(code).toBe(EXIT.ERROR);
+        expect(JSON.parse(stdout)).toEqual({
+            error: { condition: 'forbidden', message: expect.stringContaining('banned') },
+        });
+    });
+
+    it('names the condition a room was found missing with', async () => {
+        vi.spyOn(daemon.api.rooms, 'exists').mockResolvedValue(false);
+        const { code, stdout } = await run(daemon.env, 'rooms', 'join', 'nowhere@conference.montague.lit', '--json');
+        expect(code).toBe(EXIT.NOT_FOUND);
+        expect(JSON.parse(stdout).error.condition).toBe('item-not-found');
+
+        vi.spyOn(daemon.api.rooms.config, 'get').mockRejectedValue(refusal('item-not-found'));
+        const shown = await run(daemon.env, 'rooms', 'config', 'show', 'nowhere@conference.montague.lit', '--json');
+        expect(shown.code).toBe(EXIT.NOT_FOUND);
+        expect(JSON.parse(shown.stdout).error.condition).toBe('item-not-found');
     });
 });
 

@@ -12,6 +12,7 @@ import { checkSendType, confirmAndRecord, outcomeOf, refuseOccupant, sendMessage
 import { ERRORS, MAX_UPLOAD_SIZE, RPCError } from './protocol.js';
 import { resolveJID } from './resolve.js';
 import { requireConnected } from './session.js';
+import { conditionOf } from './stanza-errors.js';
 
 const CONTENT_TYPE = 'application/octet-stream';
 const BASE64 = /^[A-Za-z0-9+/]*={0,2}$/;
@@ -111,11 +112,14 @@ async function uploadContents({ name, content, size }) {
     try {
         return await uploadFile(file);
     } catch (e) {
-        const error = /** @type {Error & { responseText?: string }} */ (e);
-        const detail = String(error.responseText || error.message);
+        // The upload service's own error stanza if it refused a slot, or null if it didn't answer.
+        const error = /** @type {(Error & { responseText?: string })|null} */ (e);
+        const condition = conditionOf(e);
+        const detail = String(error?.responseText || error?.message || condition || "the upload service didn't answer");
         throw new RPCError(
             ERRORS.INTERNAL_ERROR,
             `The file could not be uploaded: ${JSON.stringify(detail)}. Nothing was sent. Try again.`,
+            { condition },
         );
     }
 }

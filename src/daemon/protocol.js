@@ -61,6 +61,11 @@ export const ERRORS = {
  * quotes each name, and lists them in `data.see`. A client with commands of
  * its own for those methods shows them by name from there, rather than by
  * guessing at the message's words.
+ *
+ * An error that comes from a stanza error, such as a room's refusal, names
+ * the stanza error's condition (RFC 6120 § 8.3.3), such as "forbidden", in
+ * `data.condition`, whatever its code. Any other error has none, except that
+ * `invites.create` gives headless's own code there, such as "invalid-username".
  */
 export class RPCError extends Error {
     /**

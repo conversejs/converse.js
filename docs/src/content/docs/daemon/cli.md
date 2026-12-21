@@ -163,7 +163,8 @@ juliet@capulet.lit  01a183d1-2cc2-74f2-8de3-fd8a38834143  2026-10-28T09:12:03Z (
 A one-line notice on standard error says what's being watched. Nothing else is
 printed on standard output, so it can be piped. With `--json`, each line is one
 event, `{"type": "message", "message": {...}}`, and the message is the same object
-that `wait --json` and `inbox --json` print.
+that `wait --json` and `inbox --json` print. An error is printed on standard
+error alone, even with `--json`.
 
 `watch` exits 0 when stopped with Ctrl-C or SIGTERM, or when whatever reads its
 output goes away (as `head` does). It exits 7 when the daemon stops or the
@@ -601,6 +602,7 @@ create invites, and 1 for any other refusal.
 - `--account <name>`: uses this account instead of the default one.
   `CONVERSE_ACCOUNT=<name>` does the same.
 - `--json`: prints the daemon's JSON instead of text. Lists print one object per line.
+  A failure is printed as an [error object](#errors-as-json).
 - `-h`, `--help`: shows the command's help, or the overview without a command,
   and exits.
 - `-v`, `--version`: shows the version and exits.
@@ -652,3 +654,22 @@ Scripts and agents can branch on these. A code never changes its meaning.
 | 8 | Not sent yet: the connection dropped during the send. It goes out once the daemon is connected again |
 | 9 | Not in the room: the daemon isn't in it, or the room said so, and nothing reached it |
 | 10 | The room or server refused: that takes rights we don't have there, such as a room's owner has |
+
+### Errors as JSON
+
+With `--json`, a command that fails prints an error object on standard output,
+besides the usual text on standard error. The exit code stays the same.
+
+```json
+{"error":{"condition":"forbidden","message":"lobby@conference.example.org wouldn't let us configure it (forbidden): that takes an owner of the room."}}
+```
+
+- `condition` is the XMPP error condition the server or room refused with. It says
+  more than the exit code: 10 can be `forbidden`, `not-allowed` or
+  `not-authorized`. It's left out when no such refusal is behind the failure, as
+  for bad usage, or when the daemon isn't running. `accounts register`
+  and `invites create` give reasons of their own there too, such as `timeout` or
+  `invalid-username`.
+- `message` is the text printed on standard error.
+
+`watch` prints only events on standard output, so its errors go to standard error alone.

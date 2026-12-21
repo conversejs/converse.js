@@ -6,7 +6,7 @@
  */
 import { converse } from '@converse/headless';
 
-const { Strophe, stx } = converse.env;
+const { Stanza, Strophe, stx } = converse.env;
 
 const NS_MAM = 'urn:xmpp:mam:2';
 const NS_RSM = 'http://jabber.org/protocol/rsm';
@@ -30,7 +30,8 @@ const TIMED_OUT = Symbol('timed out');
  *  matches each word of the text case-insensitively in a message's body. Defaults to true.
  * @param {'answer'|'error'|'silent'} [options.mam_mode] - How MAM queries are answered: with the
  *  archive, with an error, or not at all (so that they time out). Can be changed with `setMAMMode`.
- * @param {{ jid: string, put_url: string, get_url: string, max_file_size: number }} [options.upload_service]
+ * @param {{ jid: string, put_url: string, get_url: string, max_file_size: number, refuses?: string }} [options.upload_service]
+ *  `refuses` is the condition it refuses every slot with, if it does.
  */
 export function serve({
     connection,
@@ -133,6 +134,14 @@ export function serve({
                 </iq>`;
         }
         const slot_request = iq.querySelector(`request[xmlns="${Strophe.NS.HTTPUPLOAD}"]`);
+        if (slot_request && to === upload_service?.jid && upload_service.refuses) {
+            return stx`
+                <iq xmlns="jabber:client" type="error" from="${to}" to="${jid}" id="${id}">
+                    <error type="cancel">
+                        ${Stanza.unsafeXML(`<${upload_service.refuses} xmlns="urn:ietf:params:xml:ns:xmpp-stanzas"/>`)}
+                    </error>
+                </iq>`;
+        }
         if (slot_request && to === upload_service?.jid) {
             return stx`
                 <iq xmlns="jabber:client" type="result" from="${to}" to="${jid}" id="${id}">

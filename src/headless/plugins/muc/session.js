@@ -10,6 +10,9 @@ class MUCSession extends Model {
             // concluding (and rendering) that a room is empty while its history
             // is still being queried. Reset to false on each (re)join.
             'mam_initialized': false,
+            // The condition of the error the MUC last answered our presence
+            // with, such as "forbidden". Reset on each (re)join.
+            'error_condition': undefined,
         };
     }
 }

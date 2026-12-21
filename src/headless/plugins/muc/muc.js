@@ -285,7 +285,12 @@ class MUC extends ModelWithVCard(ModelWithMessages(ColorAwareModel(ChatBoxBase))
         // Reset `mam_initialized` too: we're entering afresh, so the post-entry
         // history fetch hasn't happened yet (see MUCSession defaults).
         // Clear `was_entered`, so that it isn't carried over to a later reconnection.
-        this.session.save({ connection_status: ROOMSTATUS.CONNECTING, mam_initialized: false, was_entered: false });
+        this.session.save({
+            connection_status: ROOMSTATUS.CONNECTING,
+            mam_initialized: false,
+            was_entered: false,
+            error_condition: undefined,
+        });
         // So that a join still looking the MUC up isn't taken for an unanswered one.
         this.#heard_at = Date.now();
 
@@ -3054,6 +3059,9 @@ class MUC extends ModelWithVCard(ModelWithMessages(ColorAwareModel(ChatBoxBase))
             this.rejoinIfNecessary(true);
             return;
         }
+
+        // Before the status, so that whoever listens for that finds the condition set.
+        this.session.save({ error_condition: condition });
 
         if (error_type === 'modify') {
             this.handleModifyError(stanza);

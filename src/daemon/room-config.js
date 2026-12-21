@@ -6,7 +6,7 @@
  */
 import { api, converse, errors } from '@converse/headless';
 import { ERRORS, RPCError } from './protocol.js';
-import { isRefusal, saidIn } from './stanza-errors.js';
+import { conditionOf, isRefusal, saidIn } from './stanza-errors.js';
 
 const { Strophe } = converse.env;
 
@@ -37,10 +37,10 @@ export function roomError(e, jid, doing) {
     }
     if (!(e instanceof errors.StanzaError)) return e;
 
-    const condition = e.name;
+    const condition = conditionOf(e);
     const said = saidIn(e);
     if (condition === 'item-not-found') {
-        return new RPCError(ERRORS.NOT_FOUND, `There's no room ${jid}.${said}`);
+        return new RPCError(ERRORS.NOT_FOUND, `There's no room ${jid}.${said}`, { condition });
     }
     if (isRefusal(e)) {
         return new RPCError(
@@ -49,7 +49,7 @@ export function roomError(e, jid, doing) {
             { condition },
         );
     }
-    return new RPCError(ERRORS.INTERNAL_ERROR, `${jid} wouldn't let us ${doing} (${condition}).${said}`, {
+    return new RPCError(ERRORS.INTERNAL_ERROR, `${jid} wouldn't let us ${doing} (${e.name}).${said}`, {
         condition,
     });
 }
@@ -87,7 +87,7 @@ export async function roomExists(jid) {
         throw new RPCError(
             ERRORS.NOT_FOUND,
             `There's no groupchat service we can reach at ${service} (${e.name}).${saidIn(e)}`,
-            { condition: e.name },
+            { condition: conditionOf(e) },
         );
     }
 }

@@ -89,6 +89,27 @@ describe('converse', () => {
         });
     });
 
+    it('reports bad usage as JSON too, given --json, with no condition', async () => {
+        const failures = [['frobnicate'], ['drafts'], ['send', '--bogus'], ['send', '--limit', '3'], ['read']];
+        for (const args of failures) {
+            const { code, stdout, stderr } = await capture(account.env, ...args, '--json');
+            expect(code, args.join(' ')).toBe(EXIT.ERROR);
+            const { error } = JSON.parse(stdout);
+            expect(Object.keys(error), args.join(' ')).toEqual(['message']);
+            // The text on stderr is the same with --json as without.
+            expect(stderr).toBe(`converse: ${error.message}\n`);
+            expect(await capture(account.env, ...args)).toEqual({ code, stdout: '', stderr });
+        }
+    });
+
+    it("keeps watch's stdout to events, so its errors are on stderr alone, even with --json", async () => {
+        for (const args of [['--batch', 'x'], ['--bogus']]) {
+            const { code, stdout, stderr } = await capture(account.env, 'watch', '--json', ...args);
+            expect({ code, stdout }).toEqual({ code: EXIT.ERROR, stdout: '' });
+            expect(stderr).toMatch(/^converse: /);
+        }
+    });
+
     it('fails on an unknown command, saying what to do next', async () => {
         const { code, stderr } = await run(account.env, 'frobnicate');
         expect(code).toBe(EXIT.ERROR);
@@ -122,6 +143,10 @@ describe('converse', () => {
         expect(result.stderr).toBe(
             "converse: The daemon for romeo@montague.lit isn't running. " + 'Start it with "converse daemon start".\n',
         );
+
+        result = await run(env, 'daemon', 'status', '--json');
+        expect(result.code).toBe(EXIT.DAEMON_UNAVAILABLE);
+        expect(JSON.parse(result.stdout)).toEqual({ error: { message: expect.stringContaining("isn't running") } });
 
         result = await run(env, 'daemon', 'start');
         expect(result.code).toBe(EXIT.OK);

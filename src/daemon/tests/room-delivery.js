@@ -221,10 +221,30 @@ describe('A send to a room', () => {
         );
         daemon.receive(stx`
             <iq xmlns="jabber:client" type="result" from="${GARDEN}/romeo" to="${JID}" id="${ping.getAttribute('id')}"/>`);
-        await expect(sending).rejects.toMatchObject({ code: ERRORS.NOT_JOINED, data: { id } });
+        await expect(sending).rejects.toMatchObject({
+            code: ERRORS.NOT_JOINED,
+            data: { id, condition: 'not-acceptable' },
+        });
 
         const { messages } = await client.request('messages.list', { conversation: GARDEN });
         expect(messages.at(-1)).toMatchObject({ id, status: 'failed', error_code: 'not-in-room' });
+    });
+
+    it('names the condition the room refused a retraction with', async () => {
+        const { message } = await client.request('messages.send', { to: GARDEN, body: 'Never mind' });
+        // The room answers with an error alone.
+        daemon.setRoomEcho(false);
+        const n = countSent();
+        const retracting = client.request('messages.retract', { id: message.id });
+        await sentToRoom(n + 1);
+        daemon.receive(stx`
+            <message xmlns="jabber:client" from="${GARDEN}" to="${JID}" type="error" id="${lastSent().getAttribute('id')}">
+                <error type="auth"><forbidden xmlns="urn:ietf:params:xml:ns:xmpp-stanzas"/></error>
+            </message>`);
+        await expect(retracting).rejects.toMatchObject({
+            code: ERRORS.INTERNAL_ERROR,
+            data: { condition: 'forbidden' },
+        });
     });
 
     it('sends to a MUC only when asked to, and refuses one it is not in', async () => {

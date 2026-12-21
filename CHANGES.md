@@ -116,6 +116,7 @@
 - A rejected write to browser extension storage now fires an `error` event
 - A daemon that lost a simultaneous start no longer takes over later
 - A daemon refused by a members-only groupchat says why, not that it timed out
+- The daemon no longer reports a retraction that a groupchat refused as done
 - `api.rooms.get` creates groupchats with the chatboxes registry's MUC class
 - `auto_configure` refuses room settings the server lacks, rather than drop them
 - Five documented configuration defaults, such as `theme`, are corrected

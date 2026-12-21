@@ -32,23 +32,32 @@ const COMMAND_TO_ROLE = {
  * @async
  * @param {import('./types').MUCInvitationObj} obj
  */
-export function confirmDirectMUCInvitation({ contact, jid, reason }) {
-    if (!reason) {
-        return api.confirm(
-            __('Invitation to a groupchat'),
-            __('%1$s has invited you to join the groupchat "%2$s"', contact, jid),
-        );
+export function confirmMUCInvitation({ contact, jid, reason, mediated }) {
+    let message;
+    if (contact && mediated) {
+        message = reason
+            ? __(
+                  'The groupchat "%1$s" says that %2$s has invited you to join it, and left the following reason: "%3$s"',
+                  jid,
+                  contact,
+                  reason,
+              )
+            : __('The groupchat "%1$s" says that %2$s has invited you to join it', jid, contact);
+    } else if (contact) {
+        message = reason
+            ? __(
+                  '%1$s has invited you to join the groupchat "%2$s", and left the following reason: "%3$s"',
+                  contact,
+                  jid,
+                  reason,
+              )
+            : __('%1$s has invited you to join the groupchat "%2$s"', contact, jid);
     } else {
-        return api.confirm(
-            __('Invitation to a groupchat'),
-            __(
-                '%1$s has invited you to join the groupchat "%2$s", and left the following reason: "%3$s"',
-                contact,
-                jid,
-                reason,
-            ),
-        );
+        message = reason
+            ? __('You have been invited to join the groupchat "%1$s", with the following reason: "%2$s"', jid, reason)
+            : __('You have been invited to join the groupchat "%1$s"', jid);
     }
+    return api.confirm(__('Invitation to a groupchat'), message);
 }
 
 /**

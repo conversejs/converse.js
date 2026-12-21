@@ -582,6 +582,7 @@ export function parseInvitation(stanza) {
             from: from === jid ? null : from,
             mediated: true,
             reason: Array.from(invite.children).find((el) => el.nodeName === 'reason')?.textContent || null,
+            password: Array.from(muc_user.children).find((el) => el.nodeName === 'password')?.textContent || null,
         };
     }
 
@@ -594,5 +595,6 @@ export function parseInvitation(stanza) {
         from: sender && Strophe.getBareJidFromJid(sender).toLowerCase(),
         mediated: false,
         reason: direct.getAttribute('reason') || null,
+        password: direct.getAttribute('password') || null,
     };
 }

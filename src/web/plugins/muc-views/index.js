@@ -8,7 +8,7 @@ import './affiliation-form.js';
 import './role-form.js';
 import MUCView from './muc.js';
 import { clearRoomsCache } from './search.js';
-import { confirmDirectMUCInvitation, parseMessageForMUCCommands } from './utils.js';
+import { confirmMUCInvitation, parseMessageForMUCCommands } from './utils.js';
 
 const { Strophe } = converse.env;
 
@@ -68,7 +68,7 @@ converse.plugins.add('converse-muc-views', {
 
         api.listen.on('clearSession', clearRoomsCache);
         api.listen.on('parseMessageForCommands', parseMessageForMUCCommands);
-        api.listen.on('confirmDirectMUCInvitation', confirmDirectMUCInvitation);
+        api.listen.on('confirmMUCInvitation', confirmMUCInvitation);
         api.listen.on('roomConfigurationRequired', (model) => api.modal.show('converse-muc-config-modal', { model }));
     },
 });

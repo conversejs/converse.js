@@ -7,7 +7,7 @@
 import { _converse, api, errors } from '@converse/headless';
 import { ERRORS, RPCError } from './protocol.js';
 import { awaitConnected } from './session.js';
-import { isRefusal, saidIn } from './stanza-errors.js';
+import { conditionOf, isRefusal, saidIn } from './stanza-errors.js';
 
 /** The conditions a server answers with when it doesn't have the command, or not for us. */
 const NOT_OFFERED = ['feature-not-implemented', 'item-not-found', 'service-unavailable'];
@@ -33,23 +33,21 @@ function inviteError(e) {
     }
     if (!(e instanceof errors.StanzaError)) return e;
 
-    const condition = e.name;
+    const condition = conditionOf(e);
     const said = saidIn(e);
-    if (NOT_OFFERED.includes(condition)) {
+    if (NOT_OFFERED.includes(e.name)) {
         return new RPCError(
             ERRORS.INTERNAL_ERROR,
-            `${domain} doesn't offer account invites (XEP-0401), at least not to this account (${condition}).${said}`,
+            `${domain} doesn't offer account invites (XEP-0401), at least not to this account (${e.name}).${said}`,
             { condition },
         );
     }
     if (isRefusal(e)) {
-        return new RPCError(
-            ERRORS.FORBIDDEN,
-            `${domain} doesn't let this account create invites (${condition}).${said}`,
-            { condition },
-        );
+        return new RPCError(ERRORS.FORBIDDEN, `${domain} doesn't let this account create invites (${e.name}).${said}`, {
+            condition,
+        });
     }
-    return new RPCError(ERRORS.INTERNAL_ERROR, `${domain} refused to create an invite (${condition}).${said}`, {
+    return new RPCError(ERRORS.INTERNAL_ERROR, `${domain} refused to create an invite (${e.name}).${said}`, {
         condition,
     });
 }

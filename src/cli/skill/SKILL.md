@@ -229,6 +229,18 @@ refused (exit 5). The output of a drafted send says it waits for approval.
 
 Error messages say what to do next. Read stderr before retrying.
 
+With `--json`, a command that fails also prints an error object on stdout:
+
+```json
+{"error":{"condition":"forbidden","message":"..."}}
+```
+
+`condition` is the XMPP error condition the server or room refused with, which
+says more than the exit code: 10 can be `forbidden`, `not-allowed` or
+`not-authorized`. It's left out when no such refusal is behind the failure, as
+for bad usage. `watch` is the exception: it prints only events on stdout, and
+its errors on stderr alone.
+
 ## Don't
 
 - Don't pass a password or any credential on the command line: the CLI has no

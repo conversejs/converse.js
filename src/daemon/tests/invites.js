@@ -20,8 +20,10 @@ const INVITE = {
  * @param {string} [text]
  */
 function refusal(condition, text) {
-    const error = Strophe.xmlElement('error', { type: 'cancel' });
-    if (text) error.appendChild(Strophe.xmlElement('text', {}, text));
+    const { documentElement: error } = new DOMParser().parseFromString(
+        `<error type="cancel"><${condition} xmlns="${Strophe.NS.STANZAS}"/>${text ? `<text>${text}</text>` : ''}</error>`,
+        'text/xml',
+    );
     return new errors.StanzaError(/** @type {any} */ (condition), error);
 }
 

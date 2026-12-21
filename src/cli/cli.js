@@ -15,6 +15,7 @@ import pkg from './package.json' with { type: 'json' };
 import { COMMANDS } from './commands/index.js';
 import { UsageError } from './context.js';
 import { EXIT } from './exit-codes.js';
+import { formatJSON } from './format.js';
 import { commandHelp, overview } from './help.js';
 import { parseOptions, unexpectedOptions } from './options.js';
 
@@ -78,10 +79,13 @@ export async function main(argv, io) {
             options: PARSE_OPTIONS,
         });
     } catch (e) {
-        io.err(`converse: ${/** @type {Error} */ (e).message}. Run "converse --help" for usage.\n`);
+        const lenient = parseArgs({ args: argv, allowPositionals: true, options: PARSE_OPTIONS, strict: false });
+        const json = wantsJSON(lenient.values, lenient.positionals);
+        printError(`${/** @type {Error} */ (e).message}. Run "converse --help" for usage.`, io, json);
         return EXIT.ERROR;
     }
     const { values, positionals } = parsed;
+    const json = wantsJSON(values, positionals);
     // The account goes to the daemon this starts, too.
     if (typeof values.account === 'string') io = { ...io, env: { ...io.env, CONVERSE_ACCOUNT: values.account } };
 
@@ -93,7 +97,7 @@ export async function main(argv, io) {
         try {
             io.out(overview(COMMANDS, getConfigDir(io.env), getSocketFromEnv(io.env)));
         } catch (e) {
-            return reportError(/** @type {Error} */ (e), io);
+            return reportError(/** @type {Error} */ (e), io, json);
         }
         return EXIT.OK;
     }
@@ -115,14 +119,15 @@ export async function main(argv, io) {
             return EXIT.OK;
         }
         const subcommands = group.map((key) => key.slice(name.length + 1));
-        io.err(
-            `converse: "${name}" needs one of: ${subcommands.join(', ')}. ` +
-                `Run "converse help ${name}" for each one's usage.\n`,
+        printError(
+            `"${name}" needs one of: ${subcommands.join(', ')}. Run "converse help ${name}" for each one's usage.`,
+            io,
+            json,
         );
         return EXIT.ERROR;
     }
     if (!command) {
-        io.err(`converse: unknown command "${positionals.join(' ')}". Run "converse --help" to list commands.\n`);
+        printError(`unknown command "${positionals.join(' ')}". Run "converse --help" to list commands.`, io, json);
         return EXIT.ERROR;
     }
     if (asking || values.help) {
@@ -133,30 +138,59 @@ export async function main(argv, io) {
     }
     const unexpected = unexpectedOptions(COMMANDS[command], values);
     if (unexpected.length) {
-        io.err(
-            `converse: ${command} doesn't take ${unexpected.map((o) => `--${o}`).join(' or ')}. ` +
-                `Run "converse help ${command}" for its options.\n`,
+        printError(
+            `${command} doesn't take ${unexpected.map((o) => `--${o}`).join(' or ')}. ` +
+                `Run "converse help ${command}" for its options.`,
+            io,
+            json,
         );
         return EXIT.ERROR;
     }
     try {
         return await COMMANDS[command].run({ ...io, args, options: values });
     } catch (e) {
-        return reportError(/** @type {Error} */ (e), io);
+        return reportError(/** @type {Error} */ (e), io, json);
     }
+}
+
+/**
+ * Whether failures are to be reported as JSON too: with --json, except by a
+ * command whose stdout is a stream of events, which an error isn't one of.
+ * @param {Record<string, unknown>} values - The options given
+ * @param {string[]} positionals
+ * @returns {boolean}
+ */
+function wantsJSON(values, positionals) {
+    return values.json === true && !COMMANDS[positionals[0]]?.streams;
+}
+
+/**
+ * Says why a command failed: on stderr, and as JSON on stdout too, if that's
+ * wanted, in the shape `accounts register` reports its failures in.
+ * @param {string} message
+ * @param {import('./types').IO} io
+ * @param {boolean} json
+ * @param {string} [condition] - The stanza error condition behind the failure, if there is one
+ */
+function printError(message, io, json, condition) {
+    if (json) io.out(formatJSON({ error: { condition, message } }));
+    io.err(`converse: ${message}\n`);
 }
 
 /**
  * @param {Error} e
  * @param {import('./types').IO} io
+ * @param {boolean} json - Whether to report it as JSON too
  * @returns {number} The exit code.
  */
-function reportError(e, io) {
+function reportError(e, io, json) {
     if (e instanceof UsageError) {
-        io.err(`converse: ${e.message} Run "converse --help" for usage.\n`);
+        printError(`${e.message} Run "converse --help" for usage.`, io, json);
         return EXIT.ERROR;
     }
-    io.err(`converse: ${inCommands(e)}\n`);
+    const condition =
+        e instanceof RPCError ? /** @type {{ condition?: string }|undefined} */ (e.data)?.condition : undefined;
+    printError(inCommands(e), io, json, condition);
     if (e instanceof AccountError) {
         e.candidates.forEach((c) => io.err(`  ${c}\n`));
         return e.reason === 'ambiguous' ? EXIT.AMBIGUOUS : EXIT.NOT_FOUND;

@@ -70,5 +70,6 @@ export type Command = {
     options?: Option[];
     exits?: number[]; // The exit codes besides those every command has
     examples: string[];
+    streams?: boolean; // Its stdout is a stream of events, so with --json its errors go to stderr alone
     run(ctx: Context): number | Promise<number>; // Resolves to the exit code
 };

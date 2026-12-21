@@ -42,7 +42,10 @@ export function repeatable(name, value, help) {
 /** Options every command takes. */
 export const GLOBAL_OPTIONS = [
     option('account', '<name>', 'Use this account, not the default one. CONVERSE_ACCOUNT=<name> does the same'),
-    flag('json', 'Print the JSON the daemon returned instead of text: one object per line for lists'),
+    flag(
+        'json',
+        'Print the JSON the daemon returned instead of text: one object per line for lists, and {"error": {...}} for a failure',
+    ),
     flag('help', 'Show this help and exit', 'h'),
 ];
 

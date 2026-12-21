@@ -234,7 +234,8 @@ export const READING_COMMANDS = {
             'each, until stopped with Ctrl-C (exit 0) or the daemon goes away (exit 7). Messages in ' +
             'the rooms you have joined count too. Each line is the JID of the conversation, then the ' +
             'message as inbox prints it. With --json, each line is one event: {"type": "message", ' +
-            '"message": {...}}. A one-line notice on stderr says what is watched.\n\n' +
+            '"message": {...}}, and an error goes to stderr alone. A one-line notice on stderr says ' +
+            'what is watched.\n\n' +
             "A message watch printed isn't marked seen, so a later inbox shows it again. With " +
             '--inbox, watch first prints what inbox would, then streams, and marks each message it ' +
             'prints seen: started again after it stopped with Ctrl-C, or as the daemon went away, it ' +
@@ -271,6 +272,7 @@ export const READING_COMMANDS = {
             'converse watch --conversation lobby@conference.example.org --mention --batch 10',
             "converse watch --json | jq -r '.message.body'",
         ],
+        streams: true,
         async run(ctx) {
             const { options, err, env } = ctx;
             let batch = 0;

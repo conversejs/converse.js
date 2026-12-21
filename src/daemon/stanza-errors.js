@@ -1,7 +1,8 @@
 /**
- * What a stanza error says, for the messages of the errors it turns into.
+ * Reading the errors that stanzas are answered with, for the errors they turn into.
  * @module @converse/daemon/stanza-errors
  */
+import { errors, parsers } from '@converse/headless';
 
 /** The conditions that say we may not do what we asked for. */
 const NOT_PERMITTED = ['forbidden', 'not-allowed', 'not-authorized'];
@@ -20,4 +21,16 @@ export function isRefusal(error) {
  */
 export function saidIn(error) {
     return error.text ? ` It said: "${error.text}".` : '';
+}
+
+/**
+ * The stanza error condition (RFC 6120 § 8.3.3) behind a failure, such as
+ * "forbidden", for an RPCError's `data.condition`.
+ * @param {unknown} e - What headless threw: a StanzaError or another error, the
+ *  error stanza itself, or null for a request that wasn't answered in time
+ * @returns {string|undefined} Undefined if no stanza error is behind it, or it names no condition
+ */
+export function conditionOf(e) {
+    const error = e instanceof errors.StanzaError ? e.el : /** @type {any} */ (e)?.querySelector?.('error');
+    return parsers.getErrorCondition(error);
 }

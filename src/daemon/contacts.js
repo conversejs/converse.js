@@ -8,6 +8,7 @@ import { api } from '@converse/headless';
 import { ERRORS, RPCError } from './protocol.js';
 import { parseJID, resolveJID } from './resolve.js';
 import { requireRoster } from './session.js';
+import { conditionOf } from './stanza-errors.js';
 import { TIMED_OUT, withTimeout } from './timeout.js';
 
 /**
@@ -201,7 +202,9 @@ export function contactMethods() {
      */
     function rosterError(e, doing) {
         const reason = e instanceof Error ? e.message : String(e);
-        return new RPCError(ERRORS.INTERNAL_ERROR, `The server didn't let us ${doing}: ${reason}.`);
+        return new RPCError(ERRORS.INTERNAL_ERROR, `The server didn't let us ${doing}: ${reason}.`, {
+            condition: conditionOf(e),
+        });
     }
 
     /** @param {string} jid */

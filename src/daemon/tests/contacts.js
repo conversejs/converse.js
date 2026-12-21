@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
-import { converse } from '@converse/headless';
+import { converse, errors } from '@converse/headless';
 import { ERRORS } from '../protocol.js';
 import { JID, startDaemon } from './harness.js';
 
@@ -288,6 +288,18 @@ describe('Changing the roster', () => {
         expect(rosterSets()).toHaveLength(1);
         // The request is still out, so it isn't made again, and pre-approval is repeated harmlessly.
         expect(presencesTo(ROMEO)).toEqual(['subscribe', 'subscribed', 'subscribed']);
+    });
+
+    it('names the condition the server refused a roster change with', async () => {
+        const refusal = stx`
+            <error xmlns="jabber:client" type="cancel">
+                <not-allowed xmlns="urn:ietf:params:xml:ns:xmpp-stanzas"/>
+            </error>`.tree();
+        vi.spyOn(daemon.api.contacts, 'add').mockRejectedValueOnce(new errors.StanzaError('not-allowed', refusal));
+        await expect(client.request('contacts.add', { jid: 'tybalt@capulet.lit' })).rejects.toMatchObject({
+            code: ERRORS.INTERNAL_ERROR,
+            data: { condition: 'not-allowed' },
+        });
     });
 
     it('renames a contact already on the roster, keeping their groups', async () => {

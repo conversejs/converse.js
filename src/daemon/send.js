@@ -170,12 +170,13 @@ export async function confirmDelivery(message) {
     if (!message.collection) return dto;
 
     if (outcome === 'not_joined') {
+        const condition = message.get('error_condition');
         markFailed(message, 'not-in-room', delivered);
         throw new RPCError(
             ERRORS.NOT_JOINED,
             `${dto.conversation} says we aren't in it, so the message didn't reach it. It's kept as a ` +
                 'failed send: join the room again with "rooms.join", then send it with "messages.resend".',
-            { id: dto.id, see: ['rooms.join', 'messages.resend'] },
+            { id: dto.id, condition, see: ['rooms.join', 'messages.resend'] },
         );
     }
     if (outcome === 'bounced') {
@@ -286,10 +287,12 @@ export async function retractMessage(message, id) {
     const chatbox = message.collection.chatbox;
     await chatbox.retractOwnMessage(message);
     if (!message.get('retracted')) {
-        // A room that doesn't answer in time has the retraction undone.
+        // A room that turns it down, or doesn't answer in time, has the retraction undone.
+        const timed_out = message.get('error_type') === 'timeout';
         throw new RPCError(
             ERRORS.INTERNAL_ERROR,
             `The room didn't confirm the retraction of "${id}", so it may not have happened. Try again.`,
+            { condition: timed_out ? undefined : message.get('error_condition') },
         );
     }
     return toMessageDTO(message);

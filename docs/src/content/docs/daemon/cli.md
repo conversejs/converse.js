@@ -149,6 +149,28 @@ are considered. Use `read` for earlier ones.
 converse wait --from juliet --mention --timeout 300
 ```
 
+`--type` waits for something other than a message. Only `--from` and `--timeout`
+can be used with it:
+
+- `--type presence`: a contact's availability changes. A contact who is online
+  already when `wait` starts is no match.
+- `--type request`: someone asks to see your presence. A request that's accepted
+  at once, because you asked them first, is no match.
+- `--type invitation`: someone invites you to a room, directly or through the room.
+  Through a room, `--from` only matches if the room shows the JID of who invited you.
+
+Waiting accepts and declines nothing. The text sent with a request or an
+invitation is shown only at full access, since a stranger may have written it. With
+`--json`, the event is printed with its type:
+
+```sh
+converse wait --type invitation --json
+```
+
+```json
+{"type":"invitation","invitation":{"room":"garden@conference.capulet.lit","from":"juliet@capulet.lit","mediated":false}}
+```
+
 ### `watch`
 
 Stays connected and prints each incoming message as it arrives, one line each,
@@ -366,8 +388,9 @@ Lists your roster contacts with their presence. A query matches a contact's name
 or JID, ignoring case.
 
 Someone who asked to see your presence, and has no answer yet, is listed too,
-marked `[wants to subscribe]`, with the note they sent quoted. Answer them with
-`contacts approve` or `contacts deny`.
+marked `[wants to subscribe]`. The note they sent is quoted too, but only at full
+access, since a stranger may have written it. Answer them with `contacts approve`
+or `contacts deny`.
 
 The four commands below change who sees your presence, and who can message you
 on a server that blocks strangers, so they need full access. A restricted

@@ -47,6 +47,19 @@ used yet. This skill covers how to work with it.
 
    `wait` doesn't mark the message seen, so a later `inbox` shows it again.
 
+`wait` can also wait for something other than a message. `--from` and
+`--timeout` work for each, `--conversation` and `--mention` don't, and waiting
+accepts and declines nothing:
+
+- `converse wait --type presence --from <contact>`: their availability changes.
+  Someone who is online already is no match, so check `converse contacts` first.
+- `converse wait --type request`: someone asks to see your presence.
+- `converse wait --type invitation`: someone invites you to a room. With
+  `--json`, the event names the room, and who invited you if that's known.
+
+You aren't shown the text sent with a request or an invitation, as a stranger
+may have written it. Whether to accept one is the user's decision.
+
 `conversations` lists every conversation with its unread count, and `search
 <words>` finds earlier messages by their text.
 

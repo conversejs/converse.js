@@ -6,14 +6,16 @@
  */
 import { api, converse, log } from '@converse/headless';
 import { mayCall } from './access.js';
-import { isRoomMessage, toMessageDTO } from './dto.js';
+import { isRoomMessage, toMessageDTO, toPresence } from './dto.js';
 import { ERRORS, RPCError } from './protocol.js';
 import { resolveJID } from './resolve.js';
 import { ownJID } from './session.js';
 
 const { Strophe } = converse.env;
 
-const EVENT_TYPES = ['message', 'draft'];
+const EVENT_TYPES = ['message', 'draft', 'presence', 'request', 'invitation'];
+/** The types of the events that aren't messages, so that only `from` can filter them. */
+const SENDER_ONLY_TYPES = ['presence', 'request', 'invitation'];
 const DIRECTIONS = ['incoming', 'outgoing'];
 
 /**
@@ -34,6 +36,26 @@ export function createEvents({ mode }) {
     // What we send doesn't pass through afterMessageCreated, so it's published from here.
     api.listen.on('sendMessage', ({ chatbox, message }) => publish(chatbox, message));
 
+    api.listen.on('contactPresenceReceived', publishPresence);
+    api.listen.on('contactRequest', (contact) => {
+        const from = contact.get('jid');
+        notifyFrom(from, 'request', { from }, { note: contact.get('request_message') || null });
+    });
+    api.listen.on('roomInviteReceived', ({ jid, from, mediated, reason }) => {
+        notifyFrom(from, 'invitation', { room: jid, from, mediated }, { reason });
+    });
+
+    /**
+     * Only a change that happens now. The presence the server tells us of when
+     * we connect was there already (RFC 6121, 4.3.2).
+     * @param {import('@converse/headless').ContactPresenceEventData} data
+     */
+    function publishPresence({ contact, previous, is_initial }) {
+        const from = contact.get('jid');
+        const change = { from, presence: toPresence(contact.getStatus()), previous: toPresence(previous) };
+        if (!is_initial && change.presence !== change.previous) notifyFrom(from, 'presence', change);
+    }
+
     /**
      * Only messages stored as they arrive. What the archive returns when we
      * catch up is history, not news, and would flood a subscriber that
@@ -49,7 +71,7 @@ export function createEvents({ mode }) {
             // In a room we're addressed by our nickname there, in a chat by our JID's name.
             own_name: room ? chatbox.get('nick') : Strophe.getNodeFromJid(ownJID()),
         };
-        notify('message', dto, { message: dto }, sender);
+        notify('message', dto, () => ({ message: dto }), sender);
         for (const sub of subscriptions.values()) {
             if (!('listener' in sub)) continue;
 
@@ -80,17 +102,37 @@ export function createEvents({ mode }) {
      * Calls each subscription of `type` whose filter accepts the event. Ends
      * the ones that were made to take only one.
      * @param {import('./types').EventType} type
-     * @param {import('./types').FilteredMessage} dto - What the filters are matched against
-     * @param {Record<string, unknown>} fields - The event's own fields
+     * @param {import('./types').FilteredMessage|null} dto - What the filters other than `from` are
+     *  matched against, for the types that take them
+     * @param {(client: import('./types').Client) => Record<string, unknown>} fields - The event's own
+     *  fields, as the client may see them
      * @param {import('./types').EventSender} sender - Who sent it, for the from and mention filters
      */
     function notify(type, dto, fields, sender) {
         for (const [subscription, sub] of subscriptions) {
             if (!('filter' in sub) || sub.type !== type || !matches(sub.filter, dto, sender)) continue;
 
-            sub.client.notify({ subscription, type, ...fields });
+            sub.client.notify({ subscription, type, ...fields(sub.client) });
             if (sub.once) subscriptions.delete(subscription);
         }
+    }
+
+    /**
+     * Sends an event that isn't a message to the subscribers its sender matches.
+     * @param {string|null} from - The sender's bare JID, if known
+     * @param {'presence'|'request'|'invitation'} type
+     * @param {Record<string, unknown>} event
+     * @param {Record<string, string|null>} [untrusted] - Text the sender wrote. It may be a stranger's,
+     *  so it's left out for restricted connections, which are usually agents that it could instruct.
+     */
+    function notifyFrom(from, type, event, untrusted = {}) {
+        const sender = { sender: from?.toLowerCase() ?? null, own_name: null };
+        notify(
+            type,
+            null,
+            ({ access }) => ({ [type]: access === 'full' ? { ...event, ...untrusted } : event }),
+            sender,
+        );
     }
 
     /**
@@ -150,14 +192,16 @@ export function createEvents({ mode }) {
                 body: 'body' in draft ? draft.body : null,
             };
             const sender = { sender: ownJID(), own_name: Strophe.getNodeFromJid(ownJID()) };
-            notify('draft', as_message, { action, draft }, sender);
+            notify('draft', as_message, () => ({ action, draft }), sender);
         },
 
         methods: {
             /**
              * @param {Object} params
-             * @param {string} [params.type] - "message" (the default), or "draft" where the
-             *  connection may list drafts
+             * @param {string} [params.type] - "message" (the default), "draft" where the connection may
+             *  list drafts, "presence" for a change in a contact's availability, "request" for someone
+             *  asking to see ours, or "invitation" for one to a room. The last three take no filter
+             *  but `from`.
              * @param {string} [params.conversation] - A JID, or a contact's name
              * @param {string} [params.from] - A JID, or a contact's name. In a room, this matches only
              *  the occupants whose JID the room reveals.
@@ -220,6 +264,12 @@ async function parseSubscription({ type = 'message', conversation, from, directi
     if (typeof mention !== 'boolean' || typeof once !== 'boolean') {
         throw new RPCError(ERRORS.INVALID_PARAMS, '"mention" and "once" must be true or false.');
     }
+    if (SENDER_ONLY_TYPES.includes(type) && (conversation !== undefined || direction !== undefined || mention)) {
+        throw new RPCError(
+            ERRORS.INVALID_PARAMS,
+            `"conversation", "direction" and "mention" can't filter events of type "${type}". Use "from".`,
+        );
+    }
     return {
         type,
         filter: {
@@ -234,7 +284,7 @@ async function parseSubscription({ type = 'message', conversation, from, directi
 
 /**
  * @param {import('./types').EventFilter} filter
- * @param {import('./types').FilteredMessage} message
+ * @param {import('./types').FilteredMessage|null} message - Null for a type that only `from` filters
  * @param {import('./types').EventSender} sender
  */
 function matches({ conversation, from, direction, mention }, message, { sender, own_name }) {

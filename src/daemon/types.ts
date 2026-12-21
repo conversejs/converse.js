@@ -429,7 +429,7 @@ export type Client = {
     closed: boolean; // Set once the connection has closed
 };
 
-// What an event's filters look at: a message, or a draft read as one.
+// What an event's filters look at: a message, or a draft read as one. An event of another type has only a sender.
 export type FilteredMessage = Pick<MessageDTO, 'conversation' | 'direction' | 'body'>;
 
 export type EventFilter = {
@@ -448,7 +448,7 @@ export type EventSender = {
     own_name: string | null; // The name we're addressed by: our nickname in a room, else our JID's name
 };
 
-export type EventType = 'message' | 'draft';
+export type EventType = 'message' | 'draft' | 'presence' | 'request' | 'invitation';
 
 /**
  * What a client subscribed to: the events a filter matches, made with
@@ -478,7 +478,32 @@ export type MessageListener = (
 export type Event = { subscription: number } & (
     | { type: 'message'; message: MessageDTO }
     | { type: 'draft'; action: 'queued' | 'sent' | 'rejected'; draft: Draft }
+    | { type: 'presence'; presence: PresenceChange }
+    | { type: 'request'; request: ContactRequest }
+    | { type: 'invitation'; invitation: RoomInvitation }
 );
+
+/** A contact's availability changed. */
+export type PresenceChange = {
+    from: string; // Bare JID
+    presence: string; // "online", "chat", "away", "xa", "dnd" or "offline", from the contact's best resource
+    previous: string; // What it was before, likewise
+};
+
+/** Someone asked to see our presence, and wasn't answered yet. */
+export type ContactRequest = {
+    from: string; // Bare JID
+    note?: string | null; // What they wrote with it. Untrusted, so a restricted connection doesn't get the field
+};
+
+/** Someone invited us to a room. Nothing was accepted or declined. */
+export type RoomInvitation = {
+    room: string; // Bare JID
+    // Bare JID. For a mediated invitation it's the room's word, and null if the room doesn't reveal it.
+    from: string | null;
+    mediated: boolean; // Sent through the room (XEP-0045), not directly (XEP-0249)
+    reason?: string | null; // What they wrote with it. Untrusted, so a restricted connection doesn't get the field
+};
 
 /**
  * Where a consumer has read up to in one conversation: the arrival mark of
@@ -533,7 +558,7 @@ export type ContactSummary = {
     name: string | null; // The roster nickname, or the vCard name. Set by the contact, so untrusted
     presence: string; // "online", "chat", "away", "xa", "dnd" or "offline", from the contact's best resource
     requesting: boolean; // They asked to see our presence, and haven't been answered
-    request_message: string | null; // The note they sent with that request. Untrusted
+    request_message?: string | null; // The note they sent with that request. Untrusted, so a restricted connection doesn't get the field
 };
 
 /**

@@ -17,6 +17,7 @@ export type Options = {
     from?: string;
     conversation?: string;
     mention?: boolean;
+    type?: string; // The type of event to wait for
     timeout?: string; // Seconds
     batch?: string; // Seconds a stream gathers events for, before printing them together
     drafts?: boolean; // Stream draft events too

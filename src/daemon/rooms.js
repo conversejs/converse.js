@@ -10,7 +10,7 @@
  * @module @converse/daemon/rooms
  */
 import { api, constants, converse, log } from '@converse/headless';
-import { toRoomDTO } from './dto.js';
+import { oneOf, toRoomDTO } from './dto.js';
 import { ERRORS, RPCError } from './protocol.js';
 import { parseJID, resolveRoomJID } from './resolve.js';
 import { askRoom, parseAffiliations, parseUnban, roomExists } from './room-config.js';
@@ -20,18 +20,6 @@ import { readStateFile, writeStateFile } from './state-file.js';
 
 const { ROOMSTATUS } = converse;
 const { AFFILIATIONS, PRES_SHOW_VALUES, ROLES } = constants;
-
-/**
- * A value the room or an occupant sent, if it's one we expect, else the fallback.
- * The CLI shows these bare, so nothing else may get through.
- * @param {unknown} value
- * @param {string[]} allowed
- * @param {string} fallback
- * @returns {string}
- */
-function oneOf(value, allowed, fallback) {
-    return typeof value === 'string' && allowed.includes(value) ? value : fallback;
-}
 
 /** How long a join may take before we stop waiting for the room to confirm it. */
 const JOIN_TIMEOUT = 20000;

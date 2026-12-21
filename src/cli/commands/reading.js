@@ -20,10 +20,17 @@ const FROM = option(
 const MAX_TIMEOUT = 2 ** 31 - 1;
 
 const CONVERSATION = option('conversation', '<contact|room>', 'Only messages in this conversation or room');
-const MENTION = flag(
-    'mention',
-    "Only messages that name you, as a whole word: your nickname in a room, else your JID's name",
-);
+const MENTION_DESCRIPTION =
+    "Only messages that name you, as a whole word: your nickname in a room, else your JID's name";
+const MENTION = flag('mention', MENTION_DESCRIPTION);
+
+/** What `wait` can wait for, and what to call it when none came. */
+const WAIT_TYPES = {
+    message: 'message',
+    presence: 'presence change',
+    request: 'subscription request',
+    invitation: 'room invitation',
+};
 
 /** @type {Record<string, import('../types').Command>} */
 export const READING_COMMANDS = {
@@ -175,7 +182,7 @@ export const READING_COMMANDS = {
         },
     },
     wait: {
-        summary: 'Wait for the next incoming message that matches, and print it',
+        summary: 'Wait for the next incoming message, or other event, that matches, and print it',
         description:
             'Wait for the next incoming message that matches, print it and exit. Messages in the ' +
             'rooms you have joined count too. Only messages that arrive after wait starts are ' +
@@ -183,17 +190,38 @@ export const READING_COMMANDS = {
             'one. If none arrives in time, nothing is printed on stdout and the exit code is 2. A ' +
             "message wait printed isn't marked seen, so a later inbox shows it again.\n\n" +
             'To wait for the answer to a send, start wait before the send, in the background, so ' +
-            'that an answer quicker than the next command is not missed.',
+            'that an answer quicker than the next command is not missed.\n\n' +
+            "With --type presence, wait for a contact's availability to change, to online, chat, away, xa, " +
+            'dnd or offline. As with messages, only what happens after wait starts counts, so a contact who ' +
+            'is online already is no match. See contacts for how they are now.\n\n' +
+            'With --type request, wait for someone to ask to see your presence. A request that is accepted ' +
+            'at once, because you asked them first, is no match.\n\n' +
+            'With --type invitation, wait for someone to invite you to a room, directly or through the ' +
+            'room. Through a room, the room says who invited you, and --from matches only if it shows ' +
+            'their JID.\n\n' +
+            'Waiting accepts and declines nothing. With --json, these three are printed as one event, such ' +
+            'as {"type": "presence", "presence": {"from": ..., "presence": ..., "previous": ...}}. The text ' +
+            "sent with a request or an invitation may be a stranger's, so only full access is shown it.",
         options: [
-            FROM,
-            CONVERSATION,
-            MENTION,
+            option('type', '<type>', `What to wait for: ${Object.keys(WAIT_TYPES).join(', ')} (default message)`),
+            option(
+                'from',
+                '<contact>',
+                "Only from this contact. For a message in a room, only where the room shows the sender's JID",
+            ),
+            option(
+                'conversation',
+                '<contact|room>',
+                'Only messages in this conversation or room. Not with another --type',
+            ),
+            flag('mention', `${MENTION_DESCRIPTION}. Not with another --type`),
             option('timeout', '<s>', 'Give up after this many seconds (default 60)'),
             FULL,
         ],
         exits: [EXIT.TIMEOUT, ...LOOKUP_EXITS],
         examples: [
             'converse wait --from juliet@capulet.lit --timeout 300',
+            'converse wait --type presence --from juliet@capulet.lit',
             'converse wait --from juliet@capulet.lit > answer.txt & converse send juliet@capulet.lit "Ready?"; wait $!',
         ],
         async run(ctx) {
@@ -203,26 +231,40 @@ export const READING_COMMANDS = {
                 seconds = Number(options.timeout);
                 if (!(seconds > 0)) throw new UsageError(`--timeout "${options.timeout}" isn't a number of seconds.`);
             }
-            const filter = { from: options.from, conversation: options.conversation, mention: !!options.mention };
+            const type = options.type ?? 'message';
+            if (!Object.hasOwn(WAIT_TYPES, type)) {
+                throw new UsageError(`--type must be one of: ${Object.keys(WAIT_TYPES).join(', ')}.`);
+            }
+            const { from, conversation, mention } = options;
+            const for_messages = type === 'message';
+            if (!for_messages && (conversation !== undefined || mention)) {
+                throw new UsageError(`--conversation and --mention only filter messages, not --type ${type}.`);
+            }
+            const filter = for_messages
+                ? { from, conversation, mention: !!mention, direction: 'incoming' }
+                : { type, from };
 
             const client = await connect({ env, access: accessFor(env) });
-            let message;
+            let event;
             try {
-                message = await waitForMessage(client, { ...filter, direction: 'incoming' }, seconds);
+                event = await waitForEvent(client, filter, seconds);
             } finally {
                 client.close();
             }
-            if (!message) {
+            if (!event) {
+                const filters = for_messages ? '--from, --conversation and --mention filters' : '--from filter';
                 err(
-                    `No matching message within ${seconds}s. Check the --from, --conversation and --mention ` +
-                        'filters, or wait longer with --timeout.\n',
+                    `No matching ${WAIT_TYPES[type]} within ${seconds}s. Check the ${filters}, ` +
+                        'or wait longer with --timeout.\n',
                 );
                 return EXIT.TIMEOUT;
             }
-            if (options.json) {
-                out(formatJSON(message));
+            if (event.type !== 'message') {
+                out(formatEvent(event, { json: options.json, full: options.full }));
+            } else if (options.json) {
+                out(formatJSON(event.message));
             } else {
-                out(formatMessage(message, { full: options.full }));
+                out(formatMessage(event.message, { full: options.full }));
             }
             return EXIT.OK;
         },
@@ -391,18 +433,18 @@ const SEARCHED = {
 };
 
 /**
- * Subscribes for the first incoming message that matches, and resolves with
+ * Subscribes for the first event that matches, and resolves with
  * it, or with null once `seconds` have passed.
  * @param {import('@converse/daemon/client').Client} client
  * @param {Record<string, any>} filter - The subscription's filter, as `events.subscribe` takes it
  * @param {number} seconds
- * @returns {Promise<import('@converse/daemon/types').MessageDTO|null>}
+ * @returns {Promise<import('@converse/daemon/types').Event|null>}
  */
-async function waitForMessage(client, filter, seconds) {
+async function waitForEvent(client, filter, seconds) {
     const { promise, resolve, reject } = Promise.withResolvers();
     const timer = setTimeout(() => resolve(null), seconds * 1000);
     // The subscription is this connection's only one, so its events are ours.
-    client.onEvent((event) => event.type === 'message' && resolve(event.message));
+    client.onEvent(resolve);
     client.closed.catch(reject);
     try {
         await client.request('events.subscribe', { ...filter, once: true });

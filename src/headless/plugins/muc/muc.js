@@ -1027,6 +1027,12 @@ class MUC extends ModelWithVCard(ModelWithMessages(ColorAwareModel(ChatBoxBase))
 
         if (u.isErrorStanza(result)) {
             log.error(result);
+            // Undone here, so that our caller sees it. The message handler, which parses the
+            // stanza first, finds the message by its `retraction_id` and does the rest.
+            message.save({
+                retracted: undefined,
+                error_condition: getErrorCondition(/** @type {Element} */ (result).querySelector('error')),
+            });
         } else if (result instanceof TimeoutError) {
             log.error(result);
             message.save({

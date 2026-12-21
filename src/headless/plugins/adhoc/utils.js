@@ -1,6 +1,7 @@
 import sizzle from '#sizzle';
 import converse from '../../shared/api/public.js';
-import { parseXForm } from '../../shared/parsers.js';
+import { TimeoutError } from '../../shared/errors.js';
+import { parseErrorStanza, parseXForm } from '../../shared/parsers.js';
 
 const { Strophe, u } = converse.env;
 
@@ -13,6 +14,20 @@ const { Strophe, u } = converse.env;
 export function parseForCommands(stanza) {
     const items = sizzle(`query[xmlns="${Strophe.NS.DISCO_ITEMS}"][node="${Strophe.NS.ADHOC}"] item`, stanza);
     return items.map(u.getAttributes);
+}
+
+/**
+ * Why a command failed, given what `api.sendIQ` resolved with for it.
+ * @param {string} jid
+ * @param {Element|null} result - Null if there was no answer in time
+ * @returns {Promise<Error|null>} Null if it didn't fail
+ */
+export async function getCommandError(jid, result) {
+    if (result === null) return new TimeoutError(`${jid} didn't answer in time`);
+    if (!u.isErrorStanza(result)) return null;
+
+    // An error stanza without an <error> has nothing to parse.
+    return (await parseErrorStanza(result)) ?? new Error(`${jid} refused the command, without saying why`);
 }
 
 /**

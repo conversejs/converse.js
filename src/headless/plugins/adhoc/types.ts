@@ -16,8 +16,10 @@ export type AdHocCommandResultNote = {
 
 export type AdHocCommandAttrs = {
     sessionid: string;
+    status?: string; // 'executing', 'completed' or 'canceled', or 'error' if it failed. Only from runCommand
     actions?: string[];
     note?: AdHocCommandResultNote;
+    error?: Error; // Why runCommand failed: a StanzaError, or a TimeoutError
 };
 
 export type AdHocCommandResult = XForm & AdHocCommandAttrs;

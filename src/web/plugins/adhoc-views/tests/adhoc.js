@@ -5,7 +5,8 @@ const { sizzle, u, stx } = converse.env;
 
 /**
  * Runs a single-step command via the settings modal and answers its
- * "complete" action with a completed command containing `payload`.
+ * "complete" action with a completed command containing `payload`, or, for
+ * an `<error>` payload, with an error stanza.
  * @param {import('@converse/headless').ConversePrivateGlobal} _converse
  * @param {Element} payload
  * @returns {Promise<HTMLElement>} The `converse-adhoc-commands` element
@@ -69,7 +70,12 @@ async function completeCommand(_converse, payload) {
     api.connection.get()._dataRecv(
         mock.createRequest(
             _converse,
-            stx`
+            payload.tree().nodeName === 'error'
+                ? stx`
+        <iq xmlns="jabber:client" id="${iq.getAttribute('id')}" type="error" from="${entity_jid}" to="${_converse.jid}">
+            ${payload}
+        </iq>`
+                : stx`
         <iq xmlns="jabber:client" id="${iq.getAttribute('id')}" type="result" from="${entity_jid}" to="${_converse.jid}">
             <command xmlns="http://jabber.org/protocol/commands" sessionid="${sessionid}" status="completed" node="${node}">
                 ${payload}
@@ -1169,6 +1175,20 @@ describe('Ad-hoc commands consisting of multiple steps', function () {
             expect(alerts[0].textContent.trim()).toBe('The service could not be configured.');
             expect(form.querySelectorAll('.form-instructions, input[name="setting"]').length).toBe(0);
             expect(Array.from(form.querySelectorAll('input[type="button"]')).map((b) => b.value)).toEqual(['Close']);
+        }),
+    );
+
+    it(
+        'shows an error when the command is refused',
+        mock.initConverse(converse, [], {}, async (_converse) => {
+            const adhoc_form = await completeCommand(
+                _converse,
+                stx`<error xmlns="jabber:client" type="auth">
+                    <forbidden xmlns="urn:ietf:params:xml:ns:xmpp-stanzas"/>
+                </error>`,
+            );
+            const alert = await u.waitUntil(() => adhoc_form.querySelector('form form div.alert-danger'));
+            expect(alert.textContent).toContain('an error occurred while trying to execute the command');
         }),
     );
 

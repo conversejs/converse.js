@@ -36,6 +36,7 @@
 - New `@converse/daemon` and `@converse/cli` packages for terminals and agents
 - `converse rooms create` and `rooms config` set up a groupchat from a spec file
 - `converse accounts register` registers an account, with an invite if needed
+- `converse invites create` asks the server for an account invite (XEP-0401)
 - `converse contacts add`, `remove`, `approve` and `deny` manage the roster
 - Contacts and message senders that are bots show a robot badge
 - `api.account.register()` and `api.account.form` for in-band registration

@@ -7,6 +7,7 @@
 import { CONTACTS_COMMANDS } from './contacts.js';
 import { DAEMON_COMMANDS } from './daemon.js';
 import { DRAFTS_COMMANDS } from './drafts.js';
+import { INVITES_COMMANDS } from './invites.js';
 import { OMEMO_COMMANDS } from './omemo.js';
 import { PRESENCE_COMMANDS } from './presence.js';
 import { READING_COMMANDS } from './reading.js';
@@ -29,4 +30,5 @@ export const COMMANDS = {
     ...PRESENCE_COMMANDS,
     ...ROOMS_COMMANDS,
     ...DAEMON_COMMANDS,
+    ...INVITES_COMMANDS,
 };

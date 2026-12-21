@@ -58,6 +58,15 @@ export function requireConnected(consequence) {
 }
 
 /**
+ * As {@link requireConnected}, but waits for a login that's under way first,
+ * such as when the request is what started the daemon.
+ * @param {string} consequence - What didn't happen because of it, such as "nothing was sent"
+ */
+export async function awaitConnected(consequence) {
+    if (!(await settles(() => api.connection.authenticated()))) throw notConnected(consequence);
+}
+
+/**
  * Whether the daemon is logged in, or on its way there: starting up, or in a
  * connection attempt that hasn't failed.
  */
@@ -85,18 +94,28 @@ function isLoaded(name) {
  * @param {string} name - The name of the promise
  * @returns {Promise<boolean>} Whether it has settled
  */
-async function loads(name) {
-    if (isLoaded(name)) return true;
+function loads(name) {
+    return settles(() => isLoaded(name), name);
+}
+
+/**
+ * Waits until `done` holds, for as long as the daemon is logging in or loading.
+ * @param {() => boolean} done
+ * @param {string} [name] - A promise of headless's after which to look again
+ * @returns {Promise<boolean>} Whether it holds
+ */
+async function settles(done, name) {
+    if (done()) return true;
 
     if (!connecting()) return false;
 
     const { promise, resolve } = Promise.withResolvers();
     const check = () => {
-        if (isLoaded(name)) resolve(true);
+        if (done()) resolve(true);
         else if (!connecting()) resolve(false);
     };
     api.listen.on('connfeedback', check);
-    api.waitUntil(name).then(check);
+    if (name) api.waitUntil(name).then(check);
     starting?.then(check);
     try {
         return (await withTimeout(promise, LOAD_TIMEOUT)) === true;

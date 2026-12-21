@@ -13,7 +13,7 @@ export const EXIT = {
     DAEMON_UNAVAILABLE: 7, // No daemon running, and none could be started, or it went away
     PENDING: 8, // Accepted, but not sent yet: it goes out once the daemon is connected again
     NOT_JOINED: 9, // A send to a room the daemon isn't in
-    FORBIDDEN: 10, // The room refused: that takes an affiliation we don't have there, such as owner
+    FORBIDDEN: 10, // The room or server refused: that takes rights we don't have there, such as a room's owner has
     EXISTS: 11, // The account to register exists already
     NOT_REGISTERED: 12, // The server refused the registration, or wants what we can't give, such as a CAPTCHA
 };

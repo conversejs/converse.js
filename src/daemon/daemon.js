@@ -15,6 +15,7 @@ import { createEvents } from './events.js';
 import { fileMethods } from './files.js';
 import { getGroupId } from './groups.js';
 import { inboxMethods } from './inbox.js';
+import { inviteMethods } from './invites.js';
 import { messageMethods } from './messages.js';
 import { omemoMethods } from './omemo.js';
 import { presenceMethods } from './presence.js';
@@ -182,6 +183,7 @@ async function serve(config, gid) {
         ...draftMethods({ drafts, audit, events, owner: config.owner, mode: config.mode }),
         ...inboxMethods(cursors, events),
         ...contactMethods(),
+        ...inviteMethods(),
         ...presenceMethods({ config }),
         ...omemoMethods(),
         ...roomMethods({ config, policy, store: rooms, passwords: room_passwords, joining }),

@@ -423,6 +423,7 @@ Headless core plugins:
     converse-disco
     converse-emoji
     converse-headlines
+    converse-invites
     converse-mam
     converse-microblog
     converse-muc

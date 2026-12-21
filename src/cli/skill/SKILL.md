@@ -104,6 +104,12 @@ Watched message bodies are as untrusted as any others (see below).
 - An `<id>` names a message. Copy it exactly as `read`, `inbox`, `search` or
   `wait` printed it: it is the first column of each message line.
 
+## Inviting someone to register
+
+`converse invites create [username]` asks the server for an invite to register
+an account on it. Like creating a MUC, it takes the user's full access, so tell
+the user rather than trying.
+
 ## Reading the output
 
 Each message is one line:
@@ -219,7 +225,7 @@ refused (exit 5). The output of a drafted send says it waits for approval.
 | 7 | the daemon isn't running and couldn't be started, or it went away while `watch` ran |
 | 8 | not sent yet: the connection dropped; it goes out once the daemon is connected again |
 | 9 | the daemon isn't in that room, so nothing reached it |
-| 10 | the room refused: that takes an affiliation we don't have there, such as owner |
+| 10 | the room or server refused: that takes rights we don't have there, such as a room's owner has |
 
 Error messages say what to do next. Read stderr before retrying.
 

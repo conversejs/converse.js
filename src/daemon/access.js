@@ -9,7 +9,8 @@
  * - `restricted`: either level. What a restricted connection may then do,
  *   such as whom it may send to, is up to the send policy.
  * - `full`: the user's own access. Stopping the daemon, changing the roster,
- *   sending or dropping drafts, sending or discarding a failed send again, and trusting a device.
+ *   sending or dropping drafts, sending or discarding a failed send again, trusting a device, and
+ *   inviting someone to register an account.
  * - `drafts`: full access, and restricted access in "as_user" mode too. There
  *   the drafts wait in the daemon, so the agent may see which are still
  *   waiting, but not send or drop them.
@@ -37,6 +38,7 @@ const METHOD_ACCESS = {
     'files.upload': 'restricted',
     'inbox.read': 'restricted',
     'inbox.subscribe': 'restricted',
+    'invites.create': 'full',
     'messages.discard': 'full',
     'messages.list': 'restricted',
     'messages.react': 'restricted',

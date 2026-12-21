@@ -27,7 +27,7 @@ const INVISIBLE_IN_TEXT = /(?![\n\t\u200d])[\p{Cc}\p{Cf}]/gu;
  * @param {string} text
  * @param {RegExp} [pattern]
  */
-function escapeInvisible(text, pattern = INVISIBLE) {
+export function escapeInvisible(text, pattern = INVISIBLE) {
     return text.replace(pattern, (c) =>
         [...Array(c.length).keys()].map((i) => `\\u${c.charCodeAt(i).toString(16).padStart(4, '0')}`).join(''),
     );

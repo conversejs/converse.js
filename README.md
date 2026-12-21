@@ -101,7 +101,7 @@ Converse implements a wide range of XMPP Extensions (XEPs), making it one of the
 
 <details>
 <!-- xeps:start -->
-<summary><strong>View all 75 supported XEPs and 5 RFCs</strong></summary>
+<summary><strong>View all 76 supported XEPs and 5 RFCs</strong></summary>
 
 | Spec | Name | Status | Since | Notes |
 | --- | --- | --- | --- | --- |
@@ -170,6 +170,7 @@ Converse implements a wide range of XMPP Extensions (XEPs), making it one of the
 | [XEP-0384](https://xmpp.org/extensions/xep-0384.html) | OMEMO Encryption | Complete | 4.0.0 |  |
 | [XEP-0392](https://xmpp.org/extensions/xep-0392.html) | Consistent Color Generation | Complete | 11.0.0 |  |
 | [XEP-0393](https://xmpp.org/extensions/xep-0393.html) | Message Styling | Complete | 8.0.0 |  |
+| [XEP-0401](https://xmpp.org/extensions/xep-0401.html) | Ad-hoc Account Invitation Generation | Partial | 15.0.0 | Account creation invites only, in the headless API and the CLI |
 | [XEP-0402](https://xmpp.org/extensions/xep-0402.html) | PEP Native Bookmarks | Complete | 11.0.0 |  |
 | [XEP-0410](https://xmpp.org/extensions/xep-0410.html) | MUC Self-Ping (Schrödinger's Chat) | Complete | 5.0.0 |  |
 | [XEP-0420](https://xmpp.org/extensions/xep-0420.html) | Stanza Content Encryption | Complete | 14.0.0 |  |

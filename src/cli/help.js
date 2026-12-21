@@ -26,7 +26,7 @@ const EXIT_MEANINGS = {
     [EXIT.DAEMON_UNAVAILABLE]: "daemon not running, or it couldn't be started, or it went away",
     [EXIT.PENDING]: 'not sent yet: the connection dropped, and it goes out once the daemon is connected again',
     [EXIT.NOT_JOINED]: "the daemon isn't in that room, so nothing reached it",
-    [EXIT.FORBIDDEN]: "the room refused: that takes an affiliation we don't have there, such as owner",
+    [EXIT.FORBIDDEN]: "the room or server refused: that takes rights we don't have there, such as a room's owner has",
     [EXIT.EXISTS]: 'the account exists already',
     [EXIT.NOT_REGISTERED]: "the server refused the registration, or wants what we can't give, such as a CAPTCHA",
 };

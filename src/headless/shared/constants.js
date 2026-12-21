@@ -143,6 +143,7 @@ export const CORE_PLUGINS = [
     'converse-disco',
     'converse-emoji',
     'converse-headlines',
+    'converse-invites',
     'converse-jingle',
     'converse-mam',
     'converse-microblog',

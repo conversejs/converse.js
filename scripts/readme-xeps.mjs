@@ -84,6 +84,7 @@ const NAMES = {
     'xep-0384': 'OMEMO Encryption',
     'xep-0392': 'Consistent Color Generation',
     'xep-0393': 'Message Styling',
+    'xep-0401': 'Ad-hoc Account Invitation Generation',
     'xep-0402': 'PEP Native Bookmarks',
     'xep-0410': "MUC Self-Ping (Schrödinger's Chat)",
     'xep-0420': 'Stanza Content Encryption',

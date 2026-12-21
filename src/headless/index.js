@@ -28,6 +28,7 @@ import './plugins/chatboxes/index.js';
 import './plugins/disco/index.js'; // XEP-0030 Service discovery
 import './plugins/adhoc/index.js'; // XEP-0050 Ad Hoc Commands
 import './plugins/headlines/index.js'; // Support for headline messages
+import './plugins/invites/index.js'; // XEP-0401 Ad-hoc Account Invitation Generation
 export { Call, Calls } from './plugins/jingle/index.js'; // XEP-0166 Jingle (RTP sessions)
 export { Device, Devices, DeviceList, DeviceLists } from './plugins/omemo/index.js'; // Support for headline messages
 
@@ -96,6 +97,7 @@ export { api, converse, _converse, i18n, log, u, constants, parsers, errors };
  * @typedef {import('./plugins/adhoc/types').AdHocCommandResult} AdHocCommandResult
  * @typedef {import('./plugins/disco/entity.js').default} DiscoEntity
  * @typedef {import('./plugins/headlines/feed.js').default} HeadlinesFeed
+ * @typedef {import('./plugins/invites/types').Invite} Invite
  * @typedef {import('./plugins/muc/types').ChannelSearchItem} ChannelSearchItem
  * @typedef {import('./plugins/muc/types').MEPMessageAttributes} MEPMessageAttributes
  * @typedef {import('./plugins/muc/types').MUCMessageAttributes} MUCMessageAttributes

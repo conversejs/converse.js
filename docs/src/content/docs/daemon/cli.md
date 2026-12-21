@@ -571,6 +571,31 @@ the connection, and says it was asked to stop.
 
 Lists the configured accounts, with each one's JID, and marks the default one.
 
+### `invites create [username]`
+
+Asks your account's server for an invite to register an account on it
+([XEP-0401](https://xmpp.org/extensions/xep-0401.html)), and prints its token
+and URI, with its landing page and when it expires if the server gives them.
+Given a username, the invite is for that account. Without one, whoever uses the
+invite picks a username.
+
+The server decides who may create invites. ejabberd needs `mod_invites` with
+`access_create_account` allowing your account, and Prosody needs
+`mod_invites_adhoc` and an admin account. Prosody doesn't reserve the username:
+the command then says so on stderr, and `jid` is `null` in the JSON.
+
+The token registers an account with `accounts register`:
+
+```
+token=$(converse invites create juliet --json | jq -r .token)
+converse accounts register juliet@example.org --token="$token"
+```
+
+Full access only: this always connects at full access, so it fails for a client
+that has only the restricted socket. If the server refuses, stderr gives the
+reason and its error condition. The exit code is 10 if your account may not
+create invites, and 1 for any other refusal.
+
 ## Options for every command
 
 - `--account <name>`: uses this account instead of the default one.
@@ -626,4 +651,4 @@ Scripts and agents can branch on these. A code never changes its meaning.
 | 7 | The daemon isn't running, and couldn't be started, or it went away while `watch` ran |
 | 8 | Not sent yet: the connection dropped during the send. It goes out once the daemon is connected again |
 | 9 | Not in the room: the daemon isn't in it, or the room said so, and nothing reached it |
-| 10 | The room refused: that takes an affiliation we don't have there, such as owner |
+| 10 | The room or server refused: that takes rights we don't have there, such as a room's owner has |

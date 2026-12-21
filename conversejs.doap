@@ -421,6 +421,14 @@
     </implements>
     <implements>
       <xmpp:SupportedXep>
+        <xmpp:xep rdf:resource="https://xmpp.org/extensions/xep-0401.html"/>
+        <xmpp:since>15.0.0</xmpp:since>
+        <xmpp:status>partial</xmpp:status>
+        <xmpp:note>Account creation invites only, in the headless API and the CLI</xmpp:note>
+      </xmpp:SupportedXep>
+    </implements>
+    <implements>
+      <xmpp:SupportedXep>
         <xmpp:xep rdf:resource="https://xmpp.org/extensions/xep-0402.html"/>
         <xmpp:since>11.0.0</xmpp:since>
         <xmpp:status>complete</xmpp:status>

@@ -15,10 +15,16 @@ helpers.escapeCharacters = (characters) => (string) => characters.split('').redu
 // (a raw bracket is a syntax error under the "u" flag).
 helpers.escapeRegexString = helpers.escapeCharacters('\\[^$.?*+(){}|]');
 
-// `for` is ~25% faster than using `Array.find()`
+/**
+ * Returns a function that looks up a text in the array. An exact match wins over
+ * one that differs only in case.
+ */
 helpers.findFirstMatchInArray = (array) => (text) => {
+    if (array.includes(text)) return text;
+
+    // `for` is ~25% faster than using `Array.find()`
     for (let i = 0; i < array.length; i++) {
-        if (text.localeCompare(array[i], undefined, { sensitivity: 'base' }) === 0) {
+        if (text.localeCompare(array[i], undefined, { sensitivity: 'accent' }) === 0) {
             return array[i];
         }
     }

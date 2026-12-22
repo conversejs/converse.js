@@ -93,7 +93,7 @@ export async function shouldNotifyOfGroupMessage(attrs) {
     const nick = room.get('nick');
 
     if (api.settings.get('notify_nicknames_without_references')) {
-        is_mentioned = new RegExp(`\\b${nick}\\b`).test(attrs.body);
+        is_mentioned = room.isOwnNicknameInText(attrs.body);
     }
 
     const is_not_mine = sender !== nick;

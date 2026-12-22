@@ -23,6 +23,7 @@
 - Modals no longer fire `*.bs.modal` events; listen to `converse:modal:*`
 - Modals close on `data-converse-dismiss`, no longer on `data-bs-dismiss`
 - The `confirmDirectMUCInvitation` hook is renamed `confirmMUCInvitation`
+- `MUC#getNickOrJIDFromCommandArgs` is replaced by `MUC#parseCommandArgs`
 
 ### Features
 
@@ -127,6 +128,10 @@
 - Rejoining a groupchat no longer lists the same occupant twice
 - Contact presences no longer crash a resumed or reconnected session
 - The Add Contact modal reports success only once the server accepts the add
+- #4109: Nicknames with brackets, such as `[irc-user]`, can be mentioned
+- Mentioning someone no longer picks another participant with a similar nickname
+- `/kick bob` and similar commands work when the nickname is `Bob`
+- `/ban` and similar commands accept a reason after a JID
 
 ### Other changes
 

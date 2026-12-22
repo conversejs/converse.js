@@ -29,6 +29,32 @@ describe('An incoming groupchat message', function () {
     );
 
     it(
+        'is recognized as mentioning you if your nickname contains regex characters',
+        mock.initConverse(converse, ['chatBoxesFetched'], {}, async function (_converse) {
+            const muc_jid = 'lounge@montague.lit';
+            const muc = await mock.openAndEnterMUC(_converse, muc_jid, '[romeo');
+            const receive = (body) =>
+                muc.handleMessageStanza(
+                    stx`<message from="${muc_jid}/juliet"
+                        id="${u.getUniqueId()}"
+                        to="romeo@montague.lit"
+                        type="groupchat"
+                        xmlns="jabber:client">
+                    <body>${body}</body>
+                </message>`,
+                );
+            await receive('[romeo: wherefore art thou?');
+            await receive('romeo is not here');
+            await u.waitUntil(() => muc.messages.length === 2);
+            expect(muc.messages.map((m) => muc.isUserMentioned(m))).toEqual([true, false]);
+
+            muc.set('nick', 'Иван');
+            expect(muc.isOwnNicknameInText('Иван: привет')).toBe(true);
+            expect(muc.isOwnNicknameInText('Иванов пришёл')).toBe(false);
+        }),
+    );
+
+    it(
         'highlights all users mentioned via XEP-0372 references',
         mock.initConverse(converse, [], {}, async function (_converse) {
             const muc_jid = 'lounge@montague.lit';
@@ -370,6 +396,38 @@ describe('A sent groupchat message', function () {
                         'uri': 'xmpp:lounge@montague.lit/gh0st',
                     },
                 ]);
+            }),
+        );
+
+        it(
+            'gets parsed for mentions of nicknames with brackets or which resemble one another',
+            mock.initConverse(converse, [], {}, async function (_converse) {
+                const muc_jid = 'lounge@montague.lit';
+                const muc = await mock.openAndEnterMUC(_converse, muc_jid, 'tom');
+                const nicks = ['[irc-user]', 'foo]', 'alice', 'alice[m]', 'Jose', 'José', 'Bob', 'bob'];
+                nicks.forEach((nick) => {
+                    _converse.api.connection.get()._dataRecv(
+                        mock.createRequest(
+                            _converse,
+                            stx`<presence
+                            to="tom@montague.lit/resource"
+                            from="${muc_jid}/${nick}"
+                            xmlns="jabber:client">
+                        <x xmlns="${Strophe.NS.MUC_USER}">
+                            <item affiliation="none" role="participant"/>
+                        </x>
+                    </presence>`,
+                        ),
+                    );
+                });
+                await u.waitUntil(() => nicks.every((nick) => muc.getOccupantByNickname(nick)));
+
+                nicks.forEach((nick) => {
+                    const [text, references] = muc.parseTextForReferences(`hey @${nick}!`);
+                    expect(text).toBe(`hey ${nick}!`);
+                    expect(references.map((r) => r.value)).toEqual([nick]);
+                });
+                expect(muc.parseTextForReferences('hey @Bobó')).toEqual(['hey @Bobó', []]);
             }),
         );
 

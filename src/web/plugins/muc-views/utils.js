@@ -176,12 +176,12 @@ function setRole(
     if (!muc.validateRoleOrAffiliationChangeArgs(command, args)) {
         return false;
     }
-    const nick_or_jid = muc.getNickOrJIDFromCommandArgs(args);
-    if (!nick_or_jid) {
+    const parsed_args = muc.parseCommandArgs(args);
+    if (!parsed_args) {
         return false;
     }
-    const reason = args.split(nick_or_jid, 2)[1].trim();
-    // We're guaranteed to have an occupant due to getNickOrJIDFromCommandArgs
+    const { nick_or_jid, reason } = parsed_args;
+    // We're guaranteed to have an occupant due to parseCommandArgs
     const occupant = muc.getOccupant(nick_or_jid);
     muc.setRole(occupant, role, reason, undefined, /** @param {Error} e */ (e) => muc.onCommandError(e));
     return true;
@@ -206,13 +206,13 @@ function verifyAndSetAffiliation(
     if (!muc.validateRoleOrAffiliationChangeArgs(command, args)) {
         return false;
     }
-    const nick_or_jid = muc.getNickOrJIDFromCommandArgs(args);
-    if (!nick_or_jid) {
+    const parsed_args = muc.parseCommandArgs(args);
+    if (!parsed_args) {
         return false;
     }
+    const { nick_or_jid, reason } = parsed_args;
 
     let jid;
-    const reason = args.split(nick_or_jid, 2)[1].trim();
     const occupant = muc.getOccupant(nick_or_jid);
     if (occupant) {
         jid = occupant.get('jid');

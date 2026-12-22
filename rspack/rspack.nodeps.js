@@ -1,7 +1,7 @@
 import { rspack } from '@rspack/core';
 import path from 'path';
 import { merge } from 'webpack-merge';
-import common from '../rspack/rspack.common.js';
+import common, { scssRule } from '../rspack/rspack.common.js';
 
 export default merge(common, {
     mode: 'production',
@@ -43,24 +43,7 @@ export default merge(common, {
                     },
                 },
             },
-            {
-                test: /\.scss$/,
-                use: [
-                    rspack.CssExtractRspackPlugin.loader,
-                    'css-loader',
-                    {
-                        loader: 'sass-loader',
-                        options: {
-                            api: 'modern-compiler',
-                            sassOptions: {
-                                quietDeps: true,
-                                silenceDeprecations: ['color-functions', 'global-builtin', 'import'],
-                                includePaths: [path.resolve(__dirname, '../node_modules/')],
-                            },
-                        },
-                    },
-                ],
-            },
+            scssRule(rspack.CssExtractRspackPlugin.loader),
         ],
     },
     externals: [

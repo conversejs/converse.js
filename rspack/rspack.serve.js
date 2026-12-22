@@ -1,7 +1,7 @@
 import { rspack } from '@rspack/core';
 import path from 'path';
 import { merge } from 'webpack-merge';
-import common from '../rspack/rspack.common.js';
+import common, { scssRule } from '../rspack/rspack.common.js';
 
 const plugins = [
     new rspack.CopyRspackPlugin({
@@ -63,6 +63,9 @@ export default [
         devtool: 'inline-source-map',
         optimization: {
             minimize: false,
+        },
+        module: {
+            rules: [scssRule('style-loader')],
         },
         resolve: {
             alias: {

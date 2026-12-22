@@ -1,7 +1,7 @@
 import { rspack } from '@rspack/core';
 import path from 'path';
 import { merge } from 'webpack-merge';
-import common, { __dirname } from '../rspack/rspack.common.js';
+import common, { __dirname, scssRule } from '../rspack/rspack.common.js';
 import IgnoreChunkImportsPlugin from './ignore-chunk-imports.js';
 
 const buildConfig = (_env, argv) => {
@@ -68,38 +68,7 @@ const buildConfig = (_env, argv) => {
                         },
                     ],
                 },
-                {
-                    test: /\.scss$/,
-                    use: [
-                        rspack.CssExtractRspackPlugin.loader,
-                        {
-                            loader: 'css-loader',
-                            options: {
-                                url: false,
-                                sourceMap: true,
-                            },
-                        },
-                        {
-                            loader: 'postcss-loader',
-                            options: { sourceMap: true },
-                        },
-                        {
-                            loader: 'sass-loader',
-                            options: {
-                                sassOptions: {
-                                    style: 'expanded',
-                                    quietDeps: true,
-                                    silenceDeprecations: ['color-functions', 'global-builtin', 'import'],
-                                    includePaths: [
-                                        path.resolve(__dirname, '../node_modules/'),
-                                        path.resolve(__dirname, '../src/web/'),
-                                    ],
-                                },
-                                sourceMap: true,
-                            },
-                        },
-                    ],
-                },
+                scssRule(rspack.CssExtractRspackPlugin.loader),
             ],
         },
         resolve: {

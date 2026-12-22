@@ -7,6 +7,44 @@ const __dirname = dirname(__filename);
 
 export { __dirname };
 
+/**
+ * Creates the rule that compiles stylesheets. Each config that bundles
+ * stylesheets adds it once. It's not in the common config, because
+ * webpack-merge concatenates rules, so that a config with its own `.scss` rule
+ * would compile every stylesheet twice.
+ *
+ * @param {string} output_loader - The loader that receives the compiled CSS
+ */
+export const scssRule = (output_loader) => ({
+    test: /\.scss$/,
+    use: [
+        output_loader,
+        {
+            loader: 'css-loader',
+            options: {
+                url: false,
+                sourceMap: true,
+            },
+        },
+        {
+            loader: 'postcss-loader',
+            options: { sourceMap: true },
+        },
+        {
+            loader: 'sass-loader',
+            options: {
+                sassOptions: {
+                    style: 'expanded',
+                    quietDeps: true,
+                    silenceDeprecations: ['color-functions', 'global-builtin', 'import'],
+                    includePaths: [path.resolve(__dirname, '../node_modules/'), path.resolve(__dirname, '../src/web/')],
+                },
+                sourceMap: true,
+            },
+        },
+    ],
+});
+
 export default {
     plugins: [
         new rspack.CircularDependencyRspackPlugin({
@@ -45,37 +83,6 @@ export default {
                     publicPath: 'webfonts/',
                     outputPath: 'webfonts/',
                 },
-            },
-            {
-                test: /\.scss$/,
-                use: [
-                    'style-loader',
-                    {
-                        loader: 'css-loader',
-                        options: {
-                            url: false,
-                            sourceMap: true,
-                        },
-                    },
-                    {
-                        loader: 'postcss-loader',
-                        options: { sourceMap: true },
-                    },
-                    {
-                        loader: 'sass-loader',
-                        options: {
-                            sassOptions: {
-                                quietDeps: true,
-                                silenceDeprecations: ['color-functions', 'global-builtin', 'import'],
-                                includePaths: [
-                                    path.resolve(__dirname, '../node_modules/'),
-                                    path.resolve(__dirname, '../src/web/'),
-                                ],
-                            },
-                            sourceMap: true,
-                        },
-                    },
-                ],
             },
         ],
     },

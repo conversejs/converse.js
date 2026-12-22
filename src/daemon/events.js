@@ -296,15 +296,10 @@ function matches({ conversation, from, direction, mention }, message, { sender, 
 }
 
 /**
- * Whether a body names us, as a whole word, ignoring case. A nickname may
- * start or end with a character that isn't a word character, so "whole word"
- * means not run together with one.
+ * Whether a body names us, as a whole word, ignoring case.
  * @param {string|null} body
  * @param {string|null} own_name
  */
 function mentions(body, own_name) {
-    if (!body || !own_name) return false;
-
-    const name = own_name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    return new RegExp(`(?<![\\p{L}\\p{N}_])${name}(?![\\p{L}\\p{N}_])`, 'iu').test(body);
+    return converse.env.u.containsName(body, own_name, { ignore_case: true });
 }

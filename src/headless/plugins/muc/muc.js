@@ -1291,9 +1291,11 @@ class MUC extends ModelWithVCard(ModelWithMessages(ColorAwareModel(ChatBoxBase))
 
     getAllKnownNicknamesRegex() {
         const longNickString = this.getAllKnownNicknames()
+            // Longest first, so that `alice` doesn't match in a mention of `alice[m]`
+            .sort((a, b) => b.length - a.length)
             .map((n) => p.escapeRegexString(n))
             .join('|');
-        return RegExp(`(?:\\p{P}|\\p{Z}|^)@(${longNickString})(?![\\w@-])`, 'uig');
+        return RegExp(`(?:\\p{P}|\\p{Z}|^)@(${longNickString})(?![\\p{L}\\p{M}\\p{N}_@-])`, 'uig');
     }
 
     /**
@@ -1326,12 +1328,12 @@ class MUC extends ModelWithVCard(ModelWithMessages(ColorAwareModel(ChatBoxBase))
      * @param { String } text
      */
     parseTextForReferences(text) {
-        const mentions_regex = /(\p{P}|\p{Z}|^)([@][\w_-]+(?:\.\w+)*)/giu;
-        if (!text || !mentions_regex.test(text)) {
+        const nicknames = text?.includes('@') ? this.getAllKnownNicknames() : [];
+        if (!nicknames.length) {
             return [text, []];
         }
 
-        const getMatchingNickname = p.findFirstMatchInArray(this.getAllKnownNicknames());
+        const getMatchingNickname = p.findFirstMatchInArray(nicknames);
 
         const matchToReference = (match) => {
             let at_sign_index = match[0].indexOf('@');
@@ -1626,16 +1628,21 @@ class MUC extends ModelWithVCard(ModelWithMessages(ColorAwareModel(ChatBoxBase))
         this.createMessage({ message, 'type': 'error' });
     }
 
-    getNickOrJIDFromCommandArgs(args) {
+    /**
+     * Parse the arguments of a moderator command, such as `/kick nick reason`.
+     * Shows an error message if they don't identify a single participant.
+     * @param {string} args
+     * @returns {{ nick_or_jid: string, reason: string }|undefined}
+     */
+    parseCommandArgs(args) {
         const { __ } = _converse;
         if (u.isValidJID(args.trim())) {
-            return args.trim();
+            return { nick_or_jid: args.trim(), reason: '' };
         }
         if (!args.startsWith('@')) {
             args = '@' + args;
         }
-        const result = this.parseTextForReferences(args);
-        const references = result[1];
+        const [text, references] = this.parseTextForReferences(args);
         if (!references.length) {
             const message = __("Error: couldn't find a groupchat participant based on your arguments");
             this.createMessage({ message, 'type': 'error' });
@@ -1646,14 +1653,14 @@ class MUC extends ModelWithVCard(ModelWithMessages(ColorAwareModel(ChatBoxBase))
             this.createMessage({ message, 'type': 'error' });
             return;
         }
-        const nick_or_jid = references.pop().value;
-        const reason = args.split(nick_or_jid, 2)[1];
+        const { value, end } = references[0];
+        const reason = text.slice(end);
         if (reason && !reason.startsWith(' ')) {
             const message = __("Error: couldn't find a groupchat participant based on your arguments");
             this.createMessage({ message, 'type': 'error' });
             return;
         }
-        return nick_or_jid;
+        return { nick_or_jid: value, reason: reason.trim() };
     }
 
     validateRoleOrAffiliationChangeArgs(command, args) {
@@ -3277,20 +3284,28 @@ class MUC extends ModelWithVCard(ModelWithMessages(ColorAwareModel(ChatBoxBase))
     }
 
     /**
+     * Whether the text contains the current user's nickname as a separate word.
+     * @param {string} [text]
+     * @returns {boolean}
+     */
+    isOwnNicknameInText(text) {
+        return u.containsName(text, this.get('nick'));
+    }
+
+    /**
      * Returns a boolean to indicate whether the current user
      * was mentioned in a message.
      * @param {BaseMessage} message - The text message
      */
     isUserMentioned(message) {
-        const nick = this.get('nick');
         if (message.get('references').length) {
             const mentions = message
                 .get('references')
                 .filter((ref) => ref.type === 'mention')
                 .map((ref) => ref.value);
-            return mentions.includes(nick);
+            return mentions.includes(this.get('nick'));
         } else {
-            return new RegExp(`\\b${nick}\\b`).test(message.get('body'));
+            return this.isOwnNicknameInText(message.get('body'));
         }
     }
 

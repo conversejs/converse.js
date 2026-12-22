@@ -1636,8 +1636,10 @@ class MUC extends ModelWithVCard(ModelWithMessages(ColorAwareModel(ChatBoxBase))
      */
     parseCommandArgs(args) {
         const { __ } = _converse;
-        if (u.isValidJID(args.trim())) {
-            return { nick_or_jid: args.trim(), reason: '' };
+        // Test only the first word, since `isValidJID` accepts spaces
+        const [first_word] = args.trim().split(/\s/, 1);
+        if (u.isValidJID(first_word)) {
+            return { nick_or_jid: first_word, reason: args.trim().slice(first_word.length).trim() };
         }
         if (!args.startsWith('@')) {
             args = '@' + args;

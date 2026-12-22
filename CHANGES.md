@@ -131,6 +131,7 @@
 - #4109: Nicknames with brackets, such as `[irc-user]`, can be mentioned
 - Mentioning someone no longer picks another participant with a similar nickname
 - `/kick bob` and similar commands work when the nickname is `Bob`
+- `/ban` and similar commands accept a reason after a JID
 
 ### Other changes
 

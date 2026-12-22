@@ -616,6 +616,29 @@ describe('Groupchats', function () {
         );
 
         it(
+            'takes /ban with a JID and a reason',
+            mock.initConverse(converse, [], {}, async function (_converse) {
+                const muc_jid = 'lounge@montague.lit';
+                await mock.openAndEnterMUC(_converse, muc_jid, 'romeo');
+                const view = _converse.chatboxviews.get(muc_jid);
+
+                await mock.setComposerText(view, '/ban bob@montague.lit Too much spam');
+                await mock.pressComposerKey(view, 'Enter');
+
+                const { IQ_stanzas } = _converse.api.connection.get();
+                const iq = await u.waitUntil(() =>
+                    IQ_stanzas.find((s) => s.querySelector('item[affiliation="outcast"][jid^="bob@"]')),
+                );
+                expect(iq).toEqualStanza(stx`
+                    <iq id="${iq.getAttribute('id')}" to="${muc_jid}" type="set" xmlns="jabber:client">
+                        <query xmlns="http://jabber.org/protocol/muc#admin">
+                            <item affiliation="outcast" jid="bob@montague.lit"><reason>Too much spam</reason></item>
+                        </query>
+                    </iq>`);
+            }),
+        );
+
+        it(
             'takes a /kick command to kick a user',
             mock.initConverse(converse, [], {}, async function (_converse) {
                 let sent_IQ, IQ_id;

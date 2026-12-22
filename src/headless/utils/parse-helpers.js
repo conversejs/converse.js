@@ -10,7 +10,10 @@ const escapeRegexChars = (string, char) => string.replace(RegExp('\\' + char, 'i
 
 helpers.escapeCharacters = (characters) => (string) => characters.split('').reduce(escapeRegexChars, string);
 
-helpers.escapeRegexString = helpers.escapeCharacters('[\\^$.?*+(){}|');
+// The backslash must come first: escaping it last would double the backslashes
+// introduced by escaping the other metacharacters. "]" is a metacharacter too
+// (a raw bracket is a syntax error under the "u" flag).
+helpers.escapeRegexString = helpers.escapeCharacters('\\[^$.?*+(){}|]');
 
 // `for` is ~25% faster than using `Array.find()`
 helpers.findFirstMatchInArray = (array) => (text) => {

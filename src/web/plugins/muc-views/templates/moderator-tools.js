@@ -1,4 +1,5 @@
 import spinner from 'templates/spinner.js';
+import p from '../../../../headless/utils/parse-helpers.js';
 import { __ } from 'i18n';
 import { html } from 'lit';
 
@@ -259,7 +260,11 @@ export default (el, o) => {
                                       o.users_with_affiliation instanceof Error
                                           ? html`<li class="list-group-item">${o.users_with_affiliation.message}</li>`
                                           : (o.users_with_affiliation || []).map((item) =>
-                                                (item.nick || item.jid).match(new RegExp(o.affiliations_filter, 'i'))
+                                                (item.nick || item.jid).match(
+                                                    // The filter is typed text, not regex syntax: escape
+                                                    // it so a typo like "(" can't throw while rendering
+                                                    new RegExp(p.escapeRegexString(o.affiliations_filter), 'i'),
+                                                )
                                                     ? affiliation_list_item(el, Object.assign({ item }, o))
                                                     : '',
                                             )
@@ -333,7 +338,7 @@ export default (el, o) => {
                                           : ''
                                   }
                                   ${(o.users_with_role || []).map((item) =>
-                                      item.nick.match(o.roles_filter)
+                                      item.nick.match(p.escapeRegexString(o.roles_filter))
                                           ? tplRoleListItem(el, Object.assign({ item }, o))
                                           : '',
                                   )}

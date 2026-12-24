@@ -183,6 +183,28 @@ describe('Notifications', function () {
                 );
 
                 it(
+                    'is shown for a headline from someone with whom there is a chat',
+                    mock.initConverse(converse, [], {}, async (_converse) => {
+                        const stub = jasmine.createSpyObj('MyNotification', ['onclick', 'close']);
+                        spyOn(window, 'Notification').and.returnValue(stub);
+
+                        await mock.waitForRoster(_converse, 'current', 0);
+                        const chat = await _converse.api.chats.get('notify.example.com', {}, true);
+                        const stanza = stx`
+                            <message type="headline"
+                                     from="notify.example.com"
+                                     to="romeo@montague.lit"
+                                     xmlns="jabber:client">
+                                <body>You got mail.</body>
+                            </message>`;
+                        _converse.api.connection.get()._dataRecv(mock.createRequest(_converse, stanza));
+
+                        await u.waitUntil(() => window.Notification.calls.count() === 1);
+                        expect(_converse.state.chatboxes.get('notify.example.com')).toBe(chat);
+                    }),
+                );
+
+                it(
                     'is shown for a XEP-0316 MEP notification which mentions the user',
                     mock.initConverse(converse, ['chatBoxesFetched'], {}, async (_converse) => {
                         const muc_jid = 'lounge@montague.lit';

@@ -444,7 +444,7 @@ export type ChatBoxOrMUC = import('../plugins/chat/model.js').default | import('
 export type MessageEventData = {
     stanza: Element;
     attrs: MessageAttributes;
-    chatbox?: import('../plugins/chat/model.js').default | import('../plugins/headlines/feed.js').default; // Absent for a bodyless message to an unopened chat
+    chatbox?: import('../plugins/chat/model.js').default | import('../plugins/headlines/feed.js').default; // Absent for a bodyless message to an unopened chat, and a headline from someone we have another type of chat with
 };
 
 export type BaseMessageAttributes = ModelAttributes &

@@ -36,10 +36,14 @@ export async function onHeadlineMessage(stanza) {
             },
             HeadlinesFeed,
         );
-
         const attrs = await parseMessage(stanza);
-        await chatbox.createMessage(attrs);
-        const data = /** @type {import('../../shared/types').MessageEventData} */ ({ chatbox, stanza, attrs });
+        // There's no feed if we have another type of chat with the sender, but the headline is still announced.
+        await chatbox?.createMessage(attrs);
+        const data = /** @type {import('../../shared/types').MessageEventData} */ ({
+            chatbox: chatbox ?? undefined,
+            stanza,
+            attrs,
+        });
         api.trigger('message', data);
     }
 }

@@ -180,6 +180,9 @@ async function shouldNotifyOfMessage(data) {
     if (!attrs.is_headline && api.settings.get('show_desktop_notifications') === 'all') {
         return true;
     }
+    // A headline without a feed isn't shown anywhere else
+    if (attrs.is_headline && !chatbox) return true;
+
     return isMessageToHiddenChat(chatbox);
 }
 

@@ -3,6 +3,9 @@ import converse from '../../../../dist/converse.js';
 
 const { sizzle, u } = converse.env;
 
+// Served locally, since a video that fails to load is replaced with a link.
+const video_url = `${window.location.origin}/base/src/web/shared/tests/fixtures/video.webm`;
+
 describe('A chat message containing video URLs', function () {
     it(
         'will render video streams using the video player',
@@ -33,9 +36,7 @@ describe('A chat message containing video URLs', function () {
         'will render videos from their URLs',
         mock.initConverse(converse, ['chatBoxesFetched'], {}, async function (_converse) {
             await mock.waitForRoster(_converse, 'current');
-            // let message = "https://i.imgur.com/Py9ifJE.mp4";
-            const base_url = 'https://conversejs.org';
-            let message = base_url + '/logo/conversejs-filled.mp4';
+            let message = video_url;
 
             const contact_jid = mock.cur_names[0].replace(/ /g, '.').toLowerCase() + '@montague.lit';
             await mock.openChatBoxFor(_converse, contact_jid);
@@ -57,9 +58,7 @@ describe('A chat message containing video URLs', function () {
         'will not render videos if render_media is false',
         mock.initConverse(converse, ['chatBoxesFetched'], { 'render_media': false }, async function (_converse) {
             await mock.waitForRoster(_converse, 'current');
-            // let message = "https://i.imgur.com/Py9ifJE.mp4";
-            const base_url = 'https://conversejs.org';
-            const message = base_url + '/logo/conversejs-filled.mp4';
+            const message = video_url;
 
             const contact_jid = mock.cur_names[0].replace(/ /g, '.').toLowerCase() + '@montague.lit';
             await mock.openChatBoxFor(_converse, contact_jid);
@@ -82,7 +81,7 @@ describe('A chat message containing video URLs', function () {
         mock.initConverse(
             converse,
             ['chatBoxesFetched'],
-            { 'allowed_video_domains': ['conversejs.org'] },
+            { 'allowed_video_domains': [window.location.hostname] },
             async function (_converse) {
                 await mock.waitForRoster(_converse, 'current');
                 let message = 'https://i.imgur.com/Py9ifJE.mp4';
@@ -93,8 +92,7 @@ describe('A chat message containing video URLs', function () {
                 await mock.sendMessage(_converse, view, message);
                 await u.waitUntil(() => view.querySelectorAll('.chat-content .chat-msg').length === 1);
 
-                const base_url = 'https://conversejs.org';
-                message = base_url + '/logo/conversejs-filled.mp4';
+                message = video_url;
                 await mock.sendMessage(_converse, view, message);
                 await u.waitUntil(() => view.querySelectorAll('.chat-content video').length, 1000);
                 const msg = sizzle('.chat-content .chat-msg:last .chat-msg__text').pop();
@@ -107,9 +105,7 @@ describe('A chat message containing video URLs', function () {
         'will allow the user to toggle visibility of rendered videos',
         mock.initConverse(converse, ['chatBoxesFetched'], {}, async function (_converse) {
             await mock.waitForRoster(_converse, 'current');
-            // let message = "https://i.imgur.com/Py9ifJE.mp4";
-            const base_url = 'https://conversejs.org';
-            const message = base_url + '/logo/conversejs-filled.mp4';
+            const message = video_url;
 
             const contact_jid = mock.cur_names[0].replace(/ /g, '.').toLowerCase() + '@montague.lit';
             await mock.openChatBoxFor(_converse, contact_jid);

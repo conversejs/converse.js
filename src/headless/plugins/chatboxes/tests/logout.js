@@ -24,7 +24,7 @@ describe('Logging out', function () {
             api.settings.set('persistent_store', 'localStorage');
 
             // As on a device that keeps its cache, which tests otherwise clear.
-            const clear = vi.spyOn(state.chatboxes, 'clearStore').mockResolvedValue(undefined);
+            const clear = vi.spyOn(state.chatboxes.storage, 'clear').mockResolvedValue(undefined);
             [chat, muc].forEach((c) => vi.spyOn(c, 'clearCache').mockResolvedValue(undefined));
             await api.user.logout();
 
@@ -90,6 +90,72 @@ describe('Logging out on a device that clears its cache', function () {
                 .filter((/** @type {Function} */ l) => !removed.includes(l))
                 .forEach((/** @type {Function} */ l) => l());
             expect(flush).not.toHaveBeenCalled();
+        }),
+    );
+});
+
+describe('Logging out of an account whose JID has a plus sign in it', function () {
+    it(
+        'removes what is stored of the chats, also of those not in memory',
+        mock.initConverse(converse, ['chatBoxesFetched'], {}, async (_converse) => {
+            const { api, session, state } = _converse;
+            session.set('bare_jid', 'romeo+work@montague.lit');
+            await state.chatboxes.fetchCached();
+            const { storage } = state.chatboxes;
+            const chat = state.chatboxes.create({
+                id: 'juliet@capulet.lit',
+                jid: 'juliet@capulet.lit',
+                type: 'chatbox',
+            });
+            const stored = async () => (await storage.store.keys()).filter((k) => k.startsWith(storage.name));
+            await vi.waitFor(async () => expect((await stored()).join()).toContain('juliet@capulet.lit'));
+            state.chatboxes.remove(chat);
+
+            await api.user.logout();
+            expect(await stored()).toEqual([]);
+        }),
+    );
+});
+
+describe('When the session ends while the chats are still being read', function () {
+    /** Starts reading the chats, and returns a function that lets the read finish. */
+    function startReading({ chatboxes }) {
+        const { promise, resolve } = Promise.withResolvers();
+        vi.spyOn(Object.getPrototypeOf(chatboxes.storage), 'findAll').mockReturnValueOnce(promise);
+        const read = chatboxes.fetchCached();
+        return () => {
+            resolve([{ id: 'juliet@capulet.lit', jid: 'juliet@capulet.lit', type: 'chatbox' }]);
+            return read;
+        };
+    }
+
+    it(
+        'leaves the chats in memory as they are',
+        mock.initConverse(converse, ['chatBoxesFetched'], {}, async (_converse) => {
+            const { api, state } = _converse;
+            const finishReading = startReading(state);
+            await api.user.logout();
+
+            const fetched = vi.fn();
+            api.listen.on('chatBoxesFetched', fetched);
+            expect(await finishReading()).toBe(false);
+            expect(state.chatboxes.length).toBe(0);
+            expect(fetched).not.toHaveBeenCalled();
+        }),
+    );
+
+    it(
+        'reads the chats again on reconnecting anonymously, without those of the old account',
+        mock.initConverse(converse, ['chatBoxesFetched'], { allow_bookmarks: false }, async (_converse) => {
+            const { api, state } = _converse;
+            const finishReading = startReading(state);
+            await api.trigger('clearSession', 'anonymous-reset', { synchronous: true });
+
+            const fetched = new Promise((resolve) => api.listen.once('chatBoxesFetched', resolve));
+            state.chatboxes.onConnected(true);
+            expect(await finishReading()).toBe(false);
+            await fetched;
+            expect(state.chatboxes.length).toBe(0);
         }),
     );
 });

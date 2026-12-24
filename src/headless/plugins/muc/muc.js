@@ -1193,8 +1193,6 @@ class MUC extends ModelWithVCard(ModelWithMessages(ColorAwareModel(ChatBoxBase))
     async clearCache() {
         const occupants = this.occupants?.models ?? [];
         await Promise.all([super.clearCache(), ...occupants.map((o) => o.messages?.clearStore({ silent: true }))]);
-        // They're removed below, out of reach of `unload()`.
-        occupants.forEach((o) => o.unload());
         await this.occupants?.clearStore({ silent: true });
         await Promise.all(
             [this.session, this.features, this.config].map(

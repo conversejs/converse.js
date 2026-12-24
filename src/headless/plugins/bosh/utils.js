@@ -28,7 +28,9 @@ async function initBOSHSession() {
         if (bosh_session.get('jid') !== jid) {
             jid = await setUserJID(jid);
             bosh_session.clear({ 'silent': true });
-            bosh_session.save({ jid });
+            // Without its id, it would be stored a second time, and only that
+            // copy removed when the session ends.
+            bosh_session.save({ id, jid });
         }
     } else {
         // Keepalive

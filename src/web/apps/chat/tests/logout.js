@@ -40,7 +40,7 @@ describe('The Chat app, on logging out of a device that keeps its cache', functi
             const chat = state.chatboxes.get(contact_jid);
 
             // As on a device that keeps its cache, which tests otherwise clear.
-            vi.spyOn(state.chatboxes, 'clearStore').mockResolvedValue(undefined);
+            vi.spyOn(state.chatboxes.storage, 'clear').mockResolvedValue(undefined);
             vi.spyOn(chat, 'clearCache').mockResolvedValue(undefined);
             await api.user.logout();
             await u.waitUntil(() => !view.isConnected);
@@ -64,7 +64,7 @@ describe('The Chat app, on logging out of a device that keeps its cache', functi
             const { storage } = chatboxes;
             const save = vi.spyOn(storage, 'save');
             // As on a device that keeps its cache, which tests otherwise clear.
-            const clear = vi.spyOn(chatboxes, 'clearStore').mockResolvedValue(undefined);
+            const clear = vi.spyOn(storage, 'clear').mockResolvedValue(undefined);
             await api.user.logout();
             clear.mockRestore();
             save.mockClear();

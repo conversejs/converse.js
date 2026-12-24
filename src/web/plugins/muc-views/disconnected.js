@@ -21,7 +21,8 @@ class MUCDisconnected extends CustomElement {
     }
 
     render() {
-        const message = this.model.session.get('disconnection_message');
+        // The room is already gone when the session has ended.
+        const message = this.model?.session.get('disconnection_message');
         if (!message) {
             return;
         }

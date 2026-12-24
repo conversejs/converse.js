@@ -106,12 +106,20 @@ class RegistrationForm extends CustomElement {
     }
 
     /**
+     * Whether the invite code in use is the one from the link that was followed.
+     * @returns {boolean}
+     */
+    isTokenFromLink() {
+        return !!this.link_token && this.invite?.token === this.link_token;
+    }
+
+    /**
      * Whether the username is the invite's, which the user can't change
      * (XEP-0445). It no longer is once they use another code or none.
      * @returns {boolean}
      */
     isUsernameFixed() {
-        return !!(this.form?.invites && this.invite?.username && this.invite.token === this.link_token);
+        return !!(this.form?.invites && this.invite?.username && this.isTokenFromLink());
     }
 
     disconnectedCallback() {

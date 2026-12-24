@@ -475,6 +475,7 @@ describe('The Registration Form', function () {
                         const { view, get } = await follow(_converse, '#converse/register?token=a%2Fb+c');
                         const input = await u.waitUntil(() => view.querySelector('.invite-code'));
                         expect(input.value).toBe('a/b+c');
+                        expect(view.querySelector('#converse-invite-code-help')).toBe(null);
                         expect(location.hash).toBe('');
                         expect(get).toHaveBeenCalledTimes(1);
 
@@ -512,6 +513,7 @@ describe('The Registration Form', function () {
                     // The invite isn't for another provider.
                     view.fetchRegistrationForm('capulet.lit');
                     await u.waitUntil(() => view.querySelector('.invite-code')?.value === '');
+                    expect(view.querySelector('#converse-invite-code-help')).not.toBe(null);
                     expect(view.querySelector('input[name=username]').readOnly).toBe(false);
                 })();
             });

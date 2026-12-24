@@ -1,4 +1,4 @@
-import { html } from 'lit';
+import { html, nothing } from 'lit';
 import { api, u } from '@converse/headless';
 import { __ } from 'i18n';
 import tplFormUrl from 'templates/form_url.js';
@@ -9,6 +9,8 @@ import tplSwitchForm from './switch_form.js';
  */
 function tplInviteCode(el) {
     const { token_error } = el;
+    // Whoever followed an invite link needs no hint about where the code is from.
+    const help = token_error || (el.isTokenFromLink() ? '' : __('Only needed if your provider asks for one.'));
     return html`<div class="mb-3">
         <label for="converse-invite-code" class="form-label">${__('Invite code')}</label>
         <input
@@ -20,11 +22,18 @@ function tplInviteCode(el) {
             spellcheck="false"
             value="${el.invite?.token ?? ''}"
             aria-invalid="${token_error ? 'true' : 'false'}"
-            aria-describedby="converse-invite-code-help"
+            aria-describedby="${help ? 'converse-invite-code-help' : nothing}"
         />
-        <div id="converse-invite-code-help" class="${token_error ? 'invalid-feedback' : 'form-text text-muted'}">
-            ${token_error || __('Only needed if your provider asks for one.')}
-        </div>
+        ${
+            help
+                ? html`<div
+                      id="converse-invite-code-help"
+                      class="${token_error ? 'invalid-feedback' : 'form-text text-muted'}"
+                  >
+                      ${help}
+                  </div>`
+                : ''
+        }
     </div>`;
 }
 

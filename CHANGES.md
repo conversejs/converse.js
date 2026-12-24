@@ -42,6 +42,7 @@
 - `converse contacts add`, `remove`, `approve` and `deny` manage the roster
 - Contacts and message senders that are bots show a robot badge
 - `api.account.register()` and `api.account.form` for in-band registration
+- Register with an invite code or invite link in the web UI (XEP-0445)
 - The daemon never creates a groupchat on a join, nor with the server's defaults
 - The daemon's `policy.rooms` takes a prefix of room names, as `agents-*@service`
 - `converse rooms destroy` and `rooms invite` (XEP-0249) for full-access clients

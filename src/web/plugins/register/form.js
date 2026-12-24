@@ -1,15 +1,20 @@
-import { api, errors, log, u } from '@converse/headless';
+import { _converse, api, converse, errors, log, u } from '@converse/headless';
 import tplChooseProvider from './templates/choose_provider.js';
 import { CustomElement } from 'shared/components/element.js';
 import { __ } from 'i18n';
-import { setActiveForm, fetchXMPPProviders } from './utils.js';
+import { setActiveForm, fetchXMPPProviders, takeInvite } from './utils.js';
 
 import './styles/register.scss';
+
+const { Strophe } = converse.env;
 
 const CHOOSE_PROVIDER = 0;
 const FETCHING_FORM = 1;
 const REGISTRATION_FORM = 2;
 const REGISTRATION_FORM_ERROR = 3;
+
+/** @param {import('@converse/headless').RegistrationForm} form */
+const hasUsernameField = (form) => form.fields.some((f) => f.var === 'username');
 
 class RegistrationForm extends CustomElement {
     static get properties() {
@@ -21,6 +26,8 @@ class RegistrationForm extends CustomElement {
             alert_type: { type: String },
             xmpp_providers: { type: Array },
             expanded_provider: { type: String },
+            invite: { type: Object },
+            token_error: { type: String },
             show_manual_registration_domain: { type: Boolean },
         };
     }
@@ -32,6 +39,12 @@ class RegistrationForm extends CustomElement {
         /** Counts the fetches, so that the answer to one that was overtaken is dropped. */
         this.fetches = 0;
         this.domain = null;
+        /** @type {Partial<import('./types.ts').Invite>|null} The invite to register with, from a link or as typed */
+        this.invite = null;
+        /** @type {string|null} The code from the invite link, until the server refuses it */
+        this.link_token = null;
+        /** Why the server refused the invite code, shown at its field. */
+        this.token_error = '';
         this.alert_type = 'info';
         /** @type {string[]} */
         this.xmpp_providers = [];
@@ -47,19 +60,58 @@ class RegistrationForm extends CustomElement {
         const settings = api.settings.get();
         this.listenTo(settings, 'change:show_connection_url_input', () => this.requestUpdate());
 
-        const domain = api.settings.get('registration_domain');
+        const controlbox = _converse.state.chatboxes.get('controlbox');
+        this.listenTo(controlbox, 'registrationInvite', () => {
+            const invite = takeInvite();
+            if (invite) this.start(invite);
+        });
+
+        if (!api.settings.get('registration_domain') && api.settings.get('xmpp_providers_url')) {
+            // Fetch the XMPP providers list so autocomplete suggestions
+            // are ready when the user starts typing.
+            fetchXMPPProviders().then((providers) => {
+                this.xmpp_providers = /** @type {string[]} */ (/** @type {unknown} */ (providers));
+            });
+        }
+        this.start(takeInvite());
+    }
+
+    /**
+     * Fetches the form of the only domain there is to register on, or else
+     * lets the user choose a provider.
+     * @param {import('./types.ts').Invite|null} invite
+     */
+    start(invite) {
+        const registration_domain = api.settings.get('registration_domain')?.toLowerCase();
+        this.setFeedbackMessage('');
+        if (registration_domain && invite?.domain && invite.domain !== registration_domain) {
+            this.setErrorMessage(
+                __(
+                    'This invite is for %1$s, but here you can only register on %2$s.',
+                    invite.domain,
+                    registration_domain,
+                ),
+            );
+            invite = null;
+        }
+        this.invite = invite;
+        this.link_token = invite?.token ?? null;
+        const domain = registration_domain || invite?.domain;
         if (domain) {
             this.fetchRegistrationForm(domain);
         } else {
+            this.closeForm();
             this.status = CHOOSE_PROVIDER;
-            // Fetch the XMPP providers list so autocomplete suggestions
-            // are ready when the user starts typing.
-            if (api.settings.get('xmpp_providers_url')) {
-                fetchXMPPProviders().then((providers) => {
-                    this.xmpp_providers = /** @type {string[]} */ (/** @type {unknown} */ (providers));
-                });
-            }
         }
+    }
+
+    /**
+     * Whether the username is the invite's, which the user can't change
+     * (XEP-0445). It no longer is once they use another code or none.
+     * @returns {boolean}
+     */
+    isUsernameFixed() {
+        return !!(this.form?.invites && this.invite?.username && this.invite.token === this.link_token);
     }
 
     disconnectedCallback() {
@@ -188,9 +240,18 @@ class RegistrationForm extends CustomElement {
         // Overtaken by another fetch or a change of provider, or the element is gone.
         const stale = () => fetch !== this.fetches || !this.isConnected;
         this.status = FETCHING_FORM;
-        this.reset({ domain: domain_name.toLowerCase(), service_url });
+        // The user may have typed a whole address.
+        this.reset({ domain: Strophe.getDomainFromJid(domain_name).toLowerCase(), service_url });
+        this.token_error = '';
+        // An invite is only for the server it's from.
+        if (this.invite?.domain && this.invite.domain !== this.domain) this.invite = null;
         try {
-            const form = await api.account.form.get({ domain: this.domain, service_url: service_url || undefined });
+            const options = { domain: this.domain, service_url: service_url || undefined };
+            const { token } = this.invite ?? {};
+            let form = await api.account.form.get(options);
+            if (token && form.invites && !hasUsernameField(form) && !stale()) {
+                form = await this.fetchFormWithToken(form, { ...options, token });
+            }
             if (stale()) {
                 api.account.form.close(form.id);
                 return;
@@ -202,6 +263,38 @@ class RegistrationForm extends CustomElement {
     }
 
     /**
+     * Fetches the form again with the invite code, for a server that only
+     * sends the fields to someone who was invited, and otherwise a link to
+     * its website (such as ejabberd with a `redirect_url`).
+     * @param {import('@converse/headless').RegistrationForm} form - The one without the fields
+     * @param {import('@converse/headless').RegistrationFormOptions} options - With the code
+     * @returns {Promise<import('@converse/headless').RegistrationForm>} The same form, if the code was refused
+     */
+    async fetchFormWithToken(form, options) {
+        try {
+            const invited_form = await api.account.form.get(options);
+            api.account.form.close(form.id);
+            return invited_form;
+        } catch (e) {
+            if (e instanceof errors.RegistrationError && e.condition === 'invalid-token') {
+                this.onTokenRefused(e);
+                return form;
+            }
+            api.account.form.close(form.id);
+            throw e;
+        }
+    }
+
+    /**
+     * Shows at its field why the server refused the invite code.
+     * @param {{ text?: string }} e
+     */
+    onTokenRefused({ text }) {
+        this.link_token = null;
+        this.token_error = text || __("The provider didn't accept this invite code.");
+    }
+
+    /**
      * Shows the form the server sent.
      * @param {import('@converse/headless').RegistrationForm} form
      */
@@ -209,6 +302,9 @@ class RegistrationForm extends CustomElement {
         this.form = form;
         this.domain = form.domain;
         this.status = REGISTRATION_FORM;
+        if (this.invite?.token && !form.invites) {
+            this.setFeedbackMessage(__("This provider doesn't take invite codes, so yours won't be used."));
+        }
     }
 
     /**
@@ -252,15 +348,34 @@ class RegistrationForm extends CustomElement {
         );
         /** @type {Record<string, string|string[]>} */
         const values = Object.fromEntries(inputs.map((el) => [el.getAttribute('name'), u.getFieldValue(el)]));
+        const token_input = /** @type {HTMLInputElement|null} */ (form.querySelector('.invite-code'));
+        const token = token_input?.value.trim() || undefined;
+        // Kept for when the form has to be fetched again.
+        if (token_input) this.invite = { ...this.invite, domain: this.domain, token };
+        this.token_error = '';
+        if (token && !hasUsernameField(this.form)) {
+            this.fetchRegistrationForm(this.domain, this.service_url);
+            return;
+        }
 
+        const { id } = this.form;
         let jid;
         try {
-            ({ jid } = await api.account.form.submit(this.form.id, values));
+            ({ jid } = await api.account.form.submit(id, values, { token }));
         } catch (e) {
-            if (
-                e instanceof errors.RegistrationError &&
-                ['timeout', 'connection-failed', 'closed'].includes(e.condition)
-            ) {
+            // The form was left meanwhile, for another provider or invite.
+            if (this.form?.id !== id) return;
+
+            const { condition, text } = e instanceof errors.RegistrationError ? e : {};
+            if (condition === 'invalid-token') {
+                this.setErrorMessage('');
+                this.onTokenRefused({ text });
+                token_input?.focus();
+            } else if (condition === 'not-allowed' && token_input && !token) {
+                this.reportError(/** @type {Error} */ (e));
+                this.token_error = __('You may need an invite code to register with this provider.');
+                token_input.focus();
+            } else if (['timeout', 'connection-failed', 'closed'].includes(condition)) {
                 // The form went with its connection: fetch a new one.
                 // If that fails too, its own message replaces this one.
                 this.form = null;
@@ -292,7 +407,7 @@ class RegistrationForm extends CustomElement {
         } else {
             this.setFeedbackMessage(__('Registered successfully'));
         }
-        this.reset();
+        this.reset({ invite: null });
     }
 
     /**
@@ -302,7 +417,9 @@ class RegistrationForm extends CustomElement {
      */
     reportError(e) {
         const { condition, text } = e instanceof errors.RegistrationError ? e : {};
-        if (condition === 'conflict') {
+        if (condition === 'conflict' && this.isUsernameFixed()) {
+            this.setErrorMessage(`${__('Registration failed.')} ${__('The username of this invite is taken.')}`);
+        } else if (condition === 'conflict') {
             this.setErrorMessage(`${__('Registration failed.')} ${__('Please try a different username.')}`);
         } else if (text) {
             this.setErrorMessage(`${__('Registration failed.')}\n${text}`);
@@ -322,6 +439,8 @@ class RegistrationForm extends CustomElement {
     renderProviderChoiceForm(ev) {
         ev?.preventDefault?.();
         this.closeForm();
+        // What it says is about the provider left behind.
+        this.setFeedbackMessage('');
         this.status = CHOOSE_PROVIDER;
     }
 }

@@ -215,6 +215,16 @@ Support for [XEP-0077: In band registration](https://xmpp.org/extensions/xep-007
 
 Allow XMPP account registration showing the corresponding UI register form interface.
 
+If the server takes invites ([XEP-0445](https://xmpp.org/extensions/xep-0445.html)), the form has a field for an invite code. To send someone an invite, link to the page that Converse runs on with the code (its token) in the fragment:
+
+```
+https://chat.example.com/#converse/register?token=TOKEN
+```
+
+Percent-encode the token if it has special characters. The link names no server, so set [`registration_domain`](#registration_domain) as well, or the user has to choose one first.
+
+Converse also accepts `xmpp:example.com?register;preauth=TOKEN` and, for an invite with a set username, `xmpp:juliet@example.com?register;preauth=TOKEN`, when the browser hands it such links (see [`register_protocol_handler`](#register_protocol_handler)). Unless [`registration_domain`](#registration_domain) is set, it asks the user before connecting to the link's server. To link to one directly, percent-encode it: `https://chat.example.com/#converse/action?uri=xmpp%3Aexample.com%3Fregister%3Bpreauth%3DTOKEN`.
+
 ### allow_url_history_change
 
 - Default: `true`
@@ -1548,6 +1558,8 @@ When Converse is installed as a progressive web app, the handler is declared in 
 - Default: `''`
 
 Specify a domain name for which the registration form will be fetched automatically, without the user having to enter any XMPP server domain name.
+
+Invite links to register on another domain are refused.
 
 ### render_media
 

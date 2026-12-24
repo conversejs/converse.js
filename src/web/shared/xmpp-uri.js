@@ -11,7 +11,9 @@
  * SEMICOLON-separated pairs, so `URLSearchParams` (which splits on `&`) must not be
  * used: it would swallow `?join;password=x` as a single `join;password` key.
  */
-import { api, log, u } from '@converse/headless';
+import { api, converse, log, u } from '@converse/headless';
+
+const { Strophe } = converse.env;
 
 // The query actions the dispatcher handles. Any other `xmpp:` URI is left to the
 // browser's default handler (a plain `target="_blank"` anchor).
@@ -213,6 +215,27 @@ function hasValidDomainpart(jid) {
 export function isHandledXMPPURI(href) {
     const { jid, action } = parseXMPPURI(href);
     return u.isValidJID(jid) && hasValidDomainpart(jid) && HANDLED_ACTIONS.includes(action ?? DEFAULT_ACTION);
+}
+
+/**
+ * The invite in an `xmpp:` URI for registering an account (XEP-0445), or null
+ * if it isn't one: `xmpp:example.com?register;preauth=TOKEN`, or with a
+ * username, `xmpp:juliet@example.com?register;preauth=TOKEN`.
+ *
+ * It's not among the {@link HANDLED_ACTIONS}, since it's for someone who isn't
+ * logged in: a link in a message is left to the browser.
+ *
+ * @param {string} href
+ * @returns {{ domain: string, username?: string, token: string }|null}
+ */
+export function parseRegistrationURI(href) {
+    const { jid, action, params } = parseXMPPURI(href);
+    const token = firstValue(params.preauth);
+    if (action !== 'register' || !token || !hasValidDomainpart(jid)) return null;
+
+    const bare_jid = Strophe.getBareJidFromJid(jid).toLowerCase();
+    const username = Strophe.getNodeFromJid(bare_jid);
+    return { domain: Strophe.getDomainFromJid(bare_jid), token, ...(username ? { username } : {}) };
 }
 
 /**

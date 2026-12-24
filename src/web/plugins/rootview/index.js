@@ -71,6 +71,8 @@ converse.plugins.add('converse-rootview', {
         // and shareable links to this page.
         initPendingXMPPURI();
         addEventListener('hashchange', routeXMPPURI);
+        // An invite to register doesn't wait for the connection.
+        api.listen.on('pluginsInitialized', routeXMPPURI);
         api.listen.on('connected', routeXMPPURI);
         api.listen.on('reconnected', routeXMPPURI);
         api.listen.on('connected', registerProtocolHandlerIfEnabled);

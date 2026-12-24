@@ -133,7 +133,7 @@
         <xmpp:xep rdf:resource="https://xmpp.org/extensions/xep-0147.html"/>
         <xmpp:version>1.2</xmpp:version>
         <xmpp:status>partial</xmpp:status>
-        <xmpp:note>Clicking an xmpp: URI dispatches the feasible query actions: message, join, roster (add a contact), subscribe/unsubscribe and remove. vCard, ad-hoc command, disco, register and file-transfer query types are not handled. Converse can also be registered as the browser's handler for the xmpp: URI scheme, so that links clicked outside Converse are dispatched the same way.</xmpp:note>
+        <xmpp:note>Clicking an xmpp: URI dispatches the feasible query actions: message, join, roster (add a contact), subscribe/unsubscribe and remove. vCard, ad-hoc command, disco and file-transfer query types are not handled. The register action is handled only for an invite (XEP-0445), before logging in. Converse can also be registered as the browser's handler for the xmpp: URI scheme, so that links clicked outside Converse are dispatched the same way.</xmpp:note>
       </xmpp:SupportedXep>
     </implements>
     <implements>
@@ -500,6 +500,15 @@
         <xmpp:xep rdf:resource="https://xmpp.org/extensions/xep-0444.html"/>
         <xmpp:since>13.0.0</xmpp:since>
         <xmpp:status>complete</xmpp:status>
+      </xmpp:SupportedXep>
+    </implements>
+    <implements>
+      <xmpp:SupportedXep>
+        <xmpp:xep rdf:resource="https://xmpp.org/extensions/xep-0445.html"/>
+        <xmpp:version>0.2.0</xmpp:version>
+        <xmpp:since>15.0.0</xmpp:since>
+        <xmpp:status>partial</xmpp:status>
+        <xmpp:note>Contact invitations that also allow registering (ibr=y) are not handled as such.</xmpp:note>
       </xmpp:SupportedXep>
     </implements>
     <implements>

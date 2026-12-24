@@ -370,4 +370,19 @@ describe('A shareable link opened on the page it points at', function () {
             clearHash();
         }),
     );
+
+    it(
+        'says so when an invite to register arrives and there is no registration form',
+        mock.initConverse(
+            converse,
+            [],
+            { auto_login: false, blacklisted_plugins: ['converse-register'] },
+            async function (_converse) {
+                const { api } = _converse;
+                location.hash = actionHash('xmpp:montague.lit?register;preauth=t0k3n');
+                await u.waitUntil(() => api.toast.get('registration-invite'));
+                expect(location.hash).toBe('');
+            },
+        ),
+    );
 });

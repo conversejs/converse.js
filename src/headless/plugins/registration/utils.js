@@ -14,6 +14,7 @@ import { getErrorCondition, parseXForm } from '../../shared/parsers.js';
 const { Strophe, stx, u } = converse.env;
 
 const NS_PARS = 'urn:xmpp:pars:0';
+const NS_IBR_TOKEN = 'urn:xmpp:ibr-token:0';
 const NS_CAPTCHA = 'urn:xmpp:captcha';
 const NS_OOB = 'jabber:x:oob';
 
@@ -30,6 +31,7 @@ const NOT_ASKED = ['instructions', 'registered', 'x', 'data'];
  * @property {'legacy'|'xform'} kind
  * @property {{ var: string, value: string }[]} hidden - A data form's hidden fields, FORM_TYPE
  *  included, sent back as they came
+ * @property {string} [token] - The invite token the server accepted on this stream
  */
 
 /** @type {Map<string, Session>} */
@@ -49,11 +51,11 @@ const sessions = new Map();
 export async function openForm({ url, domain, token, timeout }) {
     const conn = new Strophe.Connection(url, {});
     try {
-        await openStream(conn, domain, timeout, () => forget(conn));
+        const { invites } = await openStream(conn, domain, timeout, () => forget(conn));
         if (token) await presentToken(conn, domain, token, timeout);
         const { form, kind, hidden } = await getForm(conn, domain, timeout);
-        sessions.set(form.id, { conn, domain, timeout, kind, hidden });
-        return form;
+        sessions.set(form.id, { conn, domain, timeout, kind, hidden, token });
+        return { ...form, invites };
     } catch (e) {
         conn.disconnect();
         throw e;
@@ -76,11 +78,15 @@ function forget(conn) {
  * form's hidden fields are sent back as they came. Once the account is
  * registered, the stream is closed. If the server refuses, it stays open, so
  * that the form can be submitted again with other values.
+ *
+ * An invite token is presented first, unless the server accepted it on this
+ * stream already.
  * @param {string} id - The form's id
  * @param {Record<string, string|string[]>} values - A list for a field that takes several values
+ * @param {import('./types').RegistrationSubmitOptions} [options]
  * @returns {Promise<import('./types').RegistrationResult>}
  */
-export async function submitForm(id, values) {
+export async function submitForm(id, values, { token } = {}) {
     const session = sessions.get(id);
     if (!session) {
         throw new RegistrationError('closed', 'The registration form was closed, or its connection ended');
@@ -118,9 +124,14 @@ export async function submitForm(id, values) {
                 </iq>`.tree();
     let result;
     try {
+        if (token && token !== session.token) {
+            await presentToken(conn, domain, token, timeout);
+            session.token = token;
+        }
         result = await sendIQ(conn, iq, timeout);
     } catch (e) {
-        closeForm(id);
+        // A refused token leaves the stream as it was, for another try.
+        if (!(e instanceof RegistrationError && e.condition === 'invalid-token')) closeForm(id);
         throw e;
     }
     if (result.getAttribute('type') === 'error') throw refusal(parseError(result));
@@ -148,10 +159,12 @@ export function closeForm(id) {
  * @param {string} domain
  * @param {number} timeout
  * @param {() => void} onEnded - Called when the stream ends after it opened
- * @returns {Promise<void>}
+ * @returns {Promise<{ invites: boolean }>} Whether the server's stream features say that it takes
+ *  invite tokens (XEP-0445)
  */
 function openStream(conn, domain, timeout, onEnded) {
     let opened = false;
+    let invites = false;
     return new Promise((resolve, reject) => {
         const fail = (message) => {
             clearTimeout(timer);
@@ -163,13 +176,21 @@ function openStream(conn, domain, timeout, onEnded) {
         );
         // Stop after the stream features, at the point where Strophe would authenticate.
         conn.do_authentication = false;
+        // Strophe keeps the features only once authenticated.
+        conn.xmlInput = (el) => {
+            invites ||= Array.from(/** @type {Element} */ (el).getElementsByTagName('register')).some(
+                (r) => r.namespaceURI === NS_IBR_TOKEN,
+            );
+        };
         const connect_cb = conn._connect_cb.bind(conn);
         conn._connect_cb = (req, callback, raw) => {
             connect_cb(req, callback, raw);
             if (conn.connected && !conn.disconnecting && !opened) {
                 opened = true;
                 clearTimeout(timer);
-                resolve();
+                // The features are in. What follows isn't always an element.
+                conn.xmlInput = Strophe.Connection.prototype.xmlInput;
+                resolve({ invites });
             }
         };
         conn.connect(domain, '', (status, condition) => {
@@ -265,7 +286,7 @@ async function presentToken(conn, domain, token, timeout) {
  * @param {StropheConnection} conn
  * @param {string} domain
  * @param {number} timeout
- * @returns {Promise<{ form: import('./types').RegistrationForm, kind: Session['kind'], hidden: Session['hidden'] }>}
+ * @returns {Promise<{ form: Omit<import('./types').RegistrationForm, 'invites'>, kind: Session['kind'], hidden: Session['hidden'] }>}
  */
 async function getForm(conn, domain, timeout) {
     const iq = stx`

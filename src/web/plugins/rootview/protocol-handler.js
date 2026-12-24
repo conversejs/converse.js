@@ -23,9 +23,16 @@
  * opened on the page it points at arrives the same way, with the bare
  * `xmpp:` URI in the fragment, and is handled alike.
  */
-import { api, log } from '@converse/headless';
+import { _converse, api, log } from '@converse/headless';
+import { __ } from 'i18n';
 import { dispatchXMPPURI } from 'shared/xmpp-uri-dispatch.js';
-import { decodeValue, invitationToXMPPURI, isHandledXMPPURI, jidSegmentToXMPPURI } from 'shared/xmpp-uri.js';
+import {
+    decodeValue,
+    invitationToXMPPURI,
+    isHandledXMPPURI,
+    jidSegmentToXMPPURI,
+    parseRegistrationURI,
+} from 'shared/xmpp-uri.js';
 
 /**
  * The hash the protocol handler hands the URI back on. Must stay in sync with
@@ -59,7 +66,9 @@ export function getPendingXMPPURI() {
  * when Converse is initialized, so a link is shown before login.
  */
 export function initPendingXMPPURI() {
-    pending = getURIFromHash();
+    const from_hash = getURIFromHash();
+    // An invite to register isn't for after login.
+    pending = from_hash && parseRegistrationURI(from_hash.uri) ? null : from_hash;
 }
 
 /**
@@ -134,7 +143,7 @@ function getURIFromHash() {
         // we can act on counts, so the hash of a page that embeds Converse is
         // never cleared out from under it.
         const uri = invitationToXMPPURI(new URL(location.href));
-        return uri && isHandledXMPPURI(uri) ? { uri, from_handler: false } : null;
+        return uri && (isHandledXMPPURI(uri) || parseRegistrationURI(uri)) ? { uri, from_handler: false } : null;
     }
 
     const escaped = location.hash.slice(ACTION_HASH_PREFIX.length);
@@ -171,6 +180,9 @@ function clearActionHash() {
  * opening the conversation pushes the chat's own route, which clearing
  * afterwards would wipe before the router gets to it.
  *
+ * An invite to register an account (XEP-0445) is the exception: it's for someone
+ * who has yet to log in, so the registration form gets it right away.
+ *
  * A link that arrives while another is being handled (e.g. during its confirm
  * prompt) waits in the hash and is handled next.
  *
@@ -178,6 +190,16 @@ function clearActionHash() {
  */
 export async function routeXMPPURI() {
     const from_hash = getURIFromHash();
+    const invite = from_hash && parseRegistrationURI(from_hash.uri);
+    if (invite) {
+        clearActionHash();
+        if (_converse.pluggable.initialized_plugins.includes('converse-register')) {
+            api.trigger('openRegistrationForm', invite);
+        } else {
+            api.toast?.show('registration-invite', { type: 'danger', body: __("You can't register an account here.") });
+        }
+        return true;
+    }
     if (from_hash) pending = from_hash;
 
     const uri = pending?.uri;

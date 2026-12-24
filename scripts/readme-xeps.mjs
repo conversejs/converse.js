@@ -96,6 +96,7 @@ const NAMES = {
     'xep-0433': 'Extended Channel Search',
     'xep-0437': 'Room Activity Indicators',
     'xep-0444': 'Message Reactions',
+    'xep-0445': 'Pre-Authenticated In-Band Registration',
     'xep-0454': 'OMEMO Media sharing',
     'xep-0461': 'Message Replies',
     'xep-0469': 'Bookmark Pinning',

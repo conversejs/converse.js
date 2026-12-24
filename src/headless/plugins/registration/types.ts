@@ -15,6 +15,10 @@ export type RegistrationFormOptions = {
     timeout?: number; // Milliseconds to wait for each answer from the server
 };
 
+export type RegistrationSubmitOptions = {
+    token?: string; // An invite token (XEP-0445), presented just before registering
+};
+
 export type RegistrationForm = {
     id: string; // What submit and close take
     domain: string;
@@ -22,6 +26,7 @@ export type RegistrationForm = {
     instructions?: string;
     fields: XFormField[]; // As parsers.parseXForm gives them, without hidden fields: those are sent back as they came
     captcha: boolean; // Whether the form has a CAPTCHA (XEP-0158) for the user to solve
+    invites: boolean; // Whether the server takes invite tokens (XEP-0445). It may not require one
     urls: string[]; // Where the server says to register instead, if it does (XEP-0066)
 };
 

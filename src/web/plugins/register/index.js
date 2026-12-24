@@ -7,7 +7,7 @@
  */
 import { _converse, api, converse } from '@converse/headless';
 import { __ } from 'i18n';
-import { routeToForm } from './utils.js';
+import { dropPendingInvite, openInvite, routeToForm } from './utils.js';
 import RegistrationForm from './form.js';
 import RegisterLink from './register_link.js';
 
@@ -33,5 +33,9 @@ converse.plugins.add('converse-register', {
 
         routeToForm();
         addEventListener('hashchange', routeToForm);
+
+        // From an `xmpp:` link that invites someone to register.
+        api.listen.on('openRegistrationForm', openInvite);
+        api.listen.on('connected', dropPendingInvite);
     },
 });

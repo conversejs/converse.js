@@ -1,6 +1,13 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { api } from '@converse/headless';
-import { parseXMPPURI, isHandledXMPPURI, invitationToXMPPURI, getShareableLink, DEFAULT_ACTION } from '../xmpp-uri.js';
+import {
+    parseXMPPURI,
+    parseRegistrationURI,
+    isHandledXMPPURI,
+    invitationToXMPPURI,
+    getShareableLink,
+    DEFAULT_ACTION,
+} from '../xmpp-uri.js';
 
 describe('XEP-0147 xmpp: URI parsing', function () {
     it('parses a bare JID with no query', function () {
@@ -109,6 +116,31 @@ describe('XEP-0147 xmpp: URI parsing', function () {
         // IDNs and IP literals are hostnames too.
         expect(isHandledXMPPURI('xmpp:romeo@b%C3%BCcher.example')).toBe(true);
         expect(isHandledXMPPURI('xmpp:romeo@[::1]')).toBe(true);
+    });
+});
+
+describe('Invites to register an account (XEP-0445)', function () {
+    it('are read with or without a username', function () {
+        expect(parseRegistrationURI('xmpp:example.com?register;preauth=a%2Fb')).toEqual({
+            domain: 'example.com',
+            token: 'a/b',
+        });
+        expect(parseRegistrationURI('xmpp:Juliet@Example.com?register;preauth=t0k3n')).toEqual({
+            domain: 'example.com',
+            username: 'juliet',
+            token: 't0k3n',
+        });
+    });
+
+    it('need a token, a hostname and the register action', function () {
+        for (const uri of [
+            'xmpp:example.com?register',
+            'xmpp:example.com?register;preauth=',
+            'xmpp:?register;preauth=t0k3n',
+            'xmpp:romeo@example.com?roster;preauth=t0k3n',
+        ]) {
+            expect(parseRegistrationURI(uri)).toBe(null);
+        }
     });
 });
 

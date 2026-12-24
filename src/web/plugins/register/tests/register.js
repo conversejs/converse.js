@@ -275,7 +275,11 @@ describe('The Registration Form', function () {
                 view.querySelector('input[type=submit]').click();
 
                 await u.waitUntil(() => login.mock.calls.length);
-                expect(submit).toHaveBeenCalledWith('f1', { username: 'romeo', password: '123&456' });
+                expect(submit).toHaveBeenCalledWith(
+                    'f1',
+                    { username: 'romeo', password: '123&456' },
+                    { token: undefined },
+                );
                 expect(login).toHaveBeenCalledWith('romeo@conversejs.org', '123&456');
             }),
         );
@@ -321,7 +325,7 @@ describe('The Registration Form', function () {
                 view.querySelector('input[type=submit]').click();
 
                 await u.waitUntil(() => view.querySelector('input[name=username]'));
-                expect(get).toHaveBeenCalledWith({ domain: 'romeo@conversejs.org', service_url: undefined });
+                expect(get).toHaveBeenCalledWith({ domain: 'conversejs.org', service_url: undefined });
                 expect(view.querySelector('legend').textContent).toContain('conversejs.org');
                 expect(view.querySelector('legend').textContent).not.toContain('romeo');
             }),
@@ -393,5 +397,264 @@ describe('The Registration Form', function () {
                 expect(close).toHaveBeenCalledWith('f1');
             }),
         );
+
+        describe('with an invite', function () {
+            const invites = { invites: true };
+            const refused = new errors.RegistrationError('invalid-token', 'refused', { text: 'Invalid or expired.' });
+            const actionHash = (uri) => `#converse/action?uri=${encodeURIComponent(uri)}`;
+
+            /** Opens the page's link as a page load does, or while it's open. */
+            const loadWith = (hash) => history.replaceState(null, '', `${location.pathname}${hash}`);
+
+            /**
+             * Follows a link while logged out, with the server's form stubbed.
+             * @param {any} _converse
+             * @param {string} hash
+             */
+            async function follow(_converse, hash) {
+                const { api } = _converse;
+                const get = vi.spyOn(api.account.form, 'get').mockResolvedValue(form([username, password], invites));
+                const cbview = await u.waitUntil(() => api.controlbox.get());
+                location.hash = hash;
+                const view = await u.waitUntil(() => cbview.querySelector('converse-registration-form'));
+                return { view, get };
+            }
+
+            it(
+                'only asks for a code if the server takes them',
+                mock.initConverse(converse, ['chatBoxesInitialized'], settings, async function (_converse) {
+                    const { view, get } = await chooseProvider(_converse, form([username, password]));
+                    await u.waitUntil(() => view.querySelector('input[name=username]'));
+                    expect(view.querySelector('.invite-code')).toBe(null);
+
+                    get.mockResolvedValue(form([username, password], invites));
+                    view.fetchRegistrationForm('conversejs.org');
+                    await u.waitUntil(() => view.querySelector('.invite-code'));
+                }),
+            );
+
+            it(
+                'keeps the form and its values when the code is refused, and shows why at the field',
+                mock.initConverse(converse, ['chatBoxesInitialized'], settings, async function (_converse) {
+                    const { api } = _converse;
+                    const { view } = await chooseProvider(_converse, form([username, password], invites));
+                    const submit = vi.spyOn(api.account.form, 'submit');
+
+                    (await u.waitUntil(() => view.querySelector('input[name=username]'))).value = 'romeo';
+                    view.querySelector('input[name=password]').value = 'secret';
+
+                    // Without a code, the server may want one.
+                    submit.mockRejectedValue(new errors.RegistrationError('not-allowed', 'no'));
+                    view.querySelector('input[type=submit]').click();
+                    const feedback = await u.waitUntil(() => view.querySelector('.invalid-feedback'));
+                    expect(feedback.textContent).toContain('You may need an invite code');
+                    expect(document.activeElement).toBe(view.querySelector('.invite-code'));
+
+                    submit.mockRejectedValue(refused);
+                    view.querySelector('.invite-code').value = ' t0k3n ';
+                    view.querySelector('input[type=submit]').click();
+                    await u.waitUntil(() => view.querySelector('.invalid-feedback')?.textContent.includes('expired'));
+                    expect(submit).toHaveBeenLastCalledWith(
+                        'f1',
+                        { username: 'romeo', password: 'secret' },
+                        { token: 't0k3n' },
+                    );
+                    expect(view.querySelector('.alert')).toBe(null);
+                    expect(view.querySelector('input[name=username]').value).toBe('romeo');
+                    expect(view.querySelector('input[name=password]').value).toBe('secret');
+                }),
+            );
+
+            it(
+                'from a link to this page fills in the code, and leaves the address bar',
+                mock.initConverse(
+                    converse,
+                    ['chatBoxesInitialized'],
+                    { ...settings, registration_domain: 'conversejs.org' },
+                    async function (_converse) {
+                        const { view, get } = await follow(_converse, '#converse/register?token=a%2Fb+c');
+                        const input = await u.waitUntil(() => view.querySelector('.invite-code'));
+                        expect(input.value).toBe('a/b+c');
+                        expect(view.querySelector('#converse-invite-code-help')).toBe(null);
+                        expect(location.hash).toBe('');
+                        expect(get).toHaveBeenCalledTimes(1);
+
+                        // Another link, with the form open.
+                        location.hash = '#converse/register?token=other';
+                        await u.waitUntil(() => view.querySelector('.invite-code')?.value === 'other');
+                    },
+                ),
+            );
+
+            it('from an xmpp: link the page was opened with sets the domain and username', async function () {
+                loadWith(actionHash('xmpp:Juliet@conversejs.org?register;preauth=t0k3n'));
+                await mock.initConverse(converse, ['chatBoxesInitialized'], settings, async function (_converse) {
+                    const { api } = _converse;
+                    vi.spyOn(api.account.form, 'get').mockResolvedValue(form([username, password], invites));
+                    const cbview = await u.waitUntil(() => api.controlbox.get());
+                    // It asks first, before connecting to the link's server.
+                    const modal = await u.waitUntil(() => document.querySelector('converse-confirm-modal'));
+                    await u.waitUntil(() => modal.textContent.includes('conversejs.org'));
+                    expect(cbview.querySelector('converse-registration-form')).toBe(null);
+                    modal.querySelector('button[type=submit]').click();
+                    const view = await u.waitUntil(() => cbview.querySelector('converse-registration-form'));
+                    const input = await u.waitUntil(() => view.querySelector('input[name=username]'));
+                    expect(view.domain).toBe('conversejs.org');
+                    expect(input.value).toBe('juliet');
+                    expect(input.readOnly).toBe(true);
+                    expect(view.querySelector('.invite-code').value).toBe('t0k3n');
+                    expect(location.hash).toBe('');
+
+                    // A whole address names the same provider.
+                    await view.fetchRegistrationForm('romeo@ConverseJS.org');
+                    expect(view.domain).toBe('conversejs.org');
+                    expect(view.invite.token).toBe('t0k3n');
+
+                    // The invite isn't for another provider.
+                    view.fetchRegistrationForm('capulet.lit');
+                    await u.waitUntil(() => view.querySelector('.invite-code')?.value === '');
+                    expect(view.querySelector('#converse-invite-code-help')).not.toBe(null);
+                    expect(view.querySelector('input[name=username]').readOnly).toBe(false);
+                })();
+            });
+
+            it(
+                "never overrides registration_domain with a link's",
+                mock.initConverse(
+                    converse,
+                    ['chatBoxesInitialized'],
+                    { ...settings, registration_domain: 'conversejs.org' },
+                    async function (_converse) {
+                        const { view, get } = await follow(
+                            _converse,
+                            actionHash('xmpp:capulet.lit?register;preauth=t0k3n'),
+                        );
+                        const input = await u.waitUntil(() => view.querySelector('.invite-code'));
+                        expect(view.querySelector('.alert').textContent).toContain('This invite is for capulet.lit');
+                        expect(input.value).toBe('');
+                        expect(get.mock.calls.map(([options]) => options.domain)).toEqual(['conversejs.org']);
+                    },
+                ),
+            );
+
+            it(
+                "no longer fixes the username once the invite's own code is refused",
+                mock.initConverse(converse, ['chatBoxesInitialized'], settings, async function (_converse) {
+                    const { api } = _converse;
+                    vi.spyOn(api, 'confirm').mockResolvedValue(true);
+                    const { view } = await follow(
+                        _converse,
+                        actionHash('xmpp:juliet@conversejs.org?register;preauth=t0k3n'),
+                    );
+                    const input = await u.waitUntil(() => view.querySelector('input[name=username]'));
+                    expect(input.readOnly).toBe(true);
+
+                    vi.spyOn(api.account.form, 'submit').mockRejectedValue(refused);
+                    view.querySelector('input[name=password]').value = 'secret';
+                    view.querySelector('input[type=submit]').click();
+                    await u.waitUntil(() => view.querySelector('.invalid-feedback'));
+                    expect(input.readOnly).toBe(false);
+                    expect(input.value).toBe('juliet');
+                }),
+            );
+
+            it(
+                'fetches the form again with the code if the server withholds its fields',
+                mock.initConverse(
+                    converse,
+                    ['chatBoxesInitialized'],
+                    { ...settings, registration_domain: 'conversejs.org' },
+                    async function (_converse) {
+                        const { api } = _converse;
+                        const withheld = { ...form([], invites), id: 'withheld' };
+                        const close = vi.spyOn(api.account.form, 'close');
+                        const get = vi.spyOn(api.account.form, 'get').mockImplementation(async ({ token }) => {
+                            if (token === 'wrong') throw refused;
+                            return token ? form([username, password], invites) : withheld;
+                        });
+                        const cbview = await u.waitUntil(() => api.controlbox.get());
+                        location.hash = '#converse/register?token=wrong';
+                        await u.waitUntil(() => cbview.querySelector('.invalid-feedback'));
+
+                        cbview.querySelector('.invite-code').value = 't0k3n';
+                        cbview.querySelector('input[type=submit]').click();
+                        await u.waitUntil(() => cbview.querySelector('input[name=username]'));
+                        expect(get.mock.lastCall[0].token).toBe('t0k3n');
+                        expect(close).toHaveBeenLastCalledWith('withheld');
+                    },
+                ),
+            );
+
+            it(
+                'opens a closed control box',
+                mock.initConverse(
+                    converse,
+                    ['chatBoxesInitialized'],
+                    { ...settings, view_mode: 'overlayed', show_controlbox_by_default: false },
+                    async function (_converse) {
+                        const { api } = _converse;
+                        vi.spyOn(api.account.form, 'get').mockResolvedValue(form([username, password], invites));
+                        expect(document.querySelector('converse-controlbox')).toBe(null);
+                        location.hash = '#converse/register?token=t0k3n';
+                        await u.waitUntil(() => document.querySelector('converse-registration-form'));
+                    },
+                ),
+            );
+
+            it('is refused if the page load logs the user in', async function () {
+                loadWith('#converse/register?token=t0k3n');
+                const login = { auto_login: true, jid: 'romeo@montague.lit/orchard', password: 'secret' };
+                await mock.initConverse(converse, [], { ...settings, ...login }, async function (_converse) {
+                    const { api, state } = _converse;
+                    await u.waitUntil(() => api.toast.get('registration-invite'));
+                    expect(state.chatboxes.get('controlbox').get('active-form')).not.toBe('register');
+                    api.toast.remove('registration-invite');
+                })();
+            });
+
+            it(
+                'keeps the form of a link followed while an earlier one is being submitted',
+                mock.initConverse(
+                    converse,
+                    ['chatBoxesInitialized'],
+                    { ...settings, registration_domain: 'conversejs.org' },
+                    async function (_converse) {
+                        const { api } = _converse;
+                        const { view, get } = await follow(_converse, '#converse/register?token=first');
+                        await u.waitUntil(() => view.querySelector('.invite-code'));
+                        let fail;
+                        vi.spyOn(api.account.form, 'submit').mockReturnValue(
+                            new Promise((_, reject) => (fail = reject)),
+                        );
+                        const submitted = view.submitRegistrationForm(view.querySelector('form'));
+
+                        get.mockResolvedValue({ ...form([username, password], invites), id: 'f2' });
+                        location.hash = '#converse/register?token=second';
+                        await u.waitUntil(() => view.form?.id === 'f2');
+                        fail(new errors.RegistrationError('timeout', 'no answer'));
+                        await submitted;
+                        expect(view.form?.id).toBe('f2');
+                        expect(view.querySelector('.alert')).toBe(null);
+                    },
+                ),
+            );
+
+            it(
+                "doesn't open the form if registration is turned off",
+                mock.initConverse(
+                    converse,
+                    ['chatBoxesInitialized'],
+                    { ...settings, allow_registration: false },
+                    async function (_converse) {
+                        const { api } = _converse;
+                        const cbview = await u.waitUntil(() => api.controlbox.get());
+                        location.hash = '#converse/register?token=t0k3n';
+                        await u.waitUntil(() => api.toast.get('registration-invite'));
+                        expect(cbview.querySelector('converse-registration-form')).toBe(null);
+                        expect(location.hash).toBe('');
+                    },
+                ),
+            );
+        });
     });
 });

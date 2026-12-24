@@ -101,7 +101,7 @@ Converse implements a wide range of XMPP Extensions (XEPs), making it one of the
 
 <details>
 <!-- xeps:start -->
-<summary><strong>View all 76 supported XEPs and 5 RFCs</strong></summary>
+<summary><strong>View all 77 supported XEPs and 5 RFCs</strong></summary>
 
 | Spec | Name | Status | Since | Notes |
 | --- | --- | --- | --- | --- |
@@ -126,7 +126,7 @@ Converse implements a wide range of XMPP Extensions (XEPs), making it one of the
 | [XEP-0122](https://xmpp.org/extensions/xep-0122.html) | Data Forms Validation | Partial |  | basic string field sub-type usage |
 | [XEP-0124](https://xmpp.org/extensions/xep-0124.html) | Bidirectional-streams Over Synchronous HTTP (BOSH) | Complete |  |  |
 | [XEP-0144](https://xmpp.org/extensions/xep-0144.html) | Roster Item Exchange | Complete |  |  |
-| [XEP-0147](https://xmpp.org/extensions/xep-0147.html) | XMPP URI Scheme Query Components | Partial |  | Clicking an xmpp: URI dispatches the feasible query actions: message, join, roster (add a contact), subscribe/unsubscribe and remove. vCard, ad-hoc command, disco, register and file-transfer query types are not handled. Converse can also be registered as the browser's handler for the xmpp: URI scheme, so that links clicked outside Converse are dispatched the same way. |
+| [XEP-0147](https://xmpp.org/extensions/xep-0147.html) | XMPP URI Scheme Query Components | Partial |  | Clicking an xmpp: URI dispatches the feasible query actions: message, join, roster (add a contact), subscribe/unsubscribe and remove. vCard, ad-hoc command, disco and file-transfer query types are not handled. The register action is handled only for an invite (XEP-0445), before logging in. Converse can also be registered as the browser's handler for the xmpp: URI scheme, so that links clicked outside Converse are dispatched the same way. |
 | [XEP-0153](https://xmpp.org/extensions/xep-0153.html) | vCard-Based Avatars | Complete | 11.0.0 |  |
 | [XEP-0156](https://xmpp.org/extensions/xep-0156.html) | Discovering Alternative XMPP Connection Methods | Complete | 6.0.0 |  |
 | [XEP-0163](https://xmpp.org/extensions/xep-0163.html) | Personal Eventing Protocol | Complete |  |  |
@@ -182,6 +182,7 @@ Converse implements a wide range of XMPP Extensions (XEPs), making it one of the
 | [XEP-0433](https://xmpp.org/extensions/xep-0433.html) | Extended Channel Search | Partial | 15.0.0 | Keyword search for XEP-0045 groupchats, used to suggest groupchats when joining one. The search form is not requested from the service, the "all" field (full listing) is not used, and MIX channels are not searched for. Falls back to the pre-standard protocol of search.jabber.network when a service doesn't support XEP-0433. |
 | [XEP-0437](https://xmpp.org/extensions/xep-0437.html) | Room Activity Indicators | Complete | 8.0.0 |  |
 | [XEP-0444](https://xmpp.org/extensions/xep-0444.html) | Message Reactions | Complete | 13.0.0 |  |
+| [XEP-0445](https://xmpp.org/extensions/xep-0445.html) | Pre-Authenticated In-Band Registration | Partial | 15.0.0 | Contact invitations that also allow registering (ibr=y) are not handled as such. |
 | [XEP-0454](https://xmpp.org/extensions/xep-0454.html) | OMEMO Media sharing | Complete | 8.0.0 |  |
 | [XEP-0461](https://xmpp.org/extensions/xep-0461.html) | Message Replies | Complete |  |  |
 | [XEP-0469](https://xmpp.org/extensions/xep-0469.html) | Bookmark Pinning | Complete | 15.0.0 | Pinned groupchats are shown at the top of the list of open groupchats. Pinned bookmarks of groupchats that aren't open aren't shown. |

@@ -117,6 +117,8 @@ export async function startServer({
         accounts,
         received,
         stop: () => new Promise((resolve) => wss.close(resolve)),
+        /** Closes every open stream in the exact form Strophe looks for, and leaves the socket to the client. */
+        closeStreams: () => wss.clients.forEach((ws) => ws.send(`<close xmlns="${FRAMING}" />`)),
         /** Ends every open stream, as a server or network that drops them. */
         drop: () => wss.clients.forEach((ws) => ws.terminate()),
     };

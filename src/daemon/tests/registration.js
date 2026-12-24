@@ -116,6 +116,30 @@ describe('api.account.form', () => {
         await expect(getForm({ token: 't0k3n' })).rejects.toMatchObject({ condition: 'invalid-token' });
     });
 
+    it('presents an invite token on submitting, once, and keeps the form open if the server refuses it', async () => {
+        await serve({ tokens: ['t0k3n'], invite_only: true });
+        server.accounts.set('romeo', 'taken');
+        const form = await getForm();
+        expect(form.invites).toBe(true);
+
+        const submit = (username, token) => api.account.form.submit(form.id, { username, password: 'x' }, { token });
+        await expect(submit('romeo')).rejects.toMatchObject({ condition: 'not-allowed' });
+        await expect(submit('romeo', 'wrong')).rejects.toMatchObject({
+            condition: 'invalid-token',
+            text: 'The token provided is either invalid or expired.',
+        });
+        await expect(submit('romeo', 't0k3n')).rejects.toMatchObject({ condition: 'conflict' });
+        expect(await submit('juliet', 't0k3n')).toEqual({ jid: 'juliet@montague.lit' });
+        expect(server.received.filter((x) => x.includes('token="t0k3n"'))).toHaveLength(1);
+    });
+
+    it("says when a server doesn't announce that it takes invite tokens", async () => {
+        await serve();
+        const form = await getForm();
+        expect(form.invites).toBe(false);
+        api.account.form.close(form.id);
+    });
+
     it('closes a form without registering', async () => {
         await serve();
         const form = await getForm();
@@ -130,6 +154,16 @@ describe('api.account.form', () => {
         await serve();
         const form = await getForm();
         server.drop();
+        await new Promise((resolve) => setTimeout(resolve, 100));
+        await expect(api.account.form.submit(form.id, { username: 'romeo', password: 'x' })).rejects.toMatchObject({
+            condition: 'closed',
+        });
+    });
+
+    it('fails a form whose stream the server closed', async () => {
+        await serve();
+        const form = await getForm();
+        server.closeStreams();
         await new Promise((resolve) => setTimeout(resolve, 100));
         await expect(api.account.form.submit(form.id, { username: 'romeo', password: 'x' })).rejects.toMatchObject({
             condition: 'closed',

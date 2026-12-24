@@ -121,15 +121,20 @@ export default {
              * for a username that's taken, the form stays open, to be
              * submitted again with other values.
              *
+             * With a token, it first presents it as an invite (XEP-0445). A
+             * refused token fails with `invalid-token`, and the form stays
+             * open. One that was accepted isn't presented again.
+             *
              * @method api.account.form.submit
              * @param {string} id - The form's id
              * @param {Record<string, string>} values - Including `username`
+             * @param {import('./types').RegistrationSubmitOptions} [options]
              * @returns {Promise<import('./types').RegistrationResult>}
              * @example
              * await api.account.form.submit(form.id, { username: 'romeo', password: 'secret', email: 'r@m.lit' });
              */
-            submit(id, values) {
-                return submitForm(id, values);
+            submit(id, values, options) {
+                return submitForm(id, values, options);
             },
 
             /**

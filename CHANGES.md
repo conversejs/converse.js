@@ -96,6 +96,7 @@
 - No password reset tab for logins without a password, such as anonymous
 - An open dialog no longer stays on screen after logging out
 - Logging out on a trusted device kept the chats open
+- The login form no longer disappears on a device that isn't trusted
 - With IndexedDB, all pending changes are written on page leave or logout
 - Clearing the cache could empty the roster on the next login
 - A contact request from a roster contact at "none" is no longer ignored

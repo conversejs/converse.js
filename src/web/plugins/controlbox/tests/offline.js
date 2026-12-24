@@ -51,8 +51,6 @@ describe('The Controlbox, while there is no connection', function () {
             view.close();
             await u.waitUntil(() => !document.querySelector('converse-controlbox'));
 
-            // As on a device that keeps its cache, which tests otherwise clear.
-            vi.spyOn(_converse.state.chatboxes, 'clearStore').mockResolvedValue(undefined);
             mock.dropConnection(_converse);
             // As Strophe reports it when its stored keys no longer match the server's.
             api.connection.get().connect_callback(Strophe.Status.AUTHFAIL, null, null);

@@ -383,6 +383,7 @@ export type MessageAttributes = EncryptionAttrs &
         spoiler_hint: string; //  The XEP-0382 spoiler hint
         stanza_id: string; // The XEP-0359 Stanza ID. Note: the key is actually `stanza_id ${by_jid}` and there can be multiple.
         correction_stanza_ids?: Record<string, string[]>; // The XEP-0359 Stanza IDs of the message's XEP-0308 corrections, keyed by the assigning JID
+        correction_msgids?: string[]; // The `id` attributes of the message's XEP-0308 corrections
         mam_gap?: { before?: string; start?: string } | null; // The history right before the message, back to start (or without limit), not yet fetched from the archive. Paged from before, by default the message's archive id
         subject: string; // The <subject> element value
         thread: string; // The <thread> element value
@@ -444,7 +445,7 @@ export type ChatBoxOrMUC = import('../plugins/chat/model.js').default | import('
 export type MessageEventData = {
     stanza: Element;
     attrs: MessageAttributes;
-    chatbox?: import('../plugins/chat/model.js').default | import('../plugins/headlines/feed.js').default; // Absent for a bodyless message to an unopened chat
+    chatbox?: import('../plugins/chat/model.js').default | import('../plugins/headlines/feed.js').default; // Absent for a bodyless message to an unopened chat, and a headline from someone we have another type of chat with
 };
 
 export type BaseMessageAttributes = ModelAttributes &

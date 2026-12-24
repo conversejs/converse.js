@@ -5,6 +5,55 @@ const { stx } = converse.env;
 
 describe('A ChatBox', function () {
     it(
+        'is created once when several messages that need it arrive together',
+        mock.initConverse(converse, ['rosterInitialized', 'chatBoxesInitialized'], {}, async (_converse) => {
+            await mock.waitForRoster(_converse, 'current', 2);
+            const { api, state } = _converse;
+            const jid = mock.cur_names[0].replace(/ /g, '.').toLowerCase() + '@montague.lit';
+            const other_jid = mock.cur_names[1].replace(/ /g, '.').toLowerCase() + '@montague.lit';
+            const [chat, chats] = await Promise.all([
+                api.chats.get(jid, {}, true),
+                api.chats.get([other_jid, jid], { hidden: true }, true),
+            ]);
+            expect(chat).toBe(state.chatboxes.get(jid));
+            expect(chats[1]).toBe(chat);
+            expect(chats.map((c) => c.get('jid'))).toEqual([other_jid, jid]);
+
+            // Also when it was created since the caller looked, and by its full JID
+            const attrs = { id: `${jid}/home`, jid: `${jid}/home` };
+            expect(await api.chatboxes.create(attrs.jid, attrs, _converse.exports.ChatBox)).toBe(chat);
+            expect([chat.id, chat.get('jid')]).toEqual([jid, jid]);
+        }),
+    );
+
+    it(
+        'is given to those that ask for it in the order they asked',
+        mock.initConverse(converse, ['rosterInitialized', 'chatBoxesInitialized'], {}, async (_converse) => {
+            await mock.waitForRoster(_converse, 'current', 1);
+            const jid = mock.cur_names[0].replace(/ /g, '.').toLowerCase() + '@montague.lit';
+            const order = [];
+            await Promise.all([1, 2, 3].map((n) => _converse.api.chats.get(jid, {}, true).then(() => order.push(n))));
+            expect(order).toEqual([1, 2, 3]);
+        }),
+    );
+
+    it(
+        'can be created after a session ended while it was being created',
+        mock.initConverse(converse, ['rosterInitialized', 'chatBoxesInitialized'], {}, async (_converse) => {
+            await mock.waitForRoster(_converse, 'current', 1);
+            const { api } = _converse;
+            const jid = mock.cur_names[0].replace(/ /g, '.').toLowerCase() + '@montague.lit';
+            const contact = await api.contacts.get(jid);
+            const get = vi.spyOn(api.contacts, 'get').mockResolvedValue(contact);
+            get.mockReturnValueOnce(new Promise(() => {}));
+            api.chats.get(jid, {}, true);
+            await vi.waitFor(() => expect(get).toHaveBeenCalled());
+            await api.trigger('clearSession', 'anonymous-reset', { synchronous: true });
+            expect((await api.chats.get(jid, {}, true)).get('jid')).toBe(jid);
+        }),
+    );
+
+    it(
         'keeps receiving messages after an own message stanza without a "to" attribute',
         // Regression test for https://github.com/conversejs/converse.js/issues/1237
         // An OMEMO sent-carbon from another own device arrives without a 'to'

@@ -182,19 +182,33 @@ class BaseMessage extends ModelWithVCard(ModelWithContact(ColorAwareModel(Messag
     }
 
     /**
-     * Given the attributes of a XEP-0308 correction of this message, returns the
-     * stanza-ids of this message's corrections, including those of the given one.
-     * @param {import('./types').MessageAttributes} attrs - The correction's attributes
-     * @returns {Record<string, string[]>} The correction stanza-ids keyed by the assigning JID
+     * Whether what arrived is the version of this message that it now has,
+     * rather than an older one (XEP-0308), which isn't news.
+     * @param {Record<string, any>} attrs - The attributes of the version that arrived
+     * @returns {boolean}
      */
-    getCorrectionStanzaIDs(attrs) {
+    isCurrentVersion(attrs) {
+        return this.get('edited') === attrs.edited;
+    }
+
+    /**
+     * Given the attributes of a XEP-0308 correction of this message, returns the
+     * attributes by which this message's corrections are recognised when they're
+     * received again, including the given one.
+     * @param {Record<string, any>} attrs - The correction's attributes
+     * @returns {{ correction_msgids: string[], correction_stanza_ids: Record<string, string[]> }}
+     */
+    getCorrectionIDs(attrs) {
+        const correction_msgids = [...(this.get('correction_msgids') ?? [])];
+        if (attrs.msgid && !correction_msgids.includes(attrs.msgid)) correction_msgids.push(attrs.msgid);
+
         const correction_stanza_ids = { ...this.get('correction_stanza_ids') };
         for (const [by_jid, id] of Object.entries(getStanzaIDsByJID(attrs))) {
             if (this.getStanzaIDs(by_jid).includes(id)) continue;
 
             correction_stanza_ids[by_jid] = [...(correction_stanza_ids[by_jid] ?? []), id];
         }
-        return correction_stanza_ids;
+        return { correction_msgids, correction_stanza_ids };
     }
 
     /**

@@ -29,6 +29,9 @@ async function clearStorage(storage) {
  * @param {import('../../shared/types').ClearSessionReason} [reason]
  */
 export async function onClearSession(reason) {
+    // One that waits for something of the session may never finish.
+    creating.clear();
+
     const { chatboxes } = _converse.state;
     const isChat = /** @param {ChatBox} c */ (c) => c.get('type') !== constants.CONTROLBOX_TYPE;
 
@@ -69,16 +72,49 @@ export async function onClearSession(reason) {
 }
 
 /**
+ * The chats that are being created, by JID.
+ * @type {Map<string, Promise<ChatBox|null>>}
+ */
+const creating = new Map();
+
+/**
+ * Creates a chat, unless there's one already, or one on its way: a chat's
+ * first messages can arrive together, and each asks for it. With a chat of
+ * its own for each, only one would be kept, and the others' messages lost.
  * @param {string} jid
  * @param {Record<string, any>} attrs
  * @param {new (attrs: object, options: object) => ChatBox} Model
+ * @returns {Promise<ChatBox|null>} Null if it can't be created, or the JID has a chat of another type
  */
 export async function createChatBox(jid, attrs, Model) {
     jid = Strophe.getBareJidFromJid(jid.toLowerCase());
-    Object.assign(attrs, { 'jid': jid, 'id': jid });
+    // Looked up in the same tick as a creation is recorded, so that none can finish in between.
+    const existing = _converse.state.chatboxes.get(jid) ?? creating.get(jid);
+    if (existing) {
+        const chatbox = await existing;
+        if (!(chatbox instanceof Model)) return null;
+
+        if (Object.keys(attrs).length) chatbox.save({ ...attrs, jid, id: jid });
+        return chatbox;
+    }
+    const creation = initChatBox(jid, attrs, Model).finally(() => {
+        if (creating.get(jid) === creation) creating.delete(jid);
+    });
+    creating.set(jid, creation);
+    // Awaited here, so that the first to ask for the chat is also the first to get it.
+    return await creation;
+}
+
+/**
+ * @param {string} jid - A bare JID
+ * @param {Record<string, any>} attrs
+ * @param {new (attrs: object, options: object) => ChatBox} Model
+ * @returns {Promise<ChatBox|null>}
+ */
+async function initChatBox(jid, attrs, Model) {
     let chatbox;
     try {
-        chatbox = new Model(attrs, { 'collection': _converse.state.chatboxes });
+        chatbox = new Model({ ...attrs, jid, id: jid }, { 'collection': _converse.state.chatboxes });
     } catch (e) {
         log.error(e);
         return null;

@@ -29,8 +29,9 @@ export function createEvents({ mode }) {
 
     // This is a hook, so the message it's given must be returned for the next
     // listener in the chain.
-    api.listen.on('afterMessageCreated', (chatbox, message) => {
-        publish(chatbox, message);
+    api.listen.on('afterMessageCreated', (chatbox, message, attrs) => {
+        // An older version of a corrected message changes nothing of what was published.
+        if (message.isCurrentVersion(attrs)) publish(chatbox, message);
         return message;
     });
     // What we send doesn't pass through afterMessageCreated, so it's published from here.

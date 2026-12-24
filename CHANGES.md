@@ -124,6 +124,7 @@
 - A daemon that lost a simultaneous start no longer takes over later
 - A daemon refused by a members-only groupchat says why, not that it timed out
 - The daemon no longer reports a retraction that a groupchat refused as done
+- The first messages of a new chat are no longer lost when they arrive together
 - `api.rooms.get` creates groupchats with the chatboxes registry's MUC class
 - `auto_configure` refuses room settings the server lacks, rather than drop them
 - Five documented configuration defaults, such as `theme`, are corrected

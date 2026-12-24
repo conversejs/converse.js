@@ -204,7 +204,7 @@ export async function openChatRoom(jid, settings) {
     settings.type = CHATROOMS_TYPE;
     settings.id = jid;
     const chatbox = await api.rooms.get(jid, settings, true);
-    chatbox.maybeShow(true);
+    chatbox?.maybeShow(true);
     return chatbox;
 }
 

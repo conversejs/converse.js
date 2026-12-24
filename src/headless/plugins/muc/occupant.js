@@ -123,10 +123,12 @@ class MUCOccupant extends ModelWithVCard(ModelWithMessages(ColorAwareModel(Model
              * retractions that arrived before the original message).
              * @event _converse#afterMessageCreated
              * @param {MUCOccupant} context - The occupant the message belongs to.
-             * @param {MUCMessage} data - The newly created message model.
+             * @param {MUCMessage} data - The message model, newly created unless what arrived
+             *  was another version (XEP-0308) of a message we had.
+             * @param {MessageAttributes} attrs - The attributes of the version that arrived.
              */
-            if (msg) await api.hook('afterMessageCreated', this, msg);
-            this.handleUnreadMessage(msg);
+            if (msg) await api.hook('afterMessageCreated', this, msg, attrs);
+            if (msg?.isCurrentVersion(attrs)) this.handleUnreadMessage(msg);
         }
     }
 

@@ -2305,12 +2305,10 @@ class MUC extends ModelWithVCard(ModelWithMessages(ColorAwareModel(ChatBoxBase))
                 ...(attrs.body !== undefined && !message.get('edited') ? { body: attrs.body } : {}),
             };
         } else if (this.isOwnMessage(attrs) && attrs.replace_id === message.get('msgid')) {
-            // The room reflected our correction of this message. The message keeps
-            // its original stanza-id and gains that of the correction. Sending the
+            // The room reflected our correction of this message. Sending the
             // correction cleared `received`, which its reflection sets again.
             return {
                 ...new_attrs,
-                correction_stanza_ids: message.getCorrectionStanzaIDs(attrs),
                 ...(confirms(true) ? { received: new Date().toISOString() } : {}),
             };
         }
@@ -2784,11 +2782,13 @@ class MUC extends ModelWithVCard(ModelWithMessages(ColorAwareModel(ChatBoxBase))
              * retractions that arrived before the original message).
              * @event _converse#afterMessageCreated
              * @param {MUC} context - The MUC chatroom the message belongs to.
-             * @param {MUCMessage} data - The newly created message model.
+             * @param {MUCMessage} data - The message model, newly created unless what arrived
+             *  was another version (XEP-0308) of a message we had.
+             * @param {MessageAttributes} attrs - The attributes of the version that arrived.
              */
-            if (msg) await api.hook('afterMessageCreated', this, msg);
+            if (msg) await api.hook('afterMessageCreated', this, msg, attrs);
             this.removeNotification(attrs.nick, ['composing', 'paused']);
-            this.handleUnreadMessage(msg);
+            if (msg?.isCurrentVersion(attrs)) this.handleUnreadMessage(msg);
         }
     }
 

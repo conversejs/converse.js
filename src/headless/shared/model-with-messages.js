@@ -40,6 +40,22 @@ function isFromSameSender(message, attrs) {
 }
 
 /**
+ * Whether the attributes of an incoming message are those of a version of a
+ * corrected message (XEP-0308) which we already have: its original, or one of
+ * its corrections. That's for a server that sends a version again without the
+ * stanza-id that would tell, such as in the history of a room that's rejoined.
+ * @param {import('./message').default} message
+ * @param {Record<string, any>} attrs - Attributes representing a received message
+ * @returns {boolean}
+ */
+function isKnownVersion(message, { msgid, replace_id, body, ...attrs }) {
+    if (!msgid || !message.get('edited') || !isFromSameSender(message, attrs)) return false;
+    if (replace_id) return !!message.get('correction_msgids')?.includes(msgid);
+
+    return message.get('msgid') === msgid && Object.values(message.get('older_versions') ?? {}).includes(body);
+}
+
+/**
  * Whether a message, or its retraction, waits for a session to be sent.
  * @param {Record<string, any>} attrs - The attributes of a message
  * @returns {boolean}
@@ -253,6 +269,8 @@ export default function ModelWithMessages(BaseModel) {
                     ...(attrs.is_archived && attrs.time && !attrs.replace_id && { time: attrs.time }),
                 };
             }
+            // A correction we have may have been without the stanza-id that this copy of it has.
+            if (attrs.replace_id) Object.assign(new_attrs, message.getCorrectionIDs(attrs));
 
             /**
              * *Hook* which allows plugins to update the attributes that will be
@@ -311,6 +329,7 @@ export default function ModelWithMessages(BaseModel) {
             const message = this.getCorrectedMessage(attrs);
             if (!message) {
                 attrs['older_versions'] = {};
+                if (attrs.msgid) attrs['correction_msgids'] = [attrs.msgid];
                 return await this.createMessage(attrs);
             }
 
@@ -318,7 +337,7 @@ export default function ModelWithMessages(BaseModel) {
                 // We've already applied this correction
                 return message;
             }
-            const correction_stanza_ids = message.getCorrectionStanzaIDs(attrs);
+            const correction_ids = message.getCorrectionIDs(attrs);
             // A correction's stanza-ids are properties of the correction stanza
             // (XEP-0308 Business Rules), so they mustn't overwrite those of the message.
             // The passed in attrs may be used elsewhere (e.g. by MAM), so they're copied.
@@ -326,10 +345,13 @@ export default function ModelWithMessages(BaseModel) {
             Object.keys(getStanzaIDsByJID(attrs)).forEach((by_jid) => delete attrs[`stanza_id ${by_jid}`]);
 
             const older_versions = message.get('older_versions') || {};
-            if (attrs.time < message.get('time') && message.get('edited')) {
-                // This is an older message which has been corrected afterwards
+            // A live correction is always the latest. Its time is ours, while that of a delayed one is
+            // the server's, so one sent within the difference between the clocks can be misplaced.
+            const edited = message.get('edited');
+            if (edited && attrs.is_delayed && attrs.time < edited) {
+                // This is an older version, which has been corrected afterwards
                 older_versions[attrs.time] = attrs['message'];
-                message.save({ older_versions, correction_stanza_ids });
+                message.save({ older_versions, ...correction_ids });
             } else {
                 // This is a correction of an earlier message we already received
                 if (Object.keys(older_versions).length) {
@@ -337,7 +359,7 @@ export default function ModelWithMessages(BaseModel) {
                 } else {
                     older_versions[message.get('time')] = message.getMessageText();
                 }
-                attrs = Object.assign(attrs, { older_versions, correction_stanza_ids });
+                attrs = Object.assign(attrs, { older_versions, ...correction_ids });
                 delete attrs['msgid']; // We want to keep the msgid of the original message
                 delete attrs['id']; // Delete id, otherwise a new cache entry gets created
                 attrs['time'] = message.get('time');
@@ -583,8 +605,13 @@ export default function ModelWithMessages(BaseModel) {
                 // Tests `authenticated` because `connected` is already true before SASL and
                 // resource binding, when the server won't accept a message. The session can
                 // also be lost during the build, and api.send then refuses the stanza.
-                if (!api.connection.authenticated() || !api.send(await this.createMessageStanza(message))) {
+                const stanza = api.connection.authenticated() && (await this.createMessageStanza(message));
+                if (!stanza || !api.send(stanza)) {
                     throw new errors.CodedError('not-connected', 'Message not sent, there is no connection');
+                }
+                if (message.get('edited')) {
+                    const msgid = (stanza.tree?.() ?? stanza).getAttribute('id');
+                    message.save(message.getCorrectionIDs({ msgid }));
                 }
             } catch (e) {
                 const { code, iq, can_send_unencrypted } =
@@ -1180,7 +1207,8 @@ export default function ModelWithMessages(BaseModel) {
                 /** @param {BaseMessage} m */
                 (m) =>
                     queries.find((q) => Object.keys(q).every((k) => m.get(k) === q[k])) ||
-                    this.isCorrectionOf(attrs, m),
+                    this.isCorrectionOf(attrs, m) ||
+                    isKnownVersion(m, attrs),
             );
         }
 

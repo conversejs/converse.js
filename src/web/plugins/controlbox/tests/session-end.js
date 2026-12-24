@@ -23,11 +23,11 @@ async function logIn(_converse, trusted) {
     await u.waitUntil(() => document.querySelector('converse-controlbox converse-user-profile'));
 }
 
-/** The keys of what is stored of the chats and their messages. */
-async function getStoredChats(_converse) {
+/** The keys of what is stored of the chats, their messages and the account. */
+async function getStoredSession(_converse) {
     const { storage } = _converse;
     const keys = await Promise.all([storage.session, storage.persistent].map((s) => s?.keys() ?? []));
-    return keys.flat().filter((k) => /converse\.(chatboxes|messages)-/.test(k));
+    return keys.flat().filter((k) => /converse\.(chatboxes|messages|bosh-session)-/.test(k));
 }
 
 // Tests always clear the cache, so these differ in where it's stored.
@@ -64,11 +64,13 @@ const devices = [
                     expect(feedback.textContent).toContain('Your XMPP address and/or password is incorrect');
 
                     await logIn(_converse, trusted);
+                    await api.user.logout();
+                    expect(await getStoredSession(_converse)).toEqual([]);
                 }),
             );
 
             it(
-                `is shown after logging out on ${device}, with nothing left of the chats`,
+                `is shown after logging out on ${device}, with nothing left of the session`,
                 mock.initConverse(converse, ['chatBoxesInitialized'], settings, async function (_converse) {
                     const { api, state } = _converse;
                     await logIn(_converse, trusted);
@@ -77,12 +79,12 @@ const devices = [
                     const jid = mock.cur_names[0].replace(/ /g, '.').toLowerCase() + '@montague.lit';
                     const chat = await api.chats.open(jid);
                     await chat.sendMessage({ body: 'hello' });
-                    expect((await getStoredChats(_converse)).join()).toContain(jid);
+                    expect((await getStoredSession(_converse)).join()).toContain(jid);
 
                     await api.user.logout();
                     await u.waitUntil(getForm);
                     expect(state.chatboxes.map((c) => c.get('id'))).toEqual(['controlbox']);
-                    expect(await getStoredChats(_converse)).toEqual([]);
+                    expect(await getStoredSession(_converse)).toEqual([]);
 
                     await logIn(_converse, trusted);
                     expect(state.chatboxes.map((c) => c.get('id'))).toEqual(['controlbox']);

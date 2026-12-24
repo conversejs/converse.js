@@ -1,8 +1,7 @@
 import { html } from 'lit';
 
 export default (o) =>
-    html`
-    <div class="mb-3">
+    html` <div class="mb-3">
         ${
             o.type !== 'hidden'
                 ? html`<label for="${o.id}" class="form-label"
@@ -11,20 +10,15 @@ export default (o) =>
                 : ''
         }
         <div class="input-group">
-                <input name="${o.name}"
-                       class="form-control"
-                       id="${o.id}"
-                       type="${o.type}"
-                       value="${o.value || ''}"
-                       ?readonly=${o.readonly}
-                       ?required=${o.required} />
-                ${
-                    o.domain
-                        ? html`<div class="input-group-append">
-                              <div class="input-group-text" title="${o.domain}">${o.domain}</div>
-                          </div>`
-                        : ''
-                }
-            </div>
+            <input
+                name="${o.name}"
+                class="form-control"
+                id="${o.id}"
+                type="${o.type}"
+                value="${o.value || ''}"
+                ?readonly=${o.readonly}
+                ?required=${o.required}
+            />
+            ${o.domain ? html`<span class="input-group-text" title="${o.domain}">${o.domain}</span>` : ''}
         </div>
     </div>`;

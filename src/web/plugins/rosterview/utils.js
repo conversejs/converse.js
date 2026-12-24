@@ -476,11 +476,15 @@ export async function getNamesAutoCompleteList(query) {
         log.error(`Invalid JSON returned"`);
         return [];
     }
-    return json.map((i) => ({
-        label: `${i.fullname} <${i.jid}>`,
-        value: `${i.fullname} <${i.jid}>`,
-        ...i, // Return rest of the JSON as well, could be useful to 3rd party plugin
-    }));
+    return json.map((i) => {
+        const fullname = i.fullname ?? i.name;
+        const text = fullname ? `${fullname} <${i.jid}>` : `${i.jid}`;
+        return {
+            label: text,
+            value: text,
+            ...i, // Return rest of the JSON as well, could be useful to 3rd party plugin
+        };
+    });
 }
 
 Object.assign(u, {

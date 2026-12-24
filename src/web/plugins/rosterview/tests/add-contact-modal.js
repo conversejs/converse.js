@@ -184,6 +184,36 @@ describe("The 'Add Contact' widget", function () {
     );
 
     it(
+        'integrates with xhr_user_search_url when results use name instead of fullname',
+        mock.initConverse(converse, [], { xhr_user_search_url: 'http://example.org/?' }, async function (_converse) {
+            await mock.waitForRoster(_converse, 'all', 0);
+
+            spyOn(window, 'fetch').and.callFake(() => {
+                const json = () => [
+                    { 'jid': 'marty@mcfly.net', 'name': 'Marty McFly' },
+                    { 'jid': 'doc@brown.com', 'name': 'Doc Brown' },
+                ];
+                return Promise.resolve({ json });
+            });
+
+            await mock.openControlBox(_converse);
+            const cbview = await u.waitUntil(() => _converse.api.controlbox.get());
+            cbview.querySelector('.add-contact').click();
+            const modal = _converse.api.modal.get('converse-add-contact-modal');
+            await u.waitUntil(() => u.isVisible(modal), 1000);
+
+            const input_el = modal.querySelector('input[name="jid"]');
+            input_el.value = 'marty';
+            input_el.dispatchEvent(new Event('input'));
+
+            await u.waitUntil(() => modal.querySelector('.suggestion-box li'), 1000);
+            expect(modal.querySelectorAll('.suggestion-box li').length).toBe(1);
+            const suggestion = modal.querySelector('.suggestion-box li');
+            expect(suggestion.textContent.trim()).toBe('Marty McFly <marty@mcfly.net>');
+        }),
+    );
+
+    it(
         'shows XMPP provider suggestions when typing a JID',
         mock.initConverse(
             converse,

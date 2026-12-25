@@ -30,6 +30,24 @@ export type MAMQueryResult = {
     error?: Error;
 };
 
+// A query for what a conversation's archive has that's newer than what's held locally
+export type CatchUp = {
+    options: FetchArchivedMessagesOptions;
+    answered?: boolean; // Whether the archive answered, once that's known
+    result?: Promise<MAMQueryResult | undefined>;
+};
+
+// A page of a conversation's history
+export type ArchivePage = {
+    messages: BaseMessage[]; // Oldest first
+    // Whether there may be older messages to page back to: false once the page
+    // reaches `since`, or the start of the history, or what couldn't be fetched.
+    more: boolean;
+    // Whether messages that belong in the page, or right before it, may be left
+    // out, since the archive couldn't be reached, or there is none.
+    missing: boolean;
+};
+
 // The options that can be passed in to the api.archive.page method
 export type ArchivePageOptions = {
     limit: number; // How many messages the page has, at most

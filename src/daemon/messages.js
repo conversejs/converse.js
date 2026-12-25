@@ -69,10 +69,12 @@ export function messageMethods({ routeSend, audit, queueDraft, mode, allow_unenc
 
             const room = await getRooms(jid);
             if (room) {
-                const messages = await readPage(room, { limit, before, since: since_ms });
+                const { messages, more, missing } = await readPage(room, { limit, before, since: since_ms });
                 return {
                     conversation: toRoomDTO(room),
                     messages: messages.map(toMessageDTO),
+                    more,
+                    missing,
                 };
             }
 
@@ -102,10 +104,12 @@ export function messageMethods({ routeSend, audit, queueDraft, mode, allow_unenc
                 await chat.initialized;
             }
 
-            const messages = await readPage(chat, { limit, before, since: since_ms });
+            const { messages, more, missing } = await readPage(chat, { limit, before, since: since_ms });
             return {
                 conversation: toConversationDTO(jid, contact),
                 messages: messages.map(toMessageDTO),
+                more,
+                missing,
             };
         },
 

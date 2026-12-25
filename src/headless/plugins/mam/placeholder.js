@@ -15,6 +15,10 @@ export default class MAMPlaceholderMessage extends Model {
         };
     }
 
+    /**
+     * @returns {Promise<import('./types').MAMQueryResult|undefined>} The archive's
+     *  answer, which has an `error` if the query failed. Undefined if no query was made.
+     */
     async fetchMissingMessages() {
         this.set('fetching', true);
         const options = {
@@ -27,8 +31,16 @@ export default class MAMPlaceholderMessage extends Model {
             },
         };
         const result = await u.mam.fetchArchivedMessages(this.collection.chatbox, options);
-        // A query that failed or wasn't made leaves the gap recorded, for the next try.
-        if (result && !result.error) this.gap_message?.save({ mam_gap: null });
+        // The gap is still there if the query failed or wasn't made, so keep the placeholder for
+        // the next try. Without a query, one that only stands for the history before the oldest
+        // message can go: that's asked for anyway, if there's an archive at all.
+        const is_between_messages = this.gap_message || this.get('start') !== undefined;
+        if (result?.error || (!result && is_between_messages)) {
+            this.set('fetching', false);
+            return result;
+        }
+        this.gap_message?.save({ mam_gap: null });
         this.destroy();
+        return result;
     }
 }

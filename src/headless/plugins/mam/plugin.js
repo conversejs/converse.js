@@ -56,6 +56,7 @@ converse.plugins.add('converse-mam', {
         api.listen.on(
             'enteredNewRoom',
             /** @param {import('../muc/muc').default} muc */ async (muc) => {
+                const { session } = _converse;
                 try {
                     if (muc.features.get('mam_enabled')) {
                         await fetchNewestMessages(muc);
@@ -69,7 +70,8 @@ converse.plugins.add('converse-mam', {
                     // History has settled (fetched, errored, or MAM unavailable).
                     // Always flip the flag so views can treat a message-less room
                     // as genuinely empty rather than waiting forever.
-                    muc.session.save({ mam_initialized: true });
+                    // Not once the session has ended, as its storage has been cleared.
+                    if (_converse.session === session) muc.session.save({ mam_initialized: true });
                 }
             },
         );

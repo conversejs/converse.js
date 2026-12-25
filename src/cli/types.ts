@@ -43,6 +43,8 @@ export type Options = {
     'dry-run'?: boolean; // Say what would change, and change nothing
     create?: boolean; // Create a room that a join finds missing, without asking
     'websocket-url'?: string; // The websocket URL to register an account through
+    output?: string; // The file to write an export to
+    force?: boolean; // Overwrite that file if it exists
     token?: string; // An invite token to register an account with (XEP-0445)
 };
 

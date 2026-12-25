@@ -109,6 +109,32 @@ anything as seen.
   `2026-10-23T09:00:00Z`, or since a duration ago, such as `30m`, `2h` or `7d`.
 - `--full`: don't truncate long bodies.
 
+### `export <contact|room>`
+
+Writes the whole history of a conversation as a Markdown document, oldest message
+first. Each message has its time, its sender and its full text, with replies,
+edits, reactions and retractions. Messages not held locally are fetched from the
+server's archive, which can take a while for a long history. Nothing is marked as
+seen.
+
+```sh
+converse export lobby@conference.example.org --output lobby.md
+```
+
+- `--since <time>`: only messages since then, given as for `read`.
+- `--output <file>`: write to this file instead of standard output. A file that
+  exists already is left alone, and the command fails.
+- `--force`: overwrite the `--output` file.
+
+If the archive can't be read in full, what could be read is still written. The
+document and standard error then say that it is incomplete, and the exit code
+is 13. A room without an archive always ends that way, since nothing says what it
+had before.
+
+What other people wrote is in block quotes, and Markdown in it is escaped, except
+for code, so that a message can't pass for a heading or another message. With
+`--json`, the messages are written one per line, as `read --json` prints them.
+
 ### `search <query>`
 
 Finds messages whose text has every word of the query, ignoring case and accents,
@@ -677,6 +703,7 @@ Scripts and agents can branch on these. A code never changes its meaning.
 | 8 | Not sent yet: the connection dropped during the send. It goes out once the daemon is connected again |
 | 9 | Not in the room: the daemon isn't in it, or the room said so, and nothing reached it |
 | 10 | The room or server refused: that takes rights we don't have there, such as a room's owner has |
+| 13 | Exported, but incomplete: the server's archive couldn't be read in full |
 
 ### Errors as JSON
 

@@ -18,7 +18,7 @@ export const MAX_BODY_LENGTH = 280;
 const INVISIBLE = /(?!\u200d)[\p{Cc}\p{Cf}]/gu;
 
 /** The same, but keeping the newlines and tabs that lay out text over several lines. */
-const INVISIBLE_IN_TEXT = /(?![\n\t\u200d])[\p{Cc}\p{Cf}]/gu;
+export const INVISIBLE_IN_TEXT = /(?![\n\t\u200d])[\p{Cc}\p{Cf}]/gu;
 
 /**
  * Text someone else chose, with its control and invisible characters shown
@@ -284,7 +284,7 @@ export function formatConversation(conversation, { now = new Date() } = {}) {
 /**
  * @param {Date} time
  */
-function formatTime(time) {
+export function formatTime(time) {
     return time.toISOString().replace(/\.\d{3}Z$/, 'Z');
 }
 

@@ -29,6 +29,7 @@ const EXIT_MEANINGS = {
     [EXIT.FORBIDDEN]: "the room or server refused: that takes rights we don't have there, such as a room's owner has",
     [EXIT.EXISTS]: 'the account exists already',
     [EXIT.NOT_REGISTERED]: "the server refused the registration, or wants what we can't give, such as a CAPTCHA",
+    [EXIT.INCOMPLETE]: "exported, but incomplete: the server's archive couldn't be read in full",
 };
 
 /** The exit codes any command can end with. */

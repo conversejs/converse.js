@@ -35,12 +35,44 @@ class ControlBoxView extends DragResizable(CustomElement) {
 
     connectedCallback() {
         super.connectedCallback();
+        this.sidebarObserver = new ResizeObserver(() => this.updateSidebarValue());
+        this.sidebarObserver.observe(this);
         this.viewportMediaQuery.addEventListener('change', this.renderOnViewportChange);
+    }
+
+    /** @param {import('lit').PropertyValues} changed */
+    updated(changed) {
+        super.updated(changed);
+        this.applySidebarWidth();
+        this.updateSidebarValue();
+    }
+
+    applySidebarWidth() {
+        const app = this.parentElement;
+        if (!app?.matches('converse-app-chat')) return;
+        const width = this.model?.get('sidebar_width');
+        app.classList.toggle('sidebar-resized', Boolean(width));
+        if (width) {
+            app.style.setProperty('--sidebar-size', width + '%');
+        } else {
+            app.style.removeProperty('--sidebar-size');
+        }
+    }
+
+    updateSidebarValue() {
+        const handle = this.querySelector('.sidebar-resizer');
+        if (handle && this.parentElement?.clientWidth) {
+            handle.setAttribute(
+                'aria-valuenow',
+                String(Math.round((100 * this.clientWidth) / this.parentElement.clientWidth)),
+            );
+        }
     }
 
     disconnectedCallback() {
         super.disconnectedCallback();
         _converse.state.chatboxviews.remove('controlbox', this);
+        this.sidebarObserver.disconnect();
         this.viewportMediaQuery.removeEventListener('change', this.renderOnViewportChange);
     }
 
@@ -49,6 +81,7 @@ class ControlBoxView extends DragResizable(CustomElement) {
         this.listenTo(_converse.state.connfeedback, 'change:connection_status', () => this.requestUpdate());
         api.waitUntil('initialized').then(() => this.requestUpdate());
         this.listenTo(this.model, 'change:session_end_reason', () => this.requestUpdate());
+        this.listenTo(this.model, 'change:sidebar_width', () => this.applySidebarWidth());
         this.listenTo(this.model, 'change:active-form', () => this.requestUpdate());
         this.listenTo(this.model, 'change:connected', () => this.requestUpdate());
         this.requestUpdate();

@@ -27,6 +27,7 @@
 
 ### Features
 
+- Resize the fullscreen chat sidebar by dragging its edge or using arrow keys
 - #194: Full support for XEP-0115 Entity Capabilities
 - #1247: Register Converse as the browser's handler for `xmpp:` links
 - #1509: Chat with a bare-host JID

@@ -135,6 +135,7 @@
 - Mentioning someone no longer picks another participant with a similar nickname
 - `/kick bob` and similar commands work when the nickname is `Bob`
 - `/ban` and similar commands accept a reason after a JID
+- Typing `(` or another regex metacharacter in the moderator tools' filter boxes no longer breaks the results list
 
 ### Other changes
 

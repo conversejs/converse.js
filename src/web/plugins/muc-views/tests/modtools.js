@@ -230,6 +230,47 @@ describe('The groupchat moderator tool', function () {
     );
 
     it(
+        'keeps the affiliation results rendered when the filter text is not valid regex syntax',
+        mock.initConverse(converse, [], {}, async function (_converse) {
+            const muc_jid = 'lounge@montague.lit';
+            const members = [
+                { 'jid': 'hag66@shakespeare.lit', 'nick': 'witch', 'affiliation': 'member' },
+                { 'jid': 'gower@shakespeare.lit', 'nick': 'gower', 'affiliation': 'member' },
+                { 'jid': 'wiccarocks@shakespeare.lit', 'nick': 'wiccan', 'affiliation': 'member' },
+                { 'jid': 'crone1@shakespeare.lit', 'nick': 'thirdwitch', 'affiliation': 'member' },
+                { 'jid': 'romeo@montague.lit', 'nick': 'romeo', 'affiliation': 'member' },
+                { 'jid': 'juliet@capulet.lit', 'nick': 'juliet', 'affiliation': 'member' },
+            ];
+            await mock.openAndEnterMUC(_converse, muc_jid, 'romeo', [], members);
+            const view = _converse.chatboxviews.get(muc_jid);
+            await u.waitUntil(() => view.model.occupants.length === 6, 1000);
+
+            // Clear so that we don't match older stanzas
+            _converse.api.connection.get().IQ_stanzas = [];
+            const modal = await openModtools(_converse, view);
+            const select = modal.querySelector('.select-affiliation');
+            select.value = 'member';
+            const button = modal.querySelector('.btn-primary[name="users_with_affiliation"]');
+            button.click();
+            await u.waitUntil(() => !modal.loading_users_with_affiliation);
+            await u.waitUntil(() => modal.querySelectorAll('.list-group--users > li').length === 6);
+
+            const filter = modal.querySelector('[name="filter"]');
+            expect(filter).not.toBe(null);
+
+            // A stray "(" is a typo magnet and would previously throw
+            // SyntaxError while rendering the list, freezing it.
+            filter.value = '(';
+            u.triggerEvent(filter, 'keyup', 'KeyboardEvent');
+            await u.waitUntil(() => modal.querySelectorAll('.list-group--users > li').length === 0, 1000);
+
+            filter.value = 'gower';
+            u.triggerEvent(filter, 'keyup', 'KeyboardEvent');
+            await u.waitUntil(() => modal.querySelectorAll('.list-group--users > li').length === 1, 1000);
+        }),
+    );
+
+    it(
         'allows you to filter role search results',
         mock.initConverse(converse, [], {}, async function (_converse) {
             const muc_jid = 'lounge@montague.lit';
@@ -337,6 +378,109 @@ describe('The groupchat moderator tool', function () {
             filter.value = 'crone';
             u.triggerEvent(filter, 'keyup', 'KeyboardEvent');
             await u.waitUntil(() => modal.querySelectorAll('.list-group--users > li').length === 1);
+        }),
+    );
+
+    it(
+        'keeps the role results rendered when the filter text is not valid regex syntax',
+        mock.initConverse(converse, [], {}, async function (_converse) {
+            const muc_jid = 'lounge@montague.lit';
+            await mock.openAndEnterMUC(_converse, muc_jid, 'romeo', []);
+            const view = _converse.chatboxviews.get(muc_jid);
+            _converse.api.connection.get()._dataRecv(
+                mock.createRequest(
+                    _converse,
+                    stx`<presence to="${_converse.jid}" from="${muc_jid}/nomorenicks" xmlns="jabber:client">
+                    <x xmlns="${Strophe.NS.MUC_USER}">
+                        <item affiliation="none" jid="nomorenicks@montague.lit" role="participant"/>
+                    </x>
+                </presence>`,
+                ),
+            );
+            _converse.api.connection.get()._dataRecv(
+                mock.createRequest(
+                    _converse,
+                    stx`<presence to="${_converse.jid}" from="${muc_jid}/newb" xmlns="jabber:client">
+                    <x xmlns="${Strophe.NS.MUC_USER}">
+                        <item affiliation="none" jid="newb@montague.lit" role="participant"/>
+                    </x>
+                </presence>`,
+                ),
+            );
+            _converse.api.connection.get()._dataRecv(
+                mock.createRequest(
+                    _converse,
+                    stx`<presence to="${_converse.jid}" from="${muc_jid}/some1" xmlns="jabber:client">
+                    <x xmlns="${Strophe.NS.MUC_USER}">
+                        <item affiliation="none" jid="some1@montague.lit" role="participant"/>
+                    </x>
+                </presence>`,
+                ),
+            );
+            _converse.api.connection.get()._dataRecv(
+                mock.createRequest(
+                    _converse,
+                    stx`<presence to="${_converse.jid}" from="${muc_jid}/oldhag" xmlns="jabber:client">
+                    <x xmlns="${Strophe.NS.MUC_USER}">
+                        <item affiliation="none" jid="oldhag@montague.lit" role="participant"/>
+                    </x>
+                </presence>`,
+                ),
+            );
+            _converse.api.connection.get()._dataRecv(
+                mock.createRequest(
+                    _converse,
+                    stx`<presence to="${_converse.jid}" from="${muc_jid}/crone" xmlns="jabber:client">
+                    <x xmlns="${Strophe.NS.MUC_USER}">
+                        <item affiliation="none" jid="crone@montague.lit" role="participant"/>
+                    </x>
+                </presence>`,
+                ),
+            );
+            _converse.api.connection.get()._dataRecv(
+                mock.createRequest(
+                    _converse,
+                    stx`<presence to="${_converse.jid}" from="${muc_jid}/tux" xmlns="jabber:client">
+                    <x xmlns="${Strophe.NS.MUC_USER}">
+                        <item affiliation="none" jid="tux@montague.lit" role="participant"/>
+                    </x>
+                </presence>`,
+                ),
+            );
+            await u.waitUntil(() => view.model.occupants.length === 7, 1000);
+
+            await mock.setComposerText(view, '/modtools');
+            await mock.pressComposerKey(view, 'Enter');
+
+            const modal = await u.waitUntil(() => _converse.api.modal.get('converse-modtools-modal'));
+            await u.waitUntil(() => u.isVisible(modal), 1000);
+
+            const tab = modal.querySelector('#roles-tab');
+            tab.click();
+
+            // Clear so that we don't match older stanzas
+            _converse.api.connection.get().IQ_stanzas = [];
+
+            const select = modal.querySelector('.select-role');
+            select.value = 'participant';
+
+            const button = modal.querySelector('.btn-primary[name="users_with_role"]');
+            button.click();
+            await u.waitUntil(() => !modal.loading_users_with_role);
+            await u.waitUntil(() => modal.querySelectorAll('.list-group--users > li').length === 6);
+
+            const filter = modal.querySelector('[name="filter"]');
+            expect(filter).not.toBe(null);
+
+            // A stray "(" would previously throw SyntaxError while rendering
+            // the list, freezing it.
+            filter.value = '(';
+            u.triggerEvent(filter, 'keyup', 'KeyboardEvent');
+            await u.waitUntil(() => modal.querySelectorAll('.list-group--users > li').length === 0, 1000);
+
+            filter.value = 'tux';
+            u.triggerEvent(filter, 'keyup', 'KeyboardEvent');
+            await u.waitUntil(() => modal.querySelectorAll('.list-group--users > li').length === 1, 1000);
         }),
     );
 

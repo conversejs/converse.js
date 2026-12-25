@@ -35,12 +35,23 @@ class ControlBoxView extends DragResizable(CustomElement) {
 
     connectedCallback() {
         super.connectedCallback();
+        this.sidebarObserver = new ResizeObserver(() => {
+            const handle = this.querySelector('.sidebar-resizer');
+            if (handle && this.parentElement?.clientWidth) {
+                handle.setAttribute(
+                    'aria-valuenow',
+                    String(Math.round((100 * this.clientWidth) / this.parentElement.clientWidth)),
+                );
+            }
+        });
+        this.sidebarObserver.observe(this);
         this.viewportMediaQuery.addEventListener('change', this.renderOnViewportChange);
     }
 
     disconnectedCallback() {
         super.disconnectedCallback();
         _converse.state.chatboxviews.remove('controlbox', this);
+        this.sidebarObserver.disconnect();
         this.viewportMediaQuery.removeEventListener('change', this.renderOnViewportChange);
     }
 

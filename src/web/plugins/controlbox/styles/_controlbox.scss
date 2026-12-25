@@ -292,6 +292,36 @@
     }
 }
 
+@include media-breakpoint-up(md) {
+    .conversejs converse-app-chat.converse-fullscreen {
+        .sidebar-resizer {
+            position: absolute;
+            inset-block: 0;
+            inset-inline-end: 0;
+            width: 0.5rem;
+            cursor: col-resize;
+            touch-action: none;
+            user-select: none;
+
+            &:hover,
+            &:focus-visible {
+                background: var(--controlbox-color);
+            }
+        }
+
+        &.sidebar-resized:not(.converse-singleton) {
+            #controlbox:not(.logged-out),
+            #controlbox:not(.logged-out) .box-flyout {
+                width: var(--sidebar-size);
+            }
+            .chatbox:not(#controlbox),
+            .chatbox:not(#controlbox) .box-flyout {
+                width: calc(100% - var(--sidebar-size));
+            }
+        }
+    }
+}
+
 @include media-breakpoint-down(md) {
     .conversejs {
         &.converse-fullscreen,

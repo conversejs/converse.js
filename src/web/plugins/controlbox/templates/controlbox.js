@@ -2,6 +2,7 @@ import { html, nothing } from 'lit';
 import { api } from '@converse/headless';
 import { getChatStyle } from 'shared/chat/utils.js';
 import { isLoggingIn } from 'shared/connection-state.js';
+import tplSidebarResize from './sidebar-resize.js';
 
 /**
  * @param {import('../controlbox').default} el
@@ -43,6 +44,10 @@ function whenNotConnected(el) {
  */
 export default (el) => {
     const style = getChatStyle(el.model);
+    const resizable =
+        el.model.get('connected') &&
+        el.parentElement?.matches('converse-app-chat.converse-fullscreen:not(.converse-singleton)') &&
+        !el.viewportMediaQuery.matches;
     // The controlbox lives inside the active app's subtree, so `getActive()`
     // always resolves to the app that rendered it. `renderControlbox` is
     // optional: an app may show the controlbox chrome (profile, login form)
@@ -57,5 +62,6 @@ export default (el) => {
                       }`
                 : whenNotConnected(el)
         }
+        ${resizable ? tplSidebarResize() : nothing}
     </div>`;
 };

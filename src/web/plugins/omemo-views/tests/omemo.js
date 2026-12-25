@@ -278,7 +278,7 @@ describe('The OMEMO module', function () {
 
             let prekey_ids = Object.keys(omemo_store.getPreKeys());
             expect(prekey_ids.length).toBe(99);
-            expect(prekey_ids.includes('9')).toBe(false);
+            expect(prekey_ids.includes('10')).toBe(false);
 
             // The message received is a prekey message, so missing prekeys are
             // generated and a new bundle published.
@@ -320,7 +320,7 @@ describe('The OMEMO module', function () {
 
             prekey_ids = Object.keys(omemo_store.getPreKeys());
             expect(prekey_ids.length).toBe(100);
-            expect(prekey_ids.includes('9')).toBe(true);
+            expect(prekey_ids.includes('10')).toBe(true);
         }),
     );
 
@@ -383,11 +383,11 @@ describe('The OMEMO module', function () {
                                 <signedPreKeySignature>${btoa('11112222333344445555')}</signedPreKeySignature>
                                 <identityKey>${btoa('1234')}</identityKey>
                                 <prekeys>
-                                    <preKeyPublic preKeyId="0">${btoa('1234')}</preKeyPublic>
                                     <preKeyPublic preKeyId="1">${btoa('1234')}</preKeyPublic>
                                     <preKeyPublic preKeyId="2">${btoa('1234')}</preKeyPublic>
                                     <preKeyPublic preKeyId="3">${btoa('1234')}</preKeyPublic>
                                     <preKeyPublic preKeyId="4">${btoa('1234')}</preKeyPublic>
+                                    <preKeyPublic preKeyId="5">${btoa('1234')}</preKeyPublic>
                                 </prekeys>
                             </bundle>
                         </item>
@@ -987,8 +987,8 @@ describe('The OMEMO module', function () {
                                     <signedPreKeySignature>${btoa('11112222333344445555')}</signedPreKeySignature>
                                     <identityKey>${btoa('1234')}</identityKey>
                                 <prekeys>
-                                    <preKeyPublic preKeyId="0">${btoa('1234')}</preKeyPublic>
                                     <preKeyPublic preKeyId="1">${btoa('1234')}</preKeyPublic>
+                                    <preKeyPublic preKeyId="2">${btoa('1234')}</preKeyPublic>
                                 </prekeys>
                             </bundle>
                         </item>

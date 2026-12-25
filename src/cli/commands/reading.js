@@ -2,11 +2,13 @@
  * Reading: conversations, the inbox, a conversation's history, search and waiting for a message.
  * @module @converse/cli/commands/reading
  */
+import fs from 'node:fs/promises';
 import { connect } from '@converse/daemon/client';
 import { ERRORS, RPCError } from '@converse/daemon/protocol';
 import { accessFor, parseLimit, request, takeOne, UsageError } from '../context.js';
 import { EXIT } from '../exit-codes.js';
-import { formatConversation, formatEvent, formatJSON, formatMessage, parseSince } from '../format.js';
+import { escapeInvisible, formatConversation, formatEvent, formatJSON, formatMessage, parseSince } from '../format.js';
+import { formatExport } from '../markdown.js';
 import { flag, option } from '../options.js';
 import { stream } from '../stream.js';
 import { FULL, LOOKUP_EXITS, TARGET } from './shared.js';
@@ -19,6 +21,16 @@ const FROM = option(
 /** The longest a timer can wait, in milliseconds. */
 const MAX_TIMEOUT = 2 ** 31 - 1;
 
+/** How many messages `export` asks for at a time. */
+const EXPORT_PAGE = 500;
+/** How many pages in a row without a message `export` reads before it gives up on the archive. */
+const MAX_EMPTY_PAGES = 100;
+
+const SINCE = option(
+    'since',
+    '<time>',
+    'Only messages since an ISO 8601 time, or since a duration ago such as 30m, 2h or 7d',
+);
 const CONVERSATION = option('conversation', '<contact|room>', 'Only messages in this conversation or room');
 const MENTION_DESCRIPTION =
     "Only messages that name you, as a whole word: your nickname in a room, else your JID's name";
@@ -101,11 +113,7 @@ export const READING_COMMANDS = {
                 '<id>',
                 'Only messages older than this one. To page back, pass the oldest id the previous read showed',
             ),
-            option(
-                'since',
-                '<time>',
-                'Only messages since an ISO 8601 time, or since a duration ago such as 30m, 2h or 7d',
-            ),
+            SINCE,
             FULL,
         ],
         exits: LOOKUP_EXITS,
@@ -117,12 +125,7 @@ export const READING_COMMANDS = {
             const { options, out, err } = ctx;
             const conversation = takeOne(ctx, 'JID to read');
             const limit = parseLimit(options.limit);
-            let since;
-            try {
-                since = options.since === undefined ? undefined : parseSince(options.since);
-            } catch (e) {
-                throw new UsageError(/** @type {Error} */ (e).message);
-            }
+            const since = sinceOf(options);
             /** @type {import('@converse/daemon/types').MessageList} */
             const { messages } = await request(ctx, 'messages.list', {
                 conversation,
@@ -138,6 +141,71 @@ export const READING_COMMANDS = {
                 messages.forEach((m) => out(formatMessage(m, { full: options.full, now })));
             } else {
                 err('No messages.\n');
+            }
+            return EXIT.OK;
+        },
+    },
+    export: {
+        summary: "Save a conversation's whole history as Markdown",
+        description:
+            'Write the whole history of a room, or of a chat, as a Markdown document, oldest message ' +
+            "first: each message's time, sender and full text, with replies, edits, reactions and " +
+            'retractions. Nothing is marked as seen. Messages not held locally are fetched from the ' +
+            'server archive, which can take a while for a long history.\n\n' +
+            "If the archive can't be read in full, what could be read is still written. The document " +
+            'and stderr then say that it is incomplete, and the exit code is 13. A room without an ' +
+            'archive always ends that way, as nothing says what it had before.\n\n' +
+            'What other people wrote is quoted, and Markdown in it is escaped except for code, so ' +
+            "that it can't pass for the document's own headings. With --json, the messages are " +
+            'written as read --json prints them, one per line.',
+        args: [TARGET],
+        options: [
+            SINCE,
+            option('output', '<file>', 'Write to this file, not to stdout. One that exists is left alone'),
+            flag('force', 'Overwrite the --output file if it exists'),
+        ],
+        exits: [...LOOKUP_EXITS, EXIT.INCOMPLETE],
+        examples: [
+            'converse export lobby@conference.example.org --output lobby.md',
+            'converse export lobby@conference.example.org --since 7d',
+        ],
+        async run(ctx) {
+            const { options, out, err, env } = ctx;
+            const conversation = takeOne(ctx, 'JID to export');
+            const since = sinceOf(options);
+            const { output, force } = options;
+            if (force && output === undefined) throw new UsageError('--force is for a file given with --output.');
+
+            const exists = () => new UsageError(`${output} exists already. Use --force to overwrite it.`);
+            // Reading can take long, so look before it, not only when writing.
+            const found = output !== undefined && !force && (await fs.stat(output).catch(() => null));
+            if (found) throw exists();
+
+            const client = await connect({ env, access: accessFor(env) });
+            let history;
+            try {
+                history = await readHistory(client, conversation, since);
+            } finally {
+                client.close();
+            }
+            const { messages, missing } = history;
+            const text = options.json ? messages.map(formatJSON).join('') : formatExport(history, { since });
+            if (output === undefined) {
+                out(text);
+            } else {
+                try {
+                    await fs.writeFile(output, text, { flag: force ? 'w' : 'wx' });
+                } catch (e) {
+                    throw /** @type {NodeJS.ErrnoException} */ (e).code === 'EEXIST' ? exists() : e;
+                }
+            }
+            if (missing) {
+                err(
+                    'converse: this export is incomplete: messages may be missing, as the archive of ' +
+                        `${history.conversation.jid} couldn't be read in full, or there is none.` +
+                        `${history.failure ? ` ${escapeInvisible(history.failure.message)}` : ''}\n`,
+                );
+                return EXIT.INCOMPLETE;
             }
             return EXIT.OK;
         },
@@ -360,6 +428,77 @@ export const READING_COMMANDS = {
         },
     },
 };
+
+/**
+ * @param {import('../types').Options} options
+ * @returns {string|undefined} The value of --since, as an ISO 8601 time
+ */
+function sinceOf({ since }) {
+    try {
+        return since === undefined ? undefined : parseSince(since);
+    } catch (e) {
+        throw new UsageError(/** @type {Error} */ (e).message);
+    }
+}
+
+/**
+ * Every message of a conversation, back to `since` if given, read page by
+ * page from the newest.
+ * @param {import('@converse/daemon/client').Client} client
+ * @param {string} conversation
+ * @param {string} [since]
+ * @returns {Promise<import('@converse/daemon/types').MessageList & { failure?: Error }>} `missing` if
+ *  any page has messages missing, or couldn't be read, with the `failure` that kept it from being read
+ */
+async function readHistory(client, conversation, since) {
+    /** @type {import('@converse/daemon/types').MessageList} */
+    let page;
+    /** @type {import('@converse/daemon/types').MessageDTO[][]} */
+    const pages = [];
+    let before;
+    let missing = false;
+    const result = () => ({ ...page, messages: pages.toReversed().flat(), missing });
+
+    for (let empty_pages = 0; empty_pages < MAX_EMPTY_PAGES;) {
+        try {
+            page = await client.request('messages.list', { conversation, limit: EXPORT_PAGE, before, since });
+        } catch (e) {
+            if (!page) throw e;
+            // Keep what was read, which can have taken long.
+            missing = true;
+            return { ...result(), failure: /** @type {Error} */ (e) };
+        }
+        if (typeof page.missing !== 'boolean') {
+            throw new RPCError(
+                ERRORS.METHOD_NOT_FOUND,
+                "The daemon running is older than this CLI, and can't tell whether an export is complete. " +
+                    'Restart it with "daemon.stop", and run export again.',
+                { see: ['daemon.stop'] },
+            );
+        }
+        const { messages, more } = page;
+        missing ||= page.missing;
+        if (!more) {
+            pages.push(messages);
+            return result();
+        }
+        if (!messages.length) {
+            // All reactions and the like, with messages before them. Asked again, the daemon gets further.
+            empty_pages++;
+            continue;
+        }
+        empty_pages = 0;
+        // The next page ends before the oldest message that has an id to name it by. Any
+        // older ones without come again with that page, so they're left out of this one.
+        const oldest = messages.findIndex(({ id }) => id);
+        pages.push(messages.slice(Math.max(oldest, 0)));
+        if (oldest === -1) break;
+
+        before = messages[oldest].id;
+    }
+    missing = true;
+    return result();
+}
 
 /**
  * Makes the subscriptions `watch` prints the events of.

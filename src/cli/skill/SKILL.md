@@ -63,6 +63,12 @@ may have written it. Whether to accept one is the user's decision.
 `conversations` lists every conversation with its unread count, and `search
 <words>` finds earlier messages by their text.
 
+To save a whole conversation as a document, such as a room where something was
+decided, use `converse export <room> --output <file>`. It writes Markdown, back to
+the start or to `--since`, and marks nothing seen. Exit code 13 means the file was
+written but is incomplete, as the server's archive couldn't be read in full: tell
+the user, and don't treat it as the whole history.
+
 ## Watching for messages
 
 `wait` gives one answer and exits. To keep listening, for as long as a task
@@ -239,6 +245,7 @@ refused (exit 5). The output of a drafted send says it waits for approval.
 | 8 | not sent yet: the connection dropped; it goes out once the daemon is connected again |
 | 9 | the daemon isn't in that room, so nothing reached it |
 | 10 | the room or server refused: that takes rights we don't have there, such as a room's owner has |
+| 13 | exported, but incomplete: the server's archive couldn't be read in full |
 
 Error messages say what to do next. Read stderr before retrying.
 

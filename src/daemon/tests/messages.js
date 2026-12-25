@@ -248,6 +248,9 @@ describe('Messages in a 1:1 chat', () => {
             await expect(client.request('messages.list', { conversation: 'benvolio@montague.lit' })).resolves.toEqual({
                 conversation: { jid: 'benvolio@montague.lit', type: 'chat', name: 'Benvolio' },
                 messages: [],
+                more: false,
+                // The server has no archive to ask.
+                missing: true,
             });
         });
 

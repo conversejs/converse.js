@@ -133,7 +133,9 @@ export async function handleMAMResult(model, result, query, options, should_page
     const doParseMessage = /** @param {Element} s*/ (s) =>
         is_muc ? parseMUCMessage(s, /** @type {MUC} */ (model)) : parseMessage(s);
 
-    const messages = await Promise.all(result.messages.map(doParseMessage));
+    // A query that failed partway brings the oldest messages of its page first. Held without
+    // the rest, they'd hide the ones that are missing after them.
+    const messages = await Promise.all((result.error ? [] : result.messages).map(doParseMessage));
     result.messages = messages;
 
     /**
@@ -171,7 +173,8 @@ export async function fetchArchivedMessages(model, options = {}, should_page = f
     // The session ended, for example before a cached session could connect.
     if (!mam_jid) return;
 
-    const supported = await api.disco.supports(NS.MAM, mam_jid);
+    const supported = await unlessDropped(api.disco.supports(NS.MAM, mam_jid));
+    if (supported === undefined) return { messages: [], error: new Error(DROPPED) };
     if (!supported) return;
 
     // The session may have been torn down while we were awaiting above. If so,
@@ -245,9 +248,9 @@ async function createGapPlaceholder(model, options, result) {
         // Paged from the page's first archive id, which is a correction's if the message was corrected.
         recordGap(model, message, { before: rsm.result.first, start: options.mam?.start });
     } else {
-        const msgs = await Promise.all(result.messages);
         const key = `stanza_id ${archive_jid}`;
-        const adjacent_message = msgs.find((m) => m[key] === rsm.result.first);
+        // No waiting from here on, as `getPage` looks for the gap once `msg_chain` has settled.
+        const adjacent_message = result.messages.find((m) => m[key] === rsm.result.first);
         addPlaceholder(model, adjacent_message['time'], { before: rsm.result.first, start: options.mam?.start });
     }
 }
@@ -364,6 +367,60 @@ export function createScrollupPlaceholder(model) {
 }
 
 /**
+ * The last catch-up of each conversation with its archive.
+ * @type {WeakMap<ChatBox|MUC, import('./types').CatchUp>}
+ */
+const catch_ups = new WeakMap();
+
+export const DROPPED = 'The connection dropped while fetching archived messages.';
+
+/**
+ * Resolves with `answer`, or with undefined if the connection drops first:
+ * nothing sent on it is answered any more then, nor does it time out.
+ * While offline there's no connection to drop, so an answer that waits for one is waited for.
+ * @template T
+ * @param {Promise<T>} answer
+ * @returns {Promise<T|undefined>}
+ */
+export async function unlessDropped(answer) {
+    if (!api.connection.authenticated()) return answer;
+
+    let onDropped;
+    const dropped = new Promise((resolve) => {
+        onDropped = () => resolve(undefined);
+        // Before a reconnection as well as at the end of the session
+        api.listen.on('beforeTearDown', onDropped);
+    });
+    try {
+        return await Promise.race([answer, dropped]);
+    } finally {
+        api.listen.not('beforeTearDown', onDropped);
+    }
+}
+
+/**
+ * Makes sure that the newest messages the archive has are held locally, by
+ * waiting for a catch-up that's under way, or trying again if the last one failed.
+ * @param {ChatBox|MUC} model
+ * @returns {Promise<boolean>} Whether they are
+ */
+export async function ensureCaughtUp(model) {
+    // Nothing keeps us up to date with a MUC we aren't in, so an earlier answer says nothing.
+    const is_live = model.get('type') !== CHATROOMS_TYPE || /** @type {MUC} */ (model).isEntered();
+    const last = catch_ups.get(model);
+    const is_settled = !last || last.answered !== undefined;
+    if (is_live && last?.answered) return true;
+
+    try {
+        // One that we waited for isn't tried again at once, so that a read waits for one timeout at most.
+        await (is_live && !is_settled ? last.result : fetchNewestMessages(model));
+    } catch (e) {
+        log.error(e);
+    }
+    return !!catch_ups.get(model)?.answered;
+}
+
+/**
  * Fetches messages that might have been archived *after*
  * the last archived message in our local cache.
  * @param {ChatBox|MUC} model
@@ -380,16 +437,42 @@ export function fetchNewestMessages(model) {
     // so it's not necessary here.
     const most_recent_msg = model.getMostRecentMessage();
     const should_page = api.settings.get('mam_request_all_pages') ? 'backwards' : false;
+    const previous = catch_ups.get(model);
+    // What the last one asked for is still missing if it wasn't answered,
+    // even if newer messages have arrived, or we've restarted, since.
+    const unanswered = previous && !previous.answered ? previous.options : model.get('mam_unanswered');
+    /** @type {import('./types').CatchUp} */
+    const catch_up = {
+        options: unanswered ?? {
+            ...(most_recent_msg ? { mam: { start: most_recent_msg.get('time') } } : {}),
+            rsm: { before: '' },
+        },
+    };
+    catch_ups.set(model, catch_up);
+    const { session } = _converse;
+    /** @param {import('./types').FetchArchivedMessagesOptions|null} unanswered */
+    const remember = (unanswered) => {
+        // The conversation may have been closed in the meantime, or the session ended and its storage cleared.
+        if (!model.collection || _converse.session !== session) return;
 
-    if (most_recent_msg) {
-        return fetchArchivedMessages(
-            model,
-            { mam: { start: most_recent_msg.get('time') }, rsm: { before: '' } },
-            should_page,
-        );
-    } else {
-        return fetchArchivedMessages(model, { rsm: { before: '' } }, should_page);
-    }
+        // Silent, as nothing shows it, and views render again when the model changes.
+        model.save({ mam_unanswered: unanswered }, { silent: true });
+    };
+    // Before asking, as we may be stopped before there's an answer.
+    remember(catch_up.options);
+    catch_up.result = fetchArchivedMessages(model, catch_up.options, should_page).then(
+        (result) => {
+            catch_up.answered = !!result && !result.error;
+            // An answer to an earlier catch-up may have cleared it since.
+            remember(catch_up.answered ? null : catch_up.options);
+            return result;
+        },
+        (e) => {
+            catch_up.answered = false;
+            throw e;
+        },
+    );
+    return catch_up.result;
 }
 
 /**

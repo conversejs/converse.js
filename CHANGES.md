@@ -46,6 +46,7 @@
 - The daemon never creates a groupchat on a join, nor with the server's defaults
 - The daemon's `policy.rooms` takes a prefix of room names, as `agents-*@service`
 - `converse rooms destroy` and `rooms invite` (XEP-0249) for full-access clients
+- `converse export` saves a conversation's history as Markdown
 - #4311: `converse --json` prints errors as JSON, with the XMPP error condition
 - `converse wait --type` waits for presence, contact requests or invitations
 - Invitations sent through a groupchat (XEP-0045) can be accepted

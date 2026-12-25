@@ -304,6 +304,12 @@ export type RoomConfigured = {
 export type MessageList = {
     conversation: ConversationDTO;
     messages: MessageDTO[]; // Oldest first
+    // Whether there may be older messages to page back to, with `before`. True with no
+    // messages, if a long stretch of the archive had none: the same request then gets further.
+    more: boolean;
+    // Whether messages of the period asked for may be left out, since the
+    // server's archive couldn't be reached, or there is none.
+    missing: boolean;
 };
 
 /**

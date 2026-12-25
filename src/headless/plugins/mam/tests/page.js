@@ -104,7 +104,7 @@ async function openChat(_converse, count) {
     return { chat, queries };
 }
 
-const bodies = (messages) => messages.map((m) => m.get('body'));
+const bodies = ({ messages }) => messages.map((m) => m.get('body'));
 
 describe('The archive.page API', function () {
     it(

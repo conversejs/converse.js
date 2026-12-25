@@ -7,7 +7,7 @@ import converse from '../../shared/api/public.js';
 import { RSM } from '../../shared/rsm.js';
 import { TimeoutError } from '../../shared/errors.js';
 import { getPage } from './page.js';
-import { searchArchive } from './utils.js';
+import { DROPPED, searchArchive, unlessDropped } from './utils.js';
 
 const { NS } = Strophe;
 const { dayjs, stx, u } = converse.env;
@@ -216,8 +216,10 @@ export default {
 
             const bare_jid = _converse.session.get('bare_jid');
             const jid = toJID || bare_jid;
-            const supported = await api.disco.supports(NS.MAM, jid);
-            if (!supported) {
+            const supported = await unlessDropped(api.disco.supports(NS.MAM, jid));
+            if (supported === undefined) {
+                return { messages: [], error: new Error(DROPPED) };
+            } else if (!supported) {
                 log.warn(`Did not fetch MAM archive for ${jid} because it doesn't support ${NS.MAM}`);
                 return { messages: [] };
             }
@@ -289,8 +291,11 @@ export default {
 
             let error;
             const timeout = api.settings.get('message_archiving_timeout');
-            const iq_result = await api.sendIQ(stanza, timeout, false);
-            if (iq_result === null) {
+            const iq_result = await unlessDropped(api.sendIQ(stanza, timeout, false));
+            connection.deleteHandler(message_handler);
+            if (iq_result === undefined) {
+                return { messages, error: new Error(DROPPED) };
+            } else if (iq_result === null) {
                 const { __ } = _converse;
                 const err_msg = __('Timeout while trying to fetch archived messages.');
                 log.error(err_msg);
@@ -304,8 +309,6 @@ export default {
                 error = new Error(err_msg);
                 return { messages, error };
             }
-            connection.deleteHandler(message_handler);
-
             let rsm_result;
             const fin = iq_result && sizzle(`fin[xmlns="${NS.MAM}"]`, iq_result).pop();
             const complete = fin?.getAttribute('complete') === 'true';
@@ -357,12 +360,12 @@ export default {
          * @method _converse.api.archive.page
          * @param {import('../chat/model').default|import('../muc/muc').default} chat
          * @param {import('./types').ArchivePageOptions} options
-         * @returns {Promise<import('../../shared/message').default[]>} Oldest first. Fewer than
-         *  `limit` when the history runs out, or the archive can't be reached.
+         * @returns {Promise<import('./types').ArchivePage>} Fewer messages than `limit` when the
+         *  history runs out, or the archive can't be reached, which `missing` tells apart.
          *
          * @example
          * // The 20 messages before `message`, but none older than a day
-         * const messages = await api.archive.page(chat, {
+         * const { messages, more, missing } = await api.archive.page(chat, {
          *     limit: 20,
          *     before: message,
          *     since: Date.now() - 24 * 60 * 60 * 1000,

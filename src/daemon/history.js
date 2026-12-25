@@ -5,28 +5,30 @@
  * (`api.archive.page`).
  * @module @converse/daemon/history
  */
-import { api, converse, MAMPlaceholderMessage } from '@converse/headless';
-import { ownJID } from './session.js';
-
-const { Strophe } = converse.env;
+import { api, MAMPlaceholderMessage } from '@converse/headless';
+import { ERRORS, RPCError } from './protocol.js';
 
 /**
  * Whether the server's archive holds any message exchanged with `jid`, so
  * that reading the history of someone who isn't a contact needn't open a
- * conversation with them to find out.
+ * conversation with them to find out. Throws if the archive doesn't answer.
  * @param {string} jid
  */
 export async function hasArchivedMessages(jid) {
-    const own_jid = ownJID();
-    if (!api.connection.authenticated() || !(await api.disco.supports(Strophe.NS.MAM, own_jid))) {
-        return false;
+    if (!api.connection.authenticated()) return false;
+
+    // Without an archive, the query answers with no messages.
+    const { messages, error } = await api.archive
+        .query({ mam: { with: jid }, rsm: { max: 1, before: '' } })
+        .catch((e) => ({ messages: [], error: e }));
+    if (error && !messages.length) {
+        // It may have some, so "no messages" would be false.
+        throw new RPCError(
+            ERRORS.INTERNAL_ERROR,
+            `Couldn't look for messages with ${jid} in the server's archive: ${error.message} Try again.`,
+        );
     }
-    try {
-        const result = await api.archive.query({ mam: { with: jid }, rsm: { max: 1, before: '' } });
-        return result.messages.length > 0;
-    } catch {
-        return false;
-    }
+    return messages.length > 0;
 }
 
 /**

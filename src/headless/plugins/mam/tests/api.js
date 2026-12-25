@@ -745,6 +745,25 @@ describe('Message Archive Management', function () {
         );
 
         it(
+            "doesn't hold the messages of a query that failed partway, which would hide those missing after them",
+            mock.initConverse(converse, ['rosterInitialized'], {}, async function (_converse) {
+                await mock.waitForRoster(_converse, 'current');
+                const chat = await holdMessages(_converse, [
+                    { time: '2010-07-11T10:00:00.000Z', 'stanza_id romeo@montague.lit': 'held-1' },
+                ]);
+                const count = chat.messages.length;
+                const result = {
+                    messages: [stx`<message xmlns="jabber:client"/>`.tree()],
+                    error: new Error('timeout'),
+                };
+                await _converse.exports.handleMAMResult(chat, result, {}, {});
+                await chat.msg_chain;
+                expect(result.messages).toEqual([]);
+                expect(chat.messages.length).toBe(count);
+            }),
+        );
+
+        it(
             "forgets a gap once it's been fetched, but not if fetching it failed",
             mock.initConverse(converse, ['rosterInitialized'], {}, async function (_converse) {
                 await mock.waitForRoster(_converse, 'current');
@@ -764,6 +783,7 @@ describe('Message Archive Management', function () {
                 fetch.mockResolvedValueOnce({ messages: [], error: new Error('timeout') });
                 await gap().fetchMissingMessages();
                 expect(gap_of()).toEqual({ start: older });
+                expect(gap()).toBeDefined();
 
                 await reload(chat);
                 fetch.mockResolvedValueOnce({ messages: [], complete: true });

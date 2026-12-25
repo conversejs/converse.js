@@ -16,4 +16,5 @@ export const EXIT = {
     FORBIDDEN: 10, // The room or server refused: that takes rights we don't have there, such as a room's owner has
     EXISTS: 11, // The account to register exists already
     NOT_REGISTERED: 12, // The server refused the registration, or wants what we can't give, such as a CAPTCHA
+    INCOMPLETE: 13, // An export was written, but messages may be missing from it
 };

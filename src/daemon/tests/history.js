@@ -187,12 +187,86 @@ describe('Reading history', () => {
         expect(daemon.connection.sent_stanzas.slice(sent).filter((s) => s.getAttribute('to') === TYBALT)).toEqual([]);
     });
 
+    it("says the archive couldn't be read, not that it has no messages, for a stranger when it fails", async () => {
+        await start({ archive: archiveOf(TYBALT, 't', 2), mam_mode: 'error' });
+        await expect(client.request('messages.list', { conversation: TYBALT })).rejects.toMatchObject({
+            code: ERRORS.INTERNAL_ERROR,
+        });
+    });
+
     it('asks the archive again after a failed query, rather than concluding there is nothing older', async () => {
         await start({ archive: archiveOf(JULIET, 'a', 7), mam_mode: 'error' });
         expect(await ids({ limit: 3 })).toEqual([]);
 
         daemon.setMAMMode('answer');
         expect(await ids({ limit: 3 })).toEqual(['a5', 'a6', 'a7']);
+    });
+
+    it('tells the start of the history from an archive that could not be reached, and from more to page back to', async () => {
+        await start({ archive: archiveOf(JULIET, 'a', 7), mam_mode: 'error' });
+        const read = async (params) => {
+            const { messages, more, missing } = await client.request('messages.list', {
+                conversation: JULIET,
+                ...params,
+            });
+            return { count: messages.length, more, missing };
+        };
+        expect(await read({ limit: 3 })).toEqual({ count: 0, more: false, missing: true });
+        daemon.setMAMMode('answer');
+        expect(await read({ limit: 3 })).toEqual({ count: 3, more: true, missing: false });
+
+        daemon.setMAMMode('error');
+        expect(await read({ limit: 5 })).toEqual({ count: 3, more: false, missing: true });
+        // What couldn't be fetched is still known to be missing.
+        expect(await read({ limit: 5 })).toEqual({ count: 3, more: false, missing: true });
+
+        daemon.setMAMMode('answer');
+        expect(await read({ limit: 10 })).toEqual({ count: 7, more: false, missing: false });
+    });
+
+    it("tells that a room's newest messages are missing when catching up with its archive failed", async () => {
+        const archive = archiveOf(`${HALL}/tybalt`, 'h', 2);
+        await start({ room_archives: { [HALL]: archive }, rooms: [{ jid: HALL, nick: 'agent' }], mam_mode: 'error' });
+        await daemon.enterRoom(HALL);
+        const room = await daemon.api.rooms.get(HALL);
+        await u.waitUntil(() => room.session.get('mam_initialized'));
+        // It arrives live, after what the failed catch-up should have brought.
+        daemon.receive(stx`
+            <message xmlns="jabber:client" from="${HALL}/tybalt" to="${JID}" type="groupchat" id="live">
+                <body>Live</body>
+                <stanza-id xmlns="${Strophe.NS.SID}" id="h3" by="${HALL}"/>
+            </message>`);
+        await u.waitUntil(() => room.messages.findWhere({ body: 'Live' }));
+        archive.push({ id: 'h3', from: `${HALL}/tybalt`, body: 'Live', time: new Date().toISOString(), msgid: 'live' });
+
+        const since = '2026-10-01T10:01:00Z';
+        const read = () => client.request('messages.list', { conversation: HALL, since });
+        expect(await read()).toMatchObject({ missing: true });
+        // Stored with the room, so that a restarted daemon asks for the same.
+        expect(room.get('mam_unanswered')).toBeTruthy();
+        daemon.setMAMMode('answer');
+        const { messages, missing } = await read();
+        expect(room.get('mam_unanswered')).toBeNull();
+        expect(messages.map(({ id }) => id)).toEqual(['h2', 'h3']);
+        expect(missing).toBe(false);
+    });
+
+    it('answers a read when the connection drops during its archive query', async () => {
+        await start({ archive: archiveOf(JULIET, 'a', 7) });
+        expect(await ids({ limit: 3 })).toHaveLength(3);
+        const { api } = daemon;
+        const queries = daemon.mam_queries.length;
+        // The query goes out, and nothing answers it.
+        const send = vi.spyOn(api, 'sendIQ').mockReturnValue(new Promise(() => {}));
+        try {
+            const read = client.request('messages.list', { conversation: JULIET, limit: 7 });
+            await u.waitUntil(() => send.mock.calls.length);
+            api.trigger('beforeTearDown');
+            expect(await read).toMatchObject({ missing: true, more: false });
+            expect(daemon.mam_queries.length).toBe(queries);
+        } finally {
+            send.mockRestore();
+        }
     });
 
     it('gives up on an archive that never answers after one query, instead of retrying until it does', async () => {

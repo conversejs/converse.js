@@ -9,6 +9,17 @@ import { getDeviceList } from './utils.js';
 const { Strophe, stx, u } = converse.env;
 
 /**
+ * Our key ids start at 1. XEP-0384 excludes 0 (see §5.3.2), and libomemo.js
+ * can't decrypt the first message of a contact who picked a prekey with that id.
+ */
+const FIRST_KEY_ID = 1;
+
+/** @returns {number[]} The ids of a full set of prekeys */
+function getPreKeyIds() {
+    return Array.from({ length: _converse.NUM_PREKEYS }, (_, index) => FIRST_KEY_ID + index);
+}
+
+/**
  * @extends {Model<import('./types').OMEMOStoreAttributes>}
  */
 class OMEMOStore extends Model {
@@ -276,8 +287,8 @@ class OMEMOStore extends Model {
                         >${signed_prekey.pubKey}</signedPreKeyPublic>
                     <signedPreKeySignature>${signed_prekey.signature}</signedPreKeySignature>
                     <identityKey>${this.get('identity_keypair').pubKey}</identityKey>
-                    <prekeys>${Object.values(this.get('prekeys')).map(
-                        (prekey, id) => stx`<preKeyPublic preKeyId="${id}">${prekey.pubKey}</preKeyPublic>`,
+                    <prekeys>${Object.entries(this.get('prekeys')).map(
+                        ([id, prekey]) => stx`<preKeyPublic preKeyId="${id}">${prekey.pubKey}</preKeyPublic>`,
                     )}
                     </prekeys>
                 </bundle>
@@ -336,16 +347,14 @@ class OMEMOStore extends Model {
         const { KeyHelper } = await getCrypto();
 
         const prekeyIds = Object.keys(this.getPreKeys());
-        const missing_keys = Array.from({ length: _converse.NUM_PREKEYS }, (_, id) => id.toString()).filter(
-            (id) => !prekeyIds.includes(id),
-        );
+        const missing_keys = getPreKeyIds().filter((id) => !prekeyIds.includes(id.toString()));
 
         if (missing_keys.length < 1) {
             log.debug('No missing prekeys to generate for our own device');
             return Promise.resolve();
         }
 
-        const keys = await Promise.all(missing_keys.map((id) => KeyHelper.generatePreKey(parseInt(id, 10))));
+        const keys = await Promise.all(missing_keys.map((id) => KeyHelper.generatePreKey(id)));
         keys.forEach((k) => this.storePreKey(k.keyId, k.keyPair));
         // These replacement prekeys aren't on the server yet. The caller
         // republishes right after, but clearing the flag means a failed publish
@@ -376,9 +385,8 @@ class OMEMOStore extends Model {
      * ones.
      */
     async generatePreKeys() {
-        const amount = _converse.NUM_PREKEYS;
         const { KeyHelper } = await getCrypto();
-        const keys = await Promise.all([...Array(amount).keys()].map((id) => KeyHelper.generatePreKey(id)));
+        const keys = await Promise.all(getPreKeyIds().map((id) => KeyHelper.generatePreKey(id)));
 
         keys.forEach((k) => this.storePreKey(k.keyId, k.keyPair));
 
@@ -429,7 +437,7 @@ class OMEMOStore extends Model {
         // Generate both legacy and v2 signed prekeys (signatures differ in key encoding).
         const [signed_prekey, signed_prekey_v2] = await Promise.all([
             KeyHelper.generateSignedPreKey(identity_keypair, 0, Strophe.NS.OMEMO),
-            KeyHelper.generateSignedPreKey(identity_keypair, 0, Strophe.NS.OMEMO2),
+            KeyHelper.generateSignedPreKey(identity_keypair, FIRST_KEY_ID, Strophe.NS.OMEMO2),
         ]);
         this.storeSignedPreKey(signed_prekey);
         this.storeSignedPreKeyV2(signed_prekey_v2);
@@ -477,9 +485,39 @@ class OMEMOStore extends Model {
         }
         log.info('Migrating OMEMO store: generating the missing omemo:2 signed prekey');
         const { KeyHelper } = await getCrypto();
-        const signed_prekey_v2 = await KeyHelper.generateSignedPreKey(this.getIdentityKeyPair(), 0, Strophe.NS.OMEMO2);
+        const signed_prekey_v2 = await KeyHelper.generateSignedPreKey(
+            this.getIdentityKeyPair(),
+            FIRST_KEY_ID,
+            Strophe.NS.OMEMO2,
+        );
         this.storeSignedPreKeyV2(signed_prekey_v2);
         return true;
+    }
+
+    /**
+     * Stores created before Converse 15 number their prekeys and their omemo:2
+     * signed prekey from 0 (see {@link FIRST_KEY_ID}).
+     *
+     * Prekey 0 is replaced. The signed prekey only gets another id: we don't
+     * look it up by id, so contacts who still have the old bundle can use it.
+     *
+     * @returns {Promise<boolean>} Whether there was a key with id 0.
+     */
+    async #replaceKeyIdZero() {
+        const has_prekey_zero = '0' in this.getPreKeys();
+        if (has_prekey_zero) {
+            const { KeyHelper } = await getCrypto();
+            const { keyId, keyPair } = await KeyHelper.generatePreKey(getPreKeyIds().pop());
+            this.removePreKey(0);
+            this.storePreKey(keyId, keyPair);
+        }
+
+        const signed_prekey_v2 = this.get('signed_prekey_omemo2');
+        const has_signed_prekey_zero = signed_prekey_v2?.id === 0;
+        if (has_signed_prekey_zero) {
+            this.save('signed_prekey_omemo2', { ...signed_prekey_v2, id: FIRST_KEY_ID });
+        }
+        return has_prekey_zero || has_signed_prekey_zero;
     }
 
     /**
@@ -493,13 +531,17 @@ class OMEMOStore extends Model {
      * This backfills whatever key material is missing, reusing the existing
      * identity key and device_id so the fingerprint stays unchanged.
      * It also subsumes the omemo:2 migration for stores created before omemo:2
-     * support.
+     * support, and replaces key ids that XEP-0384 doesn't allow.
      *
      * @returns {Promise<boolean>} Whether any key material was (re)generated, in
      *      which case the bundle changed and must be republished.
      */
     async ensureProvisioned() {
         let changed = await this.ensureV2SignedPreKey();
+        if (await this.#replaceKeyIdZero()) {
+            log.info('Migrating OMEMO store: replaced the keys that had id 0');
+            changed = true;
+        }
         const { KeyHelper } = await getCrypto();
         if (!this.get('signed_prekey')) {
             log.warn('OMEMO store is missing its legacy signed prekey; regenerating it');

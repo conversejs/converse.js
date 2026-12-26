@@ -47,6 +47,17 @@ describe('The fullscreen sidebar', function () {
             await u.waitUntil(() => chat.querySelector('.box-flyout'));
             const handle = await u.waitUntil(() => sidebar.querySelector('.sidebar-resizer'));
             expect(handle.clientHeight).toBeGreaterThan(0);
+            const checkHandle = (rtl) => {
+                const rect = handle.getBoundingClientRect();
+                const edge = sidebar.getBoundingClientRect();
+                const y = rect.top + rect.height / 2;
+                const inside = rtl ? edge.left + 2 : edge.right - 2;
+                expect(document.elementFromPoint(inside, y)).not.toBe(handle);
+                expect(document.elementFromPoint(rect.left + rect.width / 2, y)).toBe(handle);
+                if (rtl) expect(rect.right).toBeCloseTo(edge.left, 1);
+                else expect(rect.left).toBeCloseTo(edge.right, 1);
+            };
+            checkHandle(false);
             const initial = sidebar.clientWidth;
             expect(handle.getAttribute('aria-valuenow')).toBe(
                 String(Math.round((100 * initial) / sidebar.parentElement.clientWidth)),
@@ -64,6 +75,7 @@ describe('The fullscreen sidebar', function () {
             expect(sidebar.clientWidth).toBeLessThan(width);
             const app = sidebar.parentElement;
             app.dir = 'rtl';
+            checkHandle(true);
             const smaller = sidebar.clientWidth;
             await userEvent.keyboard('{ArrowLeft}');
             expect(sidebar.clientWidth).toBeGreaterThan(smaller);

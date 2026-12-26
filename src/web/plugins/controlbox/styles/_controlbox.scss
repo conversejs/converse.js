@@ -295,9 +295,11 @@
 @include media-breakpoint-up(md) {
     .conversejs converse-app-chat.converse-fullscreen {
         .sidebar-resizer {
-            position: absolute;
-            inset-block: 0;
-            inset-inline-end: 0;
+            position: relative;
+            height: 100%;
+            // Keep the drag target on the chat side, clear of the sidebar scrollbar.
+            inset-inline-start: 100%;
+            z-index: 3;
             width: 0.5rem;
             cursor: col-resize;
             touch-action: none;

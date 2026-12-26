@@ -54,14 +54,16 @@ export default (el) => {
     // without a pane, so only render the pane when the app provides one.
     const { renderControlbox } = api.apps.getActive();
     return html`<div class="flyout box-flyout" style="${style || nothing}">
-        ${api.settings.get('view_mode') === 'overlayed' ? html`<converse-dragresize></converse-dragresize>` : ''}
-        ${
-            el.model.get('connected')
-                ? html`<converse-user-profile></converse-user-profile> ${
-                          renderControlbox ? html`<div class="controlbox-pane">${renderControlbox()}</div>` : nothing
-                      }`
-                : whenNotConnected(el)
-        }
-        ${resizable ? tplSidebarResize() : nothing}
-    </div>`;
+            ${api.settings.get('view_mode') === 'overlayed' ? html`<converse-dragresize></converse-dragresize>` : ''}
+            ${
+                el.model.get('connected')
+                    ? html`<converse-user-profile></converse-user-profile> ${
+                              renderControlbox
+                                  ? html`<div class="controlbox-pane">${renderControlbox()}</div>`
+                                  : nothing
+                          }`
+                    : whenNotConnected(el)
+            }
+        </div>
+        ${resizable ? tplSidebarResize() : nothing}`;
 };

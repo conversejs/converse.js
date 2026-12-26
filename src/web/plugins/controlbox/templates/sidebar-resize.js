@@ -20,6 +20,9 @@ function resize(handle, percentage) {
 function startResize(ev) {
     if (ev.button !== 0 || !ev.isPrimary) return;
     const handle = /** @type {HTMLElement} */ (ev.currentTarget);
+    // A native drag of the roster link under the pointer would cancel capture.
+    ev.preventDefault();
+    handle.focus({ preventScroll: true });
     handle.setPointerCapture(ev.pointerId);
 }
 

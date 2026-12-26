@@ -6,6 +6,35 @@ const { u } = converse.env;
 
 describe('The fullscreen sidebar', function () {
     it(
+        'restores the resized width after switching apps',
+        mock.initConverse(converse, ['chatBoxesFetched'], { view_mode: 'fullscreen' }, async function (_converse) {
+            await page.viewport(1200, 720);
+            await mock.waitForRoster(_converse, 'current', 1);
+            const selector = 'converse-app-chat .sidebar-resizer';
+            const handle = await u.waitUntil(() => document.querySelector(selector));
+            const sidebar = handle.closest('#controlbox');
+            const initial = sidebar.clientWidth;
+            handle.focus();
+            await userEvent.keyboard('{ArrowRight}');
+            await u.waitUntil(() => sidebar.clientWidth > initial);
+            const width = sidebar.clientWidth;
+            const percentage = String(Math.round((100 * width) / sidebar.parentElement.clientWidth));
+            const switchTo = async (name) => {
+                const button = await u.waitUntil(() =>
+                    document.querySelector(`converse-app-switcher a.nav-link[data-app-name="${name}"]`),
+                );
+                button.click();
+            };
+            await switchTo('social');
+            await u.waitUntil(() => !handle.isConnected);
+            await switchTo('chat');
+            const restored = await u.waitUntil(() => document.querySelector(selector));
+            expect(restored.closest('#controlbox').clientWidth).toBe(width);
+            expect(restored.getAttribute('aria-valuenow')).toBe(percentage);
+        }),
+    );
+
+    it(
         'resizes alongside an open chat',
         mock.initConverse(converse, ['chatBoxesFetched'], { view_mode: 'fullscreen' }, async function (_converse) {
             await page.viewport(1200, 720);
@@ -19,6 +48,9 @@ describe('The fullscreen sidebar', function () {
             const handle = await u.waitUntil(() => sidebar.querySelector('.sidebar-resizer'));
             expect(handle.clientHeight).toBeGreaterThan(0);
             const initial = sidebar.clientWidth;
+            expect(handle.getAttribute('aria-valuenow')).toBe(
+                String(Math.round((100 * initial) / sidebar.parentElement.clientWidth)),
+            );
             await userEvent.pointer([
                 { target: handle, keys: '[MouseLeft>]' },
                 { target: chat, coords: { x: 100, y: 120 }, keys: '[/MouseLeft]' },

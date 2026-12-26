@@ -7,13 +7,13 @@ const MAX = 50;
 /**
  * The sidebar and each chat have absolutely positioned flyouts. Give them
  * complementary widths even if there is no open chat yet.
- * @param {HTMLElement} app
+ * @param {HTMLElement} handle
  * @param {number} percentage
  */
-function resize(app, percentage) {
+function resize(handle, percentage) {
     const width = Math.max(MIN, Math.min(MAX, percentage));
-    app.style.setProperty('--sidebar-size', width + '%');
-    app.classList.add('sidebar-resized');
+    const sidebar = /** @type {import('../controlbox').default} */ (handle.closest('converse-controlbox'));
+    sidebar.model.set('sidebar_width', width);
 }
 
 /** @param {PointerEvent} ev */
@@ -30,7 +30,7 @@ function drag(ev) {
     const app = /** @type {HTMLElement} */ (handle.closest('converse-app-chat'));
     const { left, right, width } = app.getBoundingClientRect();
     const distance = getComputedStyle(app).direction === 'rtl' ? right - ev.clientX : ev.clientX - left;
-    resize(app, (100 * distance) / width);
+    resize(handle, (100 * distance) / width);
 }
 
 /** @param {KeyboardEvent} ev */
@@ -42,7 +42,7 @@ function onKeyDown(ev) {
     const rtl = getComputedStyle(app).direction === 'rtl';
     const step = (ev.key === 'ArrowRight') !== rtl ? 2 : -2;
     const sidebar = handle.closest('#controlbox');
-    resize(app, (100 * sidebar.clientWidth) / app.clientWidth + step);
+    resize(handle, (100 * sidebar.clientWidth) / app.clientWidth + step);
 }
 
 export default () =>

@@ -302,11 +302,6 @@
             cursor: col-resize;
             touch-action: none;
             user-select: none;
-
-            &:hover,
-            &:focus-visible {
-                background: var(--controlbox-color);
-            }
         }
 
         &.sidebar-resized:not(.converse-singleton) {

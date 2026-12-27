@@ -8,17 +8,26 @@ import { shouldClearCache } from '../../utils/session.js';
 import * as constants from '../../shared/constants.js';
 
 /**
- * Removes the stored list of chats, and the chats on it. A failure is only
- * logged, since the session has to end regardless.
+ * Removes the account's stored list of chats, the chats on it, and all of its
+ * stored messages, also of chats that are no longer on the list. A failure is
+ * only logged, since the session has to end regardless.
  * @param {import('@converse/skeletor').PersistentStorage} storage
+ * @param {string} bare_jid
  */
-async function clearStorage(storage) {
+async function clearStorage(storage, bare_jid) {
     const { name, store } = storage;
     try {
+        const keys = await store.keys();
+        // A list of messages has a key that ends in the account they belong to, and
+        // starts the keys of the messages on it. The store can be shared with other
+        // accounts, whose messages with this one also have its JID in their keys.
+        const lists = keys.filter(
+            (k) => /^converse\.(messages|muc-private-msgs)-/.test(k) && k.endsWith(`-${bare_jid}`),
+        );
         // `clear` misses the chats when the account's JID has a character in it
         // that's special in a regular expression, such as `+`.
-        const keys = (await store.keys()).filter((k) => k.startsWith(`${name}-`));
-        await Promise.all(keys.map((k) => store.removeItem(k)));
+        const stale = keys.filter((k) => lists.includes(k) || [name, ...lists].some((l) => k.startsWith(`${l}-`)));
+        await Promise.all(stale.map((k) => store.removeItem(k)));
         await storage.clear();
     } catch (e) {
         log.error(e);
@@ -67,7 +76,7 @@ export async function onClearSession(reason) {
     if (shouldClearCache(_converse)) {
         // Batched writes would otherwise land after the store is cleared.
         storage?.flush();
-        await Promise.all([...chats.map((c) => c.clearCache()), storage && clearStorage(storage)]);
+        await Promise.all([...chats.map((c) => c.clearCache()), storage && clearStorage(storage, chatboxes.bare_jid)]);
     }
 }
 

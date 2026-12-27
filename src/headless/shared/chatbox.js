@@ -9,6 +9,14 @@ import ModelWithMessages from './model-with-messages.js';
 const { u } = converse.env;
 
 /**
+ * @returns {string[]} The JIDs of the chats that the site opens by itself.
+ */
+export function getAutoJoinedJIDs() {
+    const room_jids = api.settings.get('auto_join_rooms').map((s) => (s instanceof Object ? s.jid : s));
+    return api.settings.get('auto_join_private_chats').concat(room_jids);
+}
+
+/**
  * Why a chat with these attributes isn't allowed, if it isn't.
  * @param {import('@converse/skeletor').ModelAttributes} attrs
  * @returns {string|undefined}
@@ -17,9 +25,8 @@ function whyInvalid(attrs) {
     if (!attrs.jid) {
         return 'Ignored ChatBox without JID';
     }
-    const room_jids = api.settings.get('auto_join_rooms').map((s) => (s instanceof Object ? s.jid : s));
-    const auto_join = api.settings.get('auto_join_private_chats').concat(room_jids);
-    if (api.settings.get('singleton') && !auto_join.includes(attrs.jid) && !api.settings.get('auto_join_on_invite')) {
+    const { settings } = api;
+    if (settings.get('singleton') && !settings.get('auto_join_on_invite') && !getAutoJoinedJIDs().includes(attrs.jid)) {
         const msg = `${attrs.jid} is not allowed because singleton is true and it's not being auto_joined`;
         log.warn(msg);
         return msg;

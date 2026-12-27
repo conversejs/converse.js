@@ -533,6 +533,9 @@ class MUC extends ModelWithVCard(ModelWithMessages(ColorAwareModel(ChatBoxBase))
     }
 
     async onReconnection() {
+        // A closed MUC isn't to be entered. One loaded as closed has no session.
+        if (this.get('closed') || !this.session) return;
+
         log.info(`MUC ${this.get('jid')} onReconnection called, status: ${this.session.get('connection_status')}`);
         const was_entered = !!this.session.get('was_entered');
         this.session.save('was_entered', false);
@@ -2378,7 +2381,7 @@ class MUC extends ModelWithVCard(ModelWithMessages(ColorAwareModel(ChatBoxBase))
      *  Nodes(s) to be added as child nodes of the `presence` XML element.
      */
     async sendStatusPresence(attrs, child_nodes) {
-        if (this.session.get('connection_status') === ROOMSTATUS.ENTERED) {
+        if (this.isEntered()) {
             const presence = await _converse.state.profile.constructPresence(
                 {
                     ...attrs,
@@ -2395,6 +2398,8 @@ class MUC extends ModelWithVCard(ModelWithMessages(ColorAwareModel(ChatBoxBase))
      * @param {boolean} [was_entered] - Whether we were in the MUC. If not, there's no need to ask.
      */
     async rejoinIfNecessary(was_entered = this.isEntered()) {
+        if (this.get('closed') || !this.session) return;
+
         if (this.isRAICandidate()) {
             log.debug(`rejoinIfNecessary: not rejoining hidden MUC "${this.get('jid')}" since we're using RAI`);
             return true;

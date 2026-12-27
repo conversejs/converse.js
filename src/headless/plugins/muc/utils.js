@@ -147,11 +147,12 @@ export function claimMediatedInvitation(stanza, data) {
 export function disconnectChatRooms() {
     /* When disconnecting, mark all groupchats as
      * disconnected, so that they will be properly entered again
-     * when fetched from session storage.
+     * when fetched from session storage. Those loaded as closed
+     * have no session.
      */
     return _converse.state.chatboxes
         .filter((m) => m.get('type') === CHATROOMS_TYPE)
-        .forEach((m) => m.session.save({ 'connection_status': converse.ROOMSTATUS.DISCONNECTED }));
+        .forEach((m) => m.session?.save({ 'connection_status': converse.ROOMSTATUS.DISCONNECTED }));
 }
 
 let keep_entered_timer;
@@ -331,8 +332,9 @@ export function onAddClientFeatures() {
 export function onBeforeTearDown() {
     _converse.state.chatboxes
         .where({ 'type': CHATROOMS_TYPE })
-        // A MUC loaded while there was no connection is still waiting to be entered.
-        .filter((muc) => muc.session?.get('connection_status') !== converse.ROOMSTATUS.OFFLINE)
+        // A MUC loaded as closed has no session, and one loaded while there
+        // was no connection is still waiting to be entered.
+        .filter((muc) => muc.session && muc.session.get('connection_status') !== converse.ROOMSTATUS.OFFLINE)
         .forEach((muc) =>
             safeSave(muc.session, {
                 connection_status: converse.ROOMSTATUS.DISCONNECTED,

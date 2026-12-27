@@ -242,6 +242,7 @@ export function tplUserDetailsModal(el) {
                     <converse-avatar
                         .model="${el.model}"
                         name="${el.model.getDisplayName()}"
+                        nonce=${vcard?.get('vcard_updated')}
                         height="140"
                         width="140"
                     ></converse-avatar>

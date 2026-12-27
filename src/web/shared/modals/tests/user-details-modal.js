@@ -96,6 +96,40 @@ describe('The User Details Modal', function () {
     );
 
     it(
+        "fetches the contact's stored vCard again, once each time it's opened, and shows a new avatar",
+        mock.initConverse(converse, ['chatBoxesFetched'], {}, async function (_converse) {
+            const { api } = _converse;
+            await mock.waitForRoster(_converse, 'current', 1);
+            const contact_jid = mock.cur_names[0].replace(/ /g, '.').toLowerCase() + '@montague.lit';
+            await mock.openChatBoxFor(_converse, contact_jid);
+            const { model } = _converse.chatboxviews.get(contact_jid);
+            const vcard = await model.contact.getVCard();
+            await u.waitUntil(() => vcard.get('vcard_updated'));
+
+            const update = vi.spyOn(api.vcard, 'update');
+            for (const count of [1, 2]) {
+                const modal = api.modal.show('converse-user-details-modal', { model });
+                await u.waitUntil(() => modal.isOpen());
+                expect(update).toHaveBeenCalledTimes(count);
+                expect(update).toHaveBeenLastCalledWith(vcard, true);
+                await Promise.all(update.mock.results.map((r) => r.value));
+                await modal.updateComplete;
+
+                const image = btoa(`<svg xmlns="http://www.w3.org/2000/svg" id="avatar-${count}"/>`);
+                vcard.save({
+                    image,
+                    image_type: 'image/svg+xml',
+                    vcard_updated: new Date(count).toISOString(),
+                });
+                await u.waitUntil(() =>
+                    modal.querySelector(`converse-avatar svg image[href="data:image/svg+xml;base64,${image}"]`),
+                );
+                modal.close();
+            }
+        }),
+    );
+
+    it(
         "can be used to set a contact's name and groups",
         mock.initConverse(converse, ['chatBoxesFetched'], {}, async function (_converse) {
             const { api } = _converse;

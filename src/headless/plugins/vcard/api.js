@@ -116,12 +116,13 @@ export default {
             if (typeof model === 'string') return fetchVCard(model);
 
             const jid = model.get('jid');
-            const vcard_updated = model.get('vcard_updated');
-            const vcard_error = model.get('vcard_error');
+            // An error is only set when the last attempt to fetch the vCard failed.
+            const last_fetched = model.get('vcard_error') || model.get('vcard_updated');
 
-            if (vcard_updated || vcard_error) {
-                const muc = _converse.state.chatboxes.get(jid);
-                if (!muc || !force) return null;
+            if (last_fetched && !force) {
+                // We get XEP-0153 presence updates for everyone else, and fetching
+                // their stored vCards again would cause an IQ flood on page load.
+                if (!(/** @type {import('./vcard').default} */ (model).is_muc)) return null;
 
                 // We don't get XEP-0153 presence updates for MUCs, so we need
                 // to refresh from time to time.
@@ -135,8 +136,7 @@ export default {
                     .subtract(round(random() * 24) * subtract_flag, 'hours')
                     .add(round(random() * 24) * (!subtract_flag ? 1 : 0), 'hours');
 
-                const updated_recently = dayjs(vcard_updated).isAfter(recent_date);
-                if (!force && updated_recently) return null;
+                if (dayjs(last_fetched).isAfter(recent_date)) return null;
             }
 
             if (!jid) {

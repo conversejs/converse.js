@@ -2066,7 +2066,7 @@ These are:
     converse-disco
     converse-dragresize
     converse-fullscreen
-    converse-headline
+    converse-headlines
     converse-mam
     converse-minimize
     converse-muc

@@ -13,6 +13,9 @@ import { getRememberedSession } from './remembered-session.js';
 import { isResumable, isTestEnv } from './session.js';
 import { isPersistableModel } from './object.js';
 
+// Plugins that have no place next to a single chat.
+const SINGLETON_BLACKLIST = ['converse-bookmarks', 'converse-controlbox', 'converse-headlines', 'converse-register'];
+
 /**
  * Initializes the plugins for the Converse instance.
  * @param {import('../shared/_converse.js').ConversePrivateGlobal} _converse
@@ -29,13 +32,13 @@ export function initPlugins(_converse) {
     _converse.pluggable.initialized_plugins = [];
     const whitelist = CORE_PLUGINS.concat(_converse.api.settings.get('whitelisted_plugins'));
 
-    if (_converse.api.settings.get('singleton')) {
-        ['converse-bookmarks', 'converse-controlbox', 'converse-headline', 'converse-register'].forEach((name) =>
-            _converse.api.settings.get('blacklisted_plugins').push(name),
-        );
+    const { settings } = _converse.api;
+    if (settings.get('singleton')) {
+        // A new array, so as not to change the one that the site passed in, or the default.
+        settings.set('blacklisted_plugins', [...settings.get('blacklisted_plugins'), ...SINGLETON_BLACKLIST]);
     }
 
-    _converse.pluggable.initializePlugins({ _converse }, whitelist, _converse.api.settings.get('blacklisted_plugins'));
+    _converse.pluggable.initializePlugins({ _converse }, whitelist, settings.get('blacklisted_plugins'));
 
     /**
      * Triggered once all plugins have been initialized. This is a useful event if you want to

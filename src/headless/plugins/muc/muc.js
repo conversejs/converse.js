@@ -238,7 +238,9 @@ class MUC extends ModelWithVCard(ModelWithMessages(ColorAwareModel(ChatBoxBase))
      * @returns {Promise<boolean>} Returns `true` if we're still joined, otherwise returns `false`.
      */
     async restoreFromCache(was_entered = this.isEntered()) {
-        if (was_entered) {
+        // Without a nickname we can't ask whether we're still joined. The MUC's session can
+        // outlast it, since a page in singleton mode drops other MUCs from the stored list.
+        if (was_entered && this.get('nick')) {
             await this.fetchOccupants().catch(/** @param {Error} e */ (e) => log.error(e));
 
             if (this.isRAICandidate()) {

@@ -22,7 +22,8 @@ function startResize(ev) {
     const handle = /** @type {HTMLElement} */ (ev.currentTarget);
     // A native drag of the roster link under the pointer would cancel capture.
     ev.preventDefault();
-    handle.focus({ preventScroll: true });
+    // Dragging after typing would otherwise leave a focus ring around the handle.
+    handle.focus({ preventScroll: true, focusVisible: false });
     handle.setPointerCapture(ev.pointerId);
 }
 

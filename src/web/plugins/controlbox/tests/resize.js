@@ -67,6 +67,7 @@ describe('The fullscreen sidebar', function () {
                 { target: chat, coords: { x: 100, y: 120 }, keys: '[/MouseLeft]' },
             ]);
             await u.waitUntil(() => sidebar.clientWidth > initial);
+            expect(handle.matches(':focus-visible')).toBe(false);
             expect(sidebar.clientWidth + chat.clientWidth).toBe(sidebar.parentElement.clientWidth);
             expect(chat.querySelector('.box-flyout').clientWidth).toBe(chat.clientWidth);
             const width = sidebar.clientWidth;

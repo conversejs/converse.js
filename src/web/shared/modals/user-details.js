@@ -8,6 +8,13 @@ import './styles/user-details.scss';
 
 export default class UserDetailsModal extends BaseModal {
     /**
+     * The vCard that was refreshed last. The handlers are registered more than
+     * once while the modal opens, but one request is enough.
+     * @type {import('@converse/headless').VCard|null}
+     */
+    #refreshed_vcard = null;
+
+    /**
      * @param {Record<string, any>} options
      */
     constructor(options) {
@@ -75,8 +82,8 @@ export default class UserDetailsModal extends BaseModal {
         this.listenTo(contact, 'change', () => this.requestUpdate());
         this.listenTo(contact, 'destroy', () => this.close());
         this.listenTo(contact.vcard, 'change', () => this.requestUpdate());
-        if (contact.vcard) {
-            // Refresh the vcard
+        if (contact.vcard && contact.vcard !== this.#refreshed_vcard) {
+            this.#refreshed_vcard = contact.vcard;
             api.vcard.update(contact.vcard, true);
         }
     }

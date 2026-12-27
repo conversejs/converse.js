@@ -11,6 +11,7 @@ import _converse from '../../shared/_converse.js';
 import api from '../../shared/api/index.js';
 import converse from '../../shared/api/public.js';
 import log from '@converse/log';
+import { CHATROOMS_TYPE } from '../../shared/constants.js';
 import { isResumed, shouldClearCache } from '../../utils/session.js';
 import { isElement } from '../../utils/html.js';
 import { parseErrorStanza } from '../../shared/parsers.js';
@@ -48,7 +49,14 @@ export function onOccupantAvatarChanged(occupant) {
         vcards.push(_converse.state.vcards.get(occupant.get('jid')));
     }
     vcards.push(_converse.state.vcards.get(occupant.get('from')));
-    vcards.forEach((v) => hash && v && v?.get('image_hash') !== hash && api.vcard.update(v, true));
+    vcards.forEach((v) => {
+        // The hash is set anew each time the occupant rejoins. Without the check for
+        // the requested one, a vCard that never matches it would be fetched every time.
+        if (!hash || !v || v.get('image_hash') === hash || v.requested_image_hash === hash) return;
+
+        v.requested_image_hash = hash;
+        api.vcard.update(v, true);
+    });
 }
 
 /**
@@ -86,7 +94,14 @@ export async function getVCardForModel(model, lazy_load = false) {
         const { vcards } = _converse.state;
         // The session may have been cleared while we were waiting above.
         if (!vcards) return null;
-        vcard = vcards.get(jid) || vcards.create({ jid }, { lazy_load });
+        const stored = vcards.get(jid);
+        vcard = stored || vcards.create({ jid }, { lazy_load });
+
+        if (/** @type {Model} */ (model).get('type') === CHATROOMS_TYPE) {
+            vcard.is_muc = true;
+            // Nothing announces a change to a MUC's vCard, so check whether it's gone stale.
+            stored?.refresh()?.catch((e) => log.error(e));
+        }
     }
 
     if (vcard) {

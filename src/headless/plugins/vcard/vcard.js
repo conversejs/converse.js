@@ -9,6 +9,10 @@ class VCard extends Model {
     constructor(attrs, options) {
         super(attrs, options);
         this._vcard = null;
+        /** @type {string|null} The advertised avatar hash for which the vCard was last fetched. */
+        this.requested_image_hash = null;
+        /** Whether it's the vCard of a MUC that we've opened. */
+        this.is_muc = false;
     }
 
     /**

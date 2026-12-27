@@ -88,6 +88,7 @@
 - #4195: Contacts can start an OMEMO session with every prekey we publish
 - #4202: The `singleton` chat always opens, whatever chats were stored before
 - #4283: No `received` marker is sent when `send_chat_markers` leaves it out
+- #4336: Opening a contact's details fetches their latest vCard again
 - Credentials that a plugin supplies log in to the account they name
 - `api.send` and `api.sendIQ` refuse to send before login has finished
 - Reconnecting no longer gives up when a retry fails before login

@@ -96,16 +96,24 @@ export async function startDaemon(
         await register({ jid: account.jid, config_path, websocket_url }, { env });
     }
 
+    // The connections we close ourselves, before stopping the daemon.
+    const closing = new WeakSet();
+    const readLog = () => fs.readFile(log, 'utf8').catch(() => '');
+
     const connectAndWait = async () => {
         const client = await connect({ env });
+        client.closed.catch(async () => {
+            if (closing.has(client)) return;
+            // The requests that fail for it say only that the connection closed, not why.
+            console.error(`The daemon of ${account.jid} ended unexpectedly. Daemon log:\n${await readLog()}`);
+        });
         try {
             await eventually(async () => (await client.request('daemon.status')).authenticated, {
                 timeout: 15000,
                 what: `${account.jid} to log in`,
             });
         } catch (e) {
-            const output = await fs.readFile(log, 'utf8').catch(() => '');
-            throw new Error(`${e.message}. Daemon log:\n${output}`, { cause: e });
+            throw new Error(`${e.message}. Daemon log:\n${await readLog()}`, { cause: e });
         }
         return client;
     };
@@ -154,6 +162,7 @@ export async function startDaemon(
          * @param {() => Promise<void>} [meanwhile]
          */
         async restart(meanwhile) {
+            closing.add(client);
             client.close();
             full?.close();
             restricted?.close();
@@ -163,6 +172,7 @@ export async function startDaemon(
             client = await connectAndWait();
         },
         async stop() {
+            closing.add(client);
             client.close();
             full?.close();
             restricted?.close();

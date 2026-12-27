@@ -504,12 +504,7 @@ class MUC extends ModelWithVCard(ModelWithMessages(ColorAwareModel(ChatBoxBase))
          * @example _converse.api.listen.on('enteredNewRoom', model => { ... });
          */
         api.trigger('enteredNewRoom', this);
-        if (
-            api.settings.get('auto_register_muc_nickname') &&
-            (await api.disco.supports(Strophe.NS.MUC_REGISTER, this.get('jid')))
-        ) {
-            this.registerNickname();
-        }
+        await this.autoRegisterNickname();
     }
 
     async onConnectionStatusChanged() {
@@ -2032,6 +2027,26 @@ class MUC extends ModelWithVCard(ModelWithMessages(ColorAwareModel(ChatBoxBase))
     }
 
     /**
+     * Registers our nickname, if `auto_register_muc_nickname` is set and the
+     * MUC supports it. Never rejects, since the user didn't ask for it: the
+     * MUC may refuse, or be destroyed before it answers.
+     * @returns {Promise<void>}
+     */
+    async autoRegisterNickname() {
+        if (!api.settings.get('auto_register_muc_nickname')) return;
+
+        try {
+            if (await api.disco.supports(Strophe.NS.MUC_REGISTER, this.get('jid'))) {
+                await this.registerNickname();
+            }
+        } catch (e) {
+            // It's null if the MUC didn't answer in time.
+            const reason = e instanceof Error ? e.message : 'no reason given';
+            log.error(`Could not register our nickname in ${this.get('jid')}: ${reason}`);
+        }
+    }
+
+    /**
      * Check whether we should unregister the user from this MUC, and if so,
      * call {@link MUC#sendUnregistrationIQ}
      */
@@ -3162,18 +3177,7 @@ class MUC extends ModelWithVCard(ModelWithMessages(ColorAwareModel(ChatBoxBase))
             if (attrs.is_self && NEW_NICK_CODES.includes(code)) {
                 this.save('nick', attrs.nick);
 
-                if (
-                    code === '303' &&
-                    api.settings.get('auto_register_muc_nickname') &&
-                    (await api.disco.supports(Strophe.NS.MUC_REGISTER, this.get('jid')))
-                ) {
-                    try {
-                        await this.registerNickname();
-                    } catch (e) {
-                        log.error(e);
-                        log.error('Error: could not register new nickname');
-                    }
-                }
+                if (code === '303') await this.autoRegisterNickname();
             }
         });
 

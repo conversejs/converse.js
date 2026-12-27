@@ -78,6 +78,58 @@ describe('Groupchats', function () {
         );
 
         it(
+            'leaves no unhandled rejection when the room refuses the registration',
+            mock.initConverse(
+                converse,
+                ['chatBoxesFetched'],
+                { 'auto_register_muc_nickname': true },
+                async function (_converse) {
+                    const unhandled = vi.fn((ev) => ev.preventDefault());
+                    window.addEventListener('unhandledrejection', unhandled);
+                    onTestFinished(() => window.removeEventListener('unhandledrejection', unhandled));
+
+                    const muc_jid = 'coven@chat.shakespeare.lit';
+                    const connection = _converse.api.connection.get();
+                    await mock.openAndEnterMUC(_converse, muc_jid, 'romeo');
+
+                    const query = (type) =>
+                        u.waitUntil(() =>
+                            connection.IQ_stanzas.find(
+                                (iq) =>
+                                    sizzle(`iq[type="${type}"] query[xmlns="${Strophe.NS.MUC_REGISTER}"]`, iq).length,
+                            ),
+                        );
+                    const form = await query('get');
+                    connection._dataRecv(
+                        mock.createRequest(
+                            _converse,
+                            stx`<iq from="${muc_jid}" id="${form.getAttribute('id')}" type="result"
+                                    to="${_converse.session.get('jid')}" xmlns="jabber:client">
+                                <query xmlns="jabber:iq:register"/>
+                            </iq>`,
+                        ),
+                    );
+                    // The room was destroyed since it sent the form.
+                    const submitted = await query('set');
+                    connection._dataRecv(
+                        mock.createRequest(
+                            _converse,
+                            stx`<iq from="${muc_jid}" id="${submitted.getAttribute('id')}" type="error"
+                                    to="${_converse.session.get('jid')}" xmlns="jabber:client">
+                                <error type="cancel">
+                                    <item-not-found xmlns="urn:ietf:params:xml:ns:xmpp-stanzas"/>
+                                </error>
+                            </iq>`,
+                        ),
+                    );
+                    // The browser reports an unhandled rejection in a later task.
+                    await new Promise((resolve) => setTimeout(resolve, 50));
+                    expect(unhandled).not.toHaveBeenCalled();
+                },
+            ),
+        );
+
+        it(
             'allows you to automatically deregister your nickname when closing a room',
             mock.initConverse(
                 converse,

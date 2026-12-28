@@ -854,7 +854,12 @@ export function roomMethods({ config, policy, store, passwords, joining }) {
             if (!model?.isEntered()) {
                 throw new RPCError(ERRORS.NOT_FOUND, `We aren't in ${room_jid}, so we can't invite anyone to it.`);
             }
-            model.directInvite(invitee, reason?.trim() || undefined);
+            await askRoom(
+                room_jid,
+                `make ${invitee} a member`,
+                () => model.directInvite(invitee, reason?.trim() || undefined),
+                'admin',
+            );
             return { room: room_jid, jid: invitee };
         },
 

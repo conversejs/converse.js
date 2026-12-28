@@ -83,6 +83,7 @@
 
 ### Fixes
 
+- #4340: Someone invited to a new members-only groupchat is made a member first
 - #1440: Converse no longer clashes with Bootstrap on the hosting page
 - #4132: The emoji picker no longer crashes when emoji.json can't be loaded
 - #4195: Contacts can start an OMEMO session with every prekey we publish

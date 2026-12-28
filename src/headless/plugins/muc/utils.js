@@ -13,6 +13,20 @@ import { parseInvitation } from './parsers.js';
 const { Strophe, sizzle, u } = converse.env;
 
 /**
+ * What a request to a groupchat was turned down with, as an error: a
+ * {@link StanzaError}, a {@link TimeoutError} if nothing answered, or the
+ * error {@link api.sendIQ} threw.
+ * @param {unknown} reason - What {@link api.sendIQ} rejected with
+ * @param {string} jid - Whom we asked
+ * @returns {Promise<Error>}
+ */
+export async function toRequestError(reason, jid) {
+    // It's null if nothing answered in time.
+    const error = await parseErrorStanza(/** @type {Element|Error|null} */ (reason));
+    return error ?? new TimeoutError(`${jid} didn't answer`);
+}
+
+/**
  * Sends an IQ to a groupchat, or its service, and throws what it was turned
  * down with as an error: a {@link StanzaError}, a {@link TimeoutError} if
  * nothing answered, or the error {@link api.sendIQ} threw, such as one for
@@ -24,8 +38,7 @@ export async function sendRoomIQ(iq) {
     try {
         return await api.sendIQ(iq);
     } catch (e) {
-        const error = await parseErrorStanza(/** @type {Element|Error|null} */ (e));
-        throw error ?? new TimeoutError(`${iq.tree().getAttribute('to')} didn't answer`);
+        throw await toRequestError(e, iq.tree().getAttribute('to'));
     }
 }
 

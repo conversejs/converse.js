@@ -239,6 +239,24 @@ function verifyAndSetAffiliation(
 }
 
 /**
+ * Invites someone to a groupchat, and shows an alert if that fails.
+ * @param {MUC} muc
+ * @param {string} jid
+ * @param {string} [reason]
+ * @returns {Promise<boolean>} Whether the invitation was sent
+ */
+export async function inviteToMUC(muc, jid, reason) {
+    try {
+        await muc.directInvite(jid, reason);
+        return true;
+    } catch (e) {
+        log.error(e);
+        api.alert('error', __('Error'), __('Sorry, %1$s could not be invited to this groupchat', jid));
+        return false;
+    }
+}
+
+/**
  * @param {MUC} muc
  * @param {string} [affiliation]
  */

@@ -19,8 +19,9 @@ const AFFILIATION_LISTS = ['owner', 'admin', 'member', 'outcast'];
  * @param {unknown} e - What headless threw
  * @param {string} jid - The room
  * @param {string} doing - What we asked for, such as "configure it"
+ * @param {'owner' | 'admin'} [required] - The lowest affiliation that may do that
  */
-export function roomError(e, jid, doing) {
+export function roomError(e, jid, doing, required = 'owner') {
     if (e instanceof errors.CodedError && e.code === 'invalid-room-settings') {
         // A RoomSettingsError
         const { problems, settings } = /** @type {{ problems: string[], settings: string[] }} */ (
@@ -35,6 +36,13 @@ export function roomError(e, jid, doing) {
     if (e instanceof errors.TimeoutError) {
         return new RPCError(ERRORS.NOT_CONNECTED, `${jid} didn't answer when asked to ${doing}.`);
     }
+    if (e instanceof errors.CodedError && e.code === 'not-connected') {
+        return new RPCError(
+            ERRORS.NOT_CONNECTED,
+            `The daemon isn't connected to the server, so it couldn't ask ${jid} to ${doing}. Try again.`,
+            { code: e.code, see: ['daemon.status'] },
+        );
+    }
     if (!(e instanceof errors.StanzaError)) return e;
 
     const condition = conditionOf(e);
@@ -43,9 +51,10 @@ export function roomError(e, jid, doing) {
         return new RPCError(ERRORS.NOT_FOUND, `There's no room ${jid}.${said}`, { condition });
     }
     if (isRefusal(e)) {
+        const who = required === 'admin' ? 'an admin or owner' : 'an owner';
         return new RPCError(
             ERRORS.FORBIDDEN,
-            `${jid} wouldn't let us ${doing} (${condition}): that takes an owner of the room.${said}`,
+            `${jid} wouldn't let us ${doing} (${condition}): that takes ${who} of the room.${said}`,
             { condition },
         );
     }
@@ -60,13 +69,14 @@ export function roomError(e, jid, doing) {
  * @param {string} jid - The room
  * @param {string} doing - What we ask for, such as "configure it"
  * @param {() => Promise<T>} request
+ * @param {'owner' | 'admin'} [required] - The lowest affiliation that may do that
  * @returns {Promise<T>}
  */
-export async function askRoom(jid, doing, request) {
+export async function askRoom(jid, doing, request, required) {
     try {
         return await request();
     } catch (e) {
-        throw roomError(e, jid, doing);
+        throw roomError(e, jid, doing, required);
     }
 }
 

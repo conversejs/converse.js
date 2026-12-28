@@ -33,8 +33,8 @@ import {
     PRES_SHOW_VALUES,
 } from '../../shared/constants.js';
 import { Strophe, Stanza } from 'strophe.js';
-import { TimeoutError, ItemNotFoundError, StanzaError } from '../../shared/errors.js';
-import { computeAffiliationsDelta, setAffiliations, getAffiliationList } from './affiliations/utils.js';
+import { CodedError, TimeoutError, ItemNotFoundError, StanzaError } from '../../shared/errors.js';
+import { computeAffiliationsDelta, setAffiliations, getAffiliationList, isRefusal } from './affiliations/utils.js';
 import { initStorage, createStore } from '../../utils/storage.js';
 import { getErrorCondition, getStanzaIDsByJID, isArchived, parseErrorStanza } from '../../shared/parsers.js';
 import { getUniqueId } from '../../utils/index.js';
@@ -46,7 +46,7 @@ import ChatBoxBase from '../../shared/chatbox.js';
 import ColorAwareModel from '../../shared/color.js';
 import ModelWithMessages from '../../shared/model-with-messages.js';
 import ModelWithVCard from '../../shared/model-with-vcard.js';
-import { shouldCreateGroupchatMessage, isInfoVisible } from './utils.js';
+import { shouldCreateGroupchatMessage, isInfoVisible, toRequestError } from './utils.js';
 import MUCSession from './session.js';
 
 const { u, stx } = converse.env;
@@ -59,6 +59,13 @@ const DISCO_INFO_TIMEOUT_ON_JOIN = 30000;
 class MUC extends ModelWithVCard(ModelWithMessages(ColorAwareModel(ChatBoxBase))) {
     /** When we last heard from the MUC, or sent it our join presence. */
     #heard_at = 0;
+
+    /**
+     * Settles once the latest {@link MUC#refreshDiscoInfo} is done, whether or not it worked.
+     * Resolved to begin with, since there's no refresh if the MUC is restored from the cache.
+     * @type {Promise<unknown>}
+     */
+    #disco_refresh = Promise.resolve();
 
     /**
      * @typedef {import('../../shared/message.js').default} BaseMessage
@@ -1452,17 +1459,23 @@ class MUC extends ModelWithVCard(ModelWithMessages(ColorAwareModel(ChatBoxBase))
     }
 
     /**
-     * Send a direct invitation as per XEP-0249
+     * Send a direct invitation as per XEP-0249. In a members-only groupchat,
+     * the person is made a member first, otherwise they won't be able to join.
+     * If the groupchat won't have that, no invitation is sent.
      * @param {String} recipient - JID of the person being invited
      * @param {String} [reason] - Reason for the invitation
+     * @returns {Promise<void>} Resolves once the invitation has been sent
+     * @throws {StanzaError|TimeoutError} If the invitee couldn't be made a member
+     * @throws {CodedError} With the code `not-connected` if the connection was lost
      */
-    directInvite(recipient, reason) {
+    async directInvite(recipient, reason) {
+        // Just after the groupchat is created or reconfigured, `this.features`
+        // is still being updated.
+        await this.#disco_refresh;
         if (this.features.get('membersonly')) {
-            // When inviting to a members-only groupchat, we first add
-            // the person to the member list by giving them an
-            // affiliation of 'member' otherwise they won't be able to join.
-            this.updateMemberLists([{ jid: recipient, affiliation: 'member', reason }]);
+            await this.updateMemberLists([{ jid: recipient, affiliation: 'member', reason }]);
         }
+
         const invitation = stx`
             <message xmlns="jabber:client" to="${recipient}" id="${getUniqueId()}">
                 <x xmlns="jabber:x:conference"
@@ -1470,7 +1483,9 @@ class MUC extends ModelWithVCard(ModelWithMessages(ColorAwareModel(ChatBoxBase))
                     ${this.get('password') ? Stanza.unsafeXML(`password="${Strophe.xmlescape(this.get('password'))}"`) : ''}
                     ${reason ? Stanza.unsafeXML(`reason="${Strophe.xmlescape(reason)}"`) : ''} />
             </message>`;
-        api.send(invitation);
+        if (!api.send(invitation)) {
+            throw new CodedError('not-connected', 'Invitation not sent, there is no connection');
+        }
         /**
          * After the user has sent out a direct invitation (as per XEP-0249),
          * to a roster contact, asking them to join a room.
@@ -1495,7 +1510,17 @@ class MUC extends ModelWithVCard(ModelWithMessages(ColorAwareModel(ChatBoxBase))
      * @param {import('../disco/types').DiscoInfoOptions} [options]
      * @returns {Promise}
      */
-    async refreshDiscoInfo(options) {
+    refreshDiscoInfo(options) {
+        const refresh = this.#fetchDiscoInfo(options);
+        this.#disco_refresh = refresh.catch(() => {});
+        return refresh;
+    }
+
+    /**
+     * @param {import('../disco/types').DiscoInfoOptions} [options]
+     * @returns {Promise}
+     */
+    async #fetchDiscoInfo(options) {
         const result = await api.disco.refresh(this.get('jid'), options);
         if (result instanceof StanzaError) {
             return result;
@@ -1876,7 +1901,9 @@ class MUC extends ModelWithVCard(ModelWithMessages(ColorAwareModel(ChatBoxBase))
      * @returns {Promise}
      *  A promise which is resolved once the list has been
      *  updated or once it's been established there's no need
-     *  to update the list.
+     *  to update the list. It also resolves if we're refused the update, and
+     *  couldn't read all the lists, since the members may be on one of those.
+     * @throws {StanzaError|TimeoutError} If the update failed otherwise
      */
     async updateMemberLists(members) {
         const muc_jid = this.get('jid');
@@ -1900,11 +1927,20 @@ class MUC extends ModelWithVCard(ModelWithMessages(ColorAwareModel(ChatBoxBase))
             [],
         );
 
-        await setAffiliations(
-            muc_jid,
-            computeAffiliationsDelta(true, false, members, /** @type {MemberListItem[]} */ (old_members)),
-        );
-        await this.occupants.fetchMembers();
+        try {
+            await setAffiliations(
+                muc_jid,
+                computeAffiliationsDelta(true, false, members, /** @type {MemberListItem[]} */ (old_members)),
+            );
+        } catch (e) {
+            const error = await toRequestError(e, muc_jid);
+            if (!isRefusal(error) || !aff_lists.some((list) => list instanceof Error)) throw error;
+
+            log.warn(`Not allowed to change the member list of ${muc_jid}, nor to read all of it`);
+            return;
+        }
+        // Not waited for, since the lists have been updated already.
+        this.occupants.fetchMembers().catch((e) => log.error(e));
     }
 
     /**

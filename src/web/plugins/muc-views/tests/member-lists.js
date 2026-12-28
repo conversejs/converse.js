@@ -234,7 +234,9 @@ describe('Someone being invited to a groupchat', function () {
             });
             const invitee_jid = mock.cur_names[0].replace(/ /g, '.').toLowerCase() + '@montague.lit';
             const reason = 'Please join this groupchat';
-            view.model.directInvite(invitee_jid, reason);
+            const invited = view.model.directInvite(invitee_jid, reason);
+
+            await u.waitUntil(() => sent_IQs.at(-1)?.querySelector('item[affiliation="owner"]'));
 
             // Check in reverse order that we requested all three lists
             const owner_iq = sent_IQs.pop();
@@ -297,11 +299,15 @@ describe('Someone being invited to a groupchat', function () {
                 sent_IQs
                     .filter(
                         (iq) =>
-                            sizzle(`iq[to="${muc_jid}"] query[xmlns="http://jabber.org/protocol/muc#admin"]`, iq)
-                                .length,
+                            sizzle(
+                                `iq[to="${muc_jid}"][type="set"] query[xmlns="http://jabber.org/protocol/muc#admin"]`,
+                                iq,
+                            ).length,
                     )
                     .pop(),
             );
+            // Not invited until they're a member
+            expect(sent_stanza).toBeUndefined();
             expect(
                 stanza.outerHTML,
                 `<iq id="${stanza.getAttribute('id')}" to="coven@chat.shakespeare.lit" type="set" xmlns="jabber:client">` +
@@ -321,7 +327,7 @@ describe('Someone being invited to a groupchat', function () {
                 xmlns="jabber:client"/>`;
             _converse.api.connection.get()._dataRecv(mock.createRequest(_converse, result));
 
-            await u.waitUntil(() => view.model.occupants.fetchMembers.calls.count());
+            await invited;
 
             // Finally check that the user gets invited.
             expect(sent_stanza).toEqualStanza(stx`
@@ -329,6 +335,25 @@ describe('Someone being invited to a groupchat', function () {
                 <x jid="coven@chat.shakespeare.lit" reason="Please join this groupchat" xmlns="jabber:x:conference"/>
             </message>
         `);
+        }),
+    );
+
+    it(
+        'is reported as failed if the groupchat turns the invitation down',
+        mock.initConverse(converse, ['chatBoxesFetched'], {}, async function (_converse) {
+            const { api } = _converse;
+            const muc_jid = 'coven@chat.shakespeare.lit';
+            const muc = await mock.openAndEnterMUC(_converse, muc_jid, 'romeo');
+            vi.spyOn(muc, 'directInvite').mockRejectedValue(new Error('forbidden'));
+            const alert = vi.spyOn(api, 'alert').mockResolvedValue(undefined);
+
+            const panel = document.createElement('converse-occupant-bottom-panel');
+            panel.muc = muc;
+            panel.model = muc.occupants.create({ jid: 'hag66@shakespeare.lit', nick: 'thirdwitch' });
+            await panel.invite();
+
+            expect(alert).toHaveBeenCalledOnce();
+            expect(alert.mock.calls[0][0]).toBe('error');
         }),
     );
 });

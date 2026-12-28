@@ -2,6 +2,7 @@ import { _converse, api } from '@converse/headless';
 import { __ } from 'i18n';
 import 'shared/autocomplete/index.js';
 import BottomPanel from 'plugins/chatview/bottom-panel.js';
+import { inviteToMUC } from './utils.js';
 import tplBottomPanel from './templates/occupant-bottom-panel.js';
 
 import './styles/occupant-bottom-panel.scss';
@@ -40,12 +41,13 @@ export default class OccupantBottomPanel extends BottomPanel {
             : api.alert('error', __('Error'), 'Could not find XMPP address');
     }
 
-    invite() {
+    async invite() {
         const jid = this.model.get('jid');
-        api.listen.once('roomInviteSent', () =>
-            api.alert('info', __('Success'), __('The user has been invited to join this groupchat')),
-        );
-        return jid ? this.muc.directInvite(jid) : api.alert('error', __('Error'), 'Could not find XMPP address');
+        if (!jid) return api.alert('error', __('Error'), 'Could not find XMPP address');
+
+        if (await inviteToMUC(this.muc, jid)) {
+            api.alert('info', __('Success'), __('The user has been invited to join this groupchat'));
+        }
     }
 }
 

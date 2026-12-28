@@ -1,6 +1,7 @@
 import spinner from 'templates/spinner.js';
 import { __ } from 'i18n';
 import { html } from 'lit';
+import { FILTER_CONTAINS } from 'shared/autocomplete/utils.js';
 
 /**
  * @param {import('../types').Role} role
@@ -259,7 +260,7 @@ export default (el, o) => {
                                       o.users_with_affiliation instanceof Error
                                           ? html`<li class="list-group-item">${o.users_with_affiliation.message}</li>`
                                           : (o.users_with_affiliation || []).map((item) =>
-                                                (item.nick || item.jid).match(new RegExp(o.affiliations_filter, 'i'))
+                                                FILTER_CONTAINS(item.nick || item.jid, o.affiliations_filter)
                                                     ? affiliation_list_item(el, Object.assign({ item }, o))
                                                     : '',
                                             )
@@ -333,7 +334,7 @@ export default (el, o) => {
                                           : ''
                                   }
                                   ${(o.users_with_role || []).map((item) =>
-                                      item.nick.match(o.roles_filter)
+                                      FILTER_CONTAINS(item.nick, o.roles_filter)
                                           ? tplRoleListItem(el, Object.assign({ item }, o))
                                           : '',
                                   )}

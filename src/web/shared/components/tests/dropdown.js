@@ -44,6 +44,30 @@ describe('A dropdown menu', function () {
     );
 
     it(
+        'still opens after its element was moved in the DOM',
+        mock.initConverse(converse, ['chatBoxesFetched'], {}, async function (_converse) {
+            await mock.waitForRoster(_converse, 'current', 1);
+            await mock.openControlBox(_converse);
+            const dropdown = await u.waitUntil(() =>
+                document.querySelector('converse-roster-contact converse-dropdown'),
+            );
+            await dropdown.updateComplete;
+
+            // Lit moves rows like this when the roster is sorted again
+            const row = dropdown.closest('.list-item');
+            row.parentElement.append(row);
+            dropdown.querySelector('button').click();
+            expect(isOpen(dropdown)).toBe(true);
+
+            // Moving it closes the open menu, and one click opens it again
+            row.parentElement.append(row);
+            expect(isOpen(dropdown)).toBe(false);
+            dropdown.querySelector('button').click();
+            expect(isOpen(dropdown)).toBe(true);
+        }),
+    );
+
+    it(
         "isn't clipped by the scrolling chat it's opened from",
         mock.initConverse(converse, ['chatBoxesFetched'], {}, async function (_converse) {
             await mock.waitForRoster(_converse, 'current', 1);

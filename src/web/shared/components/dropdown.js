@@ -53,11 +53,6 @@ export default class Dropdown extends DropdownBase {
         this.initArrowNavigation();
     }
 
-    connectedCallback() {
-        super.connectedCallback();
-        this.registerEvents();
-    }
-
     disconnectedCallback() {
         this.disableArrowNavigation();
         super.disconnectedCallback();

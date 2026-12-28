@@ -28,15 +28,15 @@ export default class DropdownBase extends CustomElement {
         this.menu = /** @type { HTMLElement|null} */ (this.querySelector('.dropdown-menu'));
         this.button = /** @type {HTMLButtonElement} */ (this.querySelector('button'));
 
-        /** @param {MouseEvent} ev */
-        this._onButtonClick = (ev) => {
+        // Not removed on disconnect: this only runs once, while the element is
+        // reconnected with the same button whenever it's moved in the DOM.
+        this.button.addEventListener('click', (ev) => {
             // Also stops the button's own popover toggling, so that the menu
             // is shown through show() and hide().
             ev.preventDefault();
             ev.stopPropagation();
             this.toggle();
-        };
-        this.button.addEventListener('click', this._onButtonClick);
+        });
     }
 
     connectedCallback() {
@@ -47,11 +47,10 @@ export default class DropdownBase extends CustomElement {
 
     disconnectedCallback() {
         this.removeEventListener('keydown', this.#onKeyDown);
+        // The browser closes a menu that's moved without telling us, and it
+        // would otherwise still count as open once reconnected.
+        if (this.menu) this.hide();
         this.unregisterEvents();
-        if (this._onButtonClick) {
-            this.button?.removeEventListener('click', this._onButtonClick);
-        }
-        this.#popover?.hide();
         super.disconnectedCallback();
     }
 

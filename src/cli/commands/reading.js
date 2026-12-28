@@ -263,7 +263,8 @@ export const READING_COMMANDS = {
             'dnd or offline. As with messages, only what happens after wait starts counts, so a contact who ' +
             'is online already is no match. See contacts for how they are now.\n\n' +
             'With --type request, wait for someone to ask to see your presence. A request that is accepted ' +
-            'at once, because you asked them first, is no match.\n\n' +
+            'at once, because you asked them first, is no match. Nor is one the daemon declines by itself, ' +
+            'as it does with strangers in "bot" mode.\n\n' +
             'With --type invitation, wait for someone to invite you to a room, directly or through the ' +
             'room. Through a room, the room says who invited you, and --from matches only if it shows ' +
             'their JID.\n\n' +

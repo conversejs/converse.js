@@ -53,7 +53,8 @@ accepts and declines nothing:
 
 - `converse wait --type presence --from <contact>`: their availability changes.
   Someone who is online already is no match, so check `converse contacts` first.
-- `converse wait --type request`: someone asks to see your presence.
+- `converse wait --type request`: someone asks to see your presence. In `bot`
+  mode the daemon declines strangers by itself, so they are no match.
 - `converse wait --type invitation`: someone invites you to a room. With
   `--json`, the event names the room, and who invited you if that's known.
 

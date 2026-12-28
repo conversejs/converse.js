@@ -460,7 +460,7 @@ class RosterContacts extends Collection {
     }
 
     /**
-     * Someone withdrew a request we hadn't answered.
+     * Forget a request that was still unanswered: they withdrew it, or we now decline it.
      * @param {RosterContact} contact
      */
     cancelContactRequest(contact) {
@@ -472,6 +472,21 @@ class RosterContacts extends Collection {
     }
 
     /**
+     * Whether the `allow_contact_requests` setting lets someone ask to see our
+     * presence. When it lists who may, so may those we have a subscription
+     * with, as rejecting them would end it. This is checked before
+     * `auto_subscribe`, which only applies to those who may ask.
+     * @param {string} bare_jid
+     * @returns {boolean}
+     */
+    #mayRequest(bare_jid) {
+        const allowed = api.settings.get('allow_contact_requests');
+        if (!Array.isArray(allowed)) return !!allowed;
+
+        return allowed.some((jid) => u.isSameBareJID(jid, bare_jid)) || !!this.get(bare_jid)?.hasSubscription();
+    }
+
+    /**
      * @param {import('./types').PresenceAttributes} attrs
      */
     handleIncomingSubscription(attrs) {
@@ -479,9 +494,11 @@ class RosterContacts extends Collection {
         const bare_jid = attrs.bare_jid;
         const contact = this.get(bare_jid);
 
-        if (!api.settings.get('allow_contact_requests')) {
+        if (!this.#mayRequest(bare_jid)) {
             const { __ } = _converse;
             rejectPresenceSubscription(from, __('This client does not allow presence subscriptions'));
+            // Stored before requests were disallowed, and now sent again by the server.
+            if (contact?.get('requesting')) this.cancelContactRequest(contact);
             return;
         }
         if (api.settings.get('auto_subscribe')) {
@@ -493,10 +510,7 @@ class RosterContacts extends Collection {
         } else if (contact?.get('requesting')) {
             // Already asked: the server redelivers a pending request at every login.
             return;
-        } else if (
-            contact &&
-            (['to', 'from', 'both'].includes(contact.get('subscription')) || contact.get('ask') === 'subscribe')
-        ) {
+        } else if (contact?.hasSubscription()) {
             contact.authorize();
         } else {
             this.addContactRequest(attrs);

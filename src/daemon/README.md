@@ -24,7 +24,8 @@ The daemon itself has no user interface. Clients talk to it over its socket:
 - `draft`: a draft was queued, sent or rejected. For clients that may list drafts.
 - `presence`: a contact's availability changed. What the server reports when the
   daemon connects was there already, and isn't a change.
-- `request`: someone asked to see your presence, and wasn't answered yet.
+- `request`: someone asked to see your presence, and wasn't answered yet. In
+  `bot` mode the daemon declines strangers by itself, without an event.
 - `invitation`: someone invited you to a room, directly (XEP-0249) or through the
   room (XEP-0045).
 

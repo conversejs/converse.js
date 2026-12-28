@@ -148,7 +148,11 @@ Allow the user to remove roster contacts by clicking on the delete icon (i.e. tr
 
 - Default: `true`
 
-Allow users to add one another as contacts. If this is set to false, the **Add a contact** widget, **Contact Requests** and **Pending Contacts** roster sections will all not appear. Additionally, all incoming contact requests will be ignored.
+Allow users to add one another as contacts. If this is set to false, the **Add a contact** widget, **Contact Requests** and **Pending Contacts** roster sections will all not appear. Additionally, all incoming contact requests will be declined.
+
+To allow requests only from certain people, set this to a list of their JIDs, such as `['juliet@capulet.lit']`. All other requests are declined, unless they're from someone whose presence you already see or have asked to see, or who already sees yours.
+
+This setting is checked before [auto_subscribe](#auto_subscribe), which only accepts requests that are allowed here.
 
 ### allow_dragresize
 

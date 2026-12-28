@@ -80,6 +80,15 @@ class RosterContact extends ModelWithVCard(ColorAwareModel(Model)) {
         return ['from', 'both'].includes(this.get('subscription'));
     }
 
+    /**
+     * Whether there's a subscription between us, in either direction, or we
+     * asked for one.
+     * @returns {boolean}
+     */
+    hasSubscription() {
+        return ['to', 'from', 'both'].includes(this.get('subscription')) || this.get('ask') === 'subscribe';
+    }
+
     async openChat() {
         return await api.chats.open(this.get('jid'), {}, true);
     }

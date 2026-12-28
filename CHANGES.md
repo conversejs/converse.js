@@ -38,6 +38,7 @@
 - Full XEP-0172 User Nickname support
 - New `@converse/daemon` and `@converse/cli` packages for terminals and agents
 - `converse rooms create` and `rooms config` set up a groupchat from a spec file
+- `allow_contact_requests` can list the JIDs that may send contact requests
 - `converse accounts register` registers an account, with an invite if needed
 - `converse invites create` asks the server for an account invite (XEP-0401)
 - `converse contacts add`, `remove`, `approve` and `deny` manage the roster

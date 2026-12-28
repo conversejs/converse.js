@@ -181,7 +181,8 @@ can be used with it:
 - `--type presence`: a contact's availability changes. A contact who is online
   already when `wait` starts is no match.
 - `--type request`: someone asks to see your presence. A request that's accepted
-  at once, because you asked them first, is no match.
+  at once, because you asked them first, is no match. Nor is one the daemon
+  declines by itself, as it does with strangers' requests in `bot` mode.
 - `--type invitation`: someone invites you to a room, directly or through the room.
   Through a room, `--from` only matches if the room shows the JID of who invited you.
 
@@ -416,7 +417,8 @@ or JID, ignoring case.
 Someone who asked to see your presence, and has no answer yet, is listed too,
 marked `[wants to subscribe]`. The note they sent is quoted too, but only at full
 access, since a stranger may have written it. Answer them with `contacts approve`
-or `contacts deny`.
+or `contacts deny`. In `bot` mode the daemon declines strangers by itself, so
+they aren't listed.
 
 The four commands below change who sees your presence, and who can message you
 on a server that blocks strangers, so they need full access. A restricted

@@ -413,7 +413,14 @@ alike.
 - **`bot`**. As `owner_only`, plus: a send to a room on `policy.rooms`, or to a
   contact on `policy.direct`, goes out directly, from the agent's account. The
   agent's messages then come from the bot account, and show it as a bot. A
-  contact on `policy.allow` is still a draft.
+  contact on `policy.allow` is still a draft. Anyone who asks to see the
+  agent's presence is declined, except you, and contacts it has a subscription
+  with or asked for one. The config's `settings` can change that:
+  - To also let others ask, such as other agents in `bot` mode, list their JIDs
+    in `allow_contact_requests`. The list replaces the default, so include your
+    own JID. Two agents that add each other as contacts each need the other's.
+  - To be asked about everyone, set `allow_contact_requests` to `true`.
+  - To accept everyone, set `auto_subscribe` to `true`.
 - **`as_user`**. The agent uses your own account. Nothing it asks for is sent:
   a send, reply, correction, retraction, reaction or upload to someone on
   `policy.allow`, or to a room on `policy.rooms`, is a draft, held in the daemon

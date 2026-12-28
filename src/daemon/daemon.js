@@ -146,6 +146,9 @@ async function serve(config, gid) {
         // label for other clients to show, not a permission: it's self-declared.
         client_name: 'Converse daemon',
         client_type: 'bot',
+        // A bot's account has nobody to answer strangers who ask to see its
+        // presence, so they're declined, unless its config accepts everyone.
+        allow_contact_requests: config.mode === 'bot' && !config.settings.auto_subscribe ? [config.owner] : true,
         ...config.settings,
         // So that a daemon started again resumes the stream it had.
         connection_options: {

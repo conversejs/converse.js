@@ -24,6 +24,8 @@ Three npm workspaces:
 
 Sponsor logos are stored in a separate repository at `https://github.com/conversejs/media`.
 This repo should be checked out to the `media/` directory and is git-ignored in the main repo.
+Run `make media` to clone or update it. The build copies the logos that the fullscreen footer uses
+(`SPONSOR_LOGOS` in `rspack/rspack.build.js`) to `dist/images/sponsors/`.
 Without this repo, sponsor logos in `index.html` and the fullscreen footer will show as broken images.
 
 ## Essential Commands

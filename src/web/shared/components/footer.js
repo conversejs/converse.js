@@ -8,6 +8,9 @@ export class ConverseFooter extends CustomElement {
     render() {
         const is_fullscreen = api.settings.get('view_mode') === 'fullscreen';
         const is_dark_theme = isDarkTheme(this);
+        // Copied from the conversejs/media repo by rspack.build.js, so that a
+        // self-hosted install makes no requests to conversejs.org.
+        const logos_path = `${api.settings.get('assets_path')}/images/sponsors`;
         const i18n_sponsors = __('A big thank you to our sponsors 🙏');
         return html`
             ${
@@ -44,8 +47,8 @@ export class ConverseFooter extends CustomElement {
                                                               style="width: 12em"
                                                               src="${
                                                                   is_dark_theme
-                                                                      ? 'https://conversejs.org/media/logos/blokt-invert.png'
-                                                                      : 'https://conversejs.org/media/logos/blokt.png'
+                                                                      ? `${logos_path}/blokt-invert.png`
+                                                                      : `${logos_path}/blokt.png`
                                                               }"
                                                               alt="Blokt Crypto & Privacy"
                                                       /></a>
@@ -59,8 +62,8 @@ export class ConverseFooter extends CustomElement {
                                                               style="width: 12em"
                                                               src="${
                                                                   is_dark_theme
-                                                                      ? 'https://conversejs.org/media/logos/litslink-dark.svg'
-                                                                      : 'https://conversejs.org/media/logos/litslink-light.svg'
+                                                                      ? `${logos_path}/litslink-dark.svg`
+                                                                      : `${logos_path}/litslink-light.svg`
                                                               }"
                                                               alt="LITSLINK software development"
                                                       /></a>

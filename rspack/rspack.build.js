@@ -1,8 +1,16 @@
+import fs from 'fs';
 import { rspack } from '@rspack/core';
 import path from 'path';
 import { merge } from 'webpack-merge';
 import common, { __dirname, scssRule } from '../rspack/rspack.common.js';
 import IgnoreChunkImportsPlugin from './ignore-chunk-imports.js';
+
+// The sponsor logos shown in the web UI's footer. They live in the
+// conversejs/media repo, which `make media` checks out into `media/`.
+const SPONSOR_LOGOS = ['blokt.png', 'blokt-invert.png', 'litslink-light.svg', 'litslink-dark.svg'];
+
+// Without a checkout the build leaves the logos out. With one, a missing logo is an error.
+const has_media = fs.existsSync(path.resolve(__dirname, '../media'));
 
 const buildConfig = (_env, argv) => {
     const isDev = argv?.mode === 'development';
@@ -106,6 +114,11 @@ const buildConfig = (_env, argv) => {
                     { from: 'logo/conversejs-filled-512.svg', to: 'images/logo' },
                     { from: 'logo/conversejs-filled.svg', to: 'images/logo' },
                     { from: 'logo/conversejs-gold-gradient.svg', to: 'images/logo' },
+                    ...SPONSOR_LOGOS.map((name) => ({
+                        from: `media/logos/${name}`,
+                        to: 'images/sponsors',
+                        noErrorOnMissing: !has_media,
+                    })),
                     { from: 'src/web/shared/styles/webfonts', to: 'webfonts' },
                     { from: 'manifest.json', to: 'manifest.json' },
                     { from: 'src/headless/plugins/emoji/emoji.json', to: 'emoji.json' },

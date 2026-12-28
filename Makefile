@@ -107,7 +107,7 @@ version:
 release-checkout:
 	git clone git@github.com:conversejs/converse.js.git --depth 1 --branch $(BRANCH) release-$(BRANCH)
 	@# The bundled .d.ts files in dist/ aren't committed, so generate them for the packages.
-	cd release-$(BRANCH) && make dist && npm run types
+	cd release-$(BRANCH) && make media && make dist && npm run types
 
 .PHONY: publish
 publish:
@@ -126,8 +126,8 @@ postrelease:
 .PHONY: deploy
 deploy:
 	git clone --branch v$(VERSION) git@github.com:conversejs/converse.js.git --depth 1 $(VERSION)
-	cd $(VERSION) && make node && ASSET_PATH=https://cdn.conversejs.org/$(VERSION)/dist/ make dist && make doc
-	cd .. && git pull && make node && ASSET_PATH=https://cdn.conversejs.org/dist/ make dist && make doc
+	cd $(VERSION) && make media && make node && ASSET_PATH=https://cdn.conversejs.org/$(VERSION)/dist/ make dist && make doc
+	cd .. && git pull && make media && make node && ASSET_PATH=https://cdn.conversejs.org/dist/ make dist && make doc
 
 ########################################################################
 ## Install dependencies

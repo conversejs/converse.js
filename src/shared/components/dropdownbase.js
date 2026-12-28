@@ -17,6 +17,8 @@ export default class DropdownBase extends CustomElement {
             ev.stopPropagation();
             this.toggle();
         };
+        // Not removed on disconnect: this only runs once, while the element is
+        // reconnected with the same button whenever it's moved in the DOM.
         this.button.addEventListener('click', this._onButtonClick);
     }
 
@@ -26,14 +28,9 @@ export default class DropdownBase extends CustomElement {
     }
 
     disconnectedCallback() {
+        // A menu left open would lose its position and its click-outside handler
+        if (this.menu) this.hide();
         this.unregisterEvents();
-        if (this._onButtonClick) {
-            this.button?.removeEventListener('click', this._onButtonClick);
-        }
-        if (this._onDocumentClick) {
-            document.removeEventListener('click', this._onDocumentClick);
-        }
-        this._popper?.destroy();
         super.disconnectedCallback();
     }
 

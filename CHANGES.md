@@ -1,5 +1,9 @@
 # Changelog
 
+## 14.0.2 (Unreleased)
+
+- #4117: A contact's menu still opens after the contact moves in the roster
+
 ## 14.0.1 (2026-10-17)
 
 - fix(omemo): Match the SCE affixes of an OMEMO:2 message by namespace instead of by `xmlns`

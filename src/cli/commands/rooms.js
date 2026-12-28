@@ -447,7 +447,7 @@ export const ROOMS_COMMANDS = {
             'Needs full access, since it messages someone outside the send policy.',
         args: [ROOM, ['<jid>', 'Whom to invite']],
         options: [option('reason', '<text>', 'Why, shown with the invitation')],
-        exits: [EXIT.NOT_FOUND],
+        exits: [EXIT.NOT_FOUND, EXIT.FORBIDDEN],
         examples: [
             'converse rooms invite review-42@conference.example.org juliet@capulet.lit',
             'converse rooms invite review-42@conference.example.org juliet@capulet.lit --reason "PR 42 review"',

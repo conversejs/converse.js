@@ -185,9 +185,8 @@ describe('Creating and configuring rooms on a real Prosody', () => {
         expect(
             await romeo.requestFull('rooms.invite', { room: invited, jid: accounts[2].jid, reason: 'PR 42' }),
         ).toEqual({ room: invited, jid: accounts[2].jid });
-        await expect
-            .poll(async () => (await romeo.requestFull('rooms.config', { room: invited })).affiliations.member)
-            .toContain(accounts[2].jid);
+        const { affiliations } = await romeo.requestFull('rooms.config', { room: invited });
+        expect(affiliations.member).toContain(accounts[2].jid);
         expect(await mercutio.request('rooms.join', { room: invited, nick: 'mercutio' })).toMatchObject({
             conversation: { jid: invited },
         });

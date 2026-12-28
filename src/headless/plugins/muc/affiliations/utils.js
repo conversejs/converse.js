@@ -11,9 +11,8 @@ import api from '../../../shared/api/index.js';
 import converse from '../../../shared/api/public.js';
 import log from '@converse/log';
 import { parseMemberListIQ } from '../parsers.js';
-import { sendRoomIQ } from '../utils.js';
-import { StanzaError, TimeoutError } from '../../../shared/errors.js';
-import { parseErrorStanza } from '../../../shared/parsers.js';
+import { sendRoomIQ, toRequestError } from '../utils.js';
+import { StanzaError } from '../../../shared/errors.js';
 
 const { Stanza, Strophe, u, stx } = converse.env;
 
@@ -117,9 +116,7 @@ export async function grantAffiliations(muc_jid, wanted, { unban = [], dry_run =
         try {
             await setAffiliations(muc_jid, granted);
         } catch (e) {
-            // Rejected with null if nothing answered in time.
-            const error = await parseErrorStanza(/** @type {Element|Error|null} */ (e));
-            throw error ?? new TimeoutError(`${muc_jid} didn't answer`);
+            throw await toRequestError(e, muc_jid);
         }
     }
     return { granted, kept };

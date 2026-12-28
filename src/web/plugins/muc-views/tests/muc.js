@@ -1707,7 +1707,7 @@ describe('Groupchats', function () {
 
                 await u.waitUntil(() => view.querySelector('.open-invite-modal') === null);
 
-                view.model.features.set('open', 'true');
+                view.model.features.set({ open: true, membersonly: false });
                 await u.waitUntil(() => view.querySelector('.open-invite-modal'));
 
                 view.querySelector('.open-invite-modal').click();
@@ -1747,6 +1747,7 @@ describe('Groupchats', function () {
                 modal.querySelector('input[type="submit"]').click();
 
                 expect(view.model.directInvite).toHaveBeenCalled();
+                await u.waitUntil(() => sent_stanza?.nodeName === 'message');
                 expect(sent_stanza).toEqualStanza(stx`
                 <message id="${sent_stanza.getAttribute('id')}"
                         to="balthasar@montague.lit"

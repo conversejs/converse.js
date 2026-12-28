@@ -85,16 +85,13 @@ class EmojiPickerDropdown extends DropdownBase {
         this.menu = /** @type {HTMLElement} */ (this.querySelector('.dropdown-menu'));
         this.button = /** @type {HTMLButtonElement} */ (this.querySelector('button'));
 
-        this._onButtonClick =
-            /** @param {MouseEvent} ev */
-            async (ev) => {
-                ev.preventDefault();
-                ev.stopPropagation();
-                await this.#initPicker();
-                await this.updateComplete;
-                this.toggle();
-            };
-        this.button.addEventListener('click', this._onButtonClick);
+        this.button.addEventListener('click', async (ev) => {
+            ev.preventDefault();
+            ev.stopPropagation();
+            await this.#initPicker();
+            await this.updateComplete;
+            this.toggle();
+        });
     }
 
     /**

@@ -551,16 +551,27 @@ async function getLegacyFallbackDevices(unreachable_v2_devices, legacy_devices) 
  *
  * `legacy_only` is whether none of the recipients (besides ourselves) lists a v2
  * device, regardless of whether we can reach it.
+ *
+ * `error` is set if none of the recipients' devices can be encrypted to, for callers that
+ * send something the recipients must be able to read (see {@link getRecipientDevices}).
  * @param {import('../../shared/chatbox.js').default} chatbox
  * @returns {Promise<{
  *      legacy: import('./device.js').default[],
  *      v2: import('./device.js').default[],
- *      legacy_only: boolean
+ *      legacy_only: boolean,
+ *      error?: Error
  * }>}
  */
 async function getBundlesAndBuildSessions(chatbox) {
     let legacy_devices = [];
     let v2_devices = [];
+    // Our own devices only count as recipients if there's nobody else, as in a chat
+    // with ourselves or a groupchat without other members.
+    let only_ourselves = false;
+
+    const own_jid = _converse.session.get('bare_jid').toLowerCase();
+    /** @param {string} jid */
+    const isOwnJID = (jid) => Strophe.getBareJidFromJid(jid).toLowerCase() === own_jid;
 
     if (chatbox instanceof MUC) {
         // Defense-in-depth: OMEMO activation is already gated on this upstream
@@ -581,10 +592,13 @@ async function getBundlesAndBuildSessions(chatbox) {
         // our real JID and an eligible affiliation in a non-anonymous,
         // members-only room); the our_id filter below then drops the sending
         // device, exactly as the 1:1 branch does.
-        const occupants = chatbox.occupants.filter(
+        const members = chatbox.occupants.filter(
             /** @param {import('../../plugins/muc/occupant').default} o */
-            (o) => o.get('jid') && OMEMO_MUC_AFFILIATIONS.includes(o.get('affiliation')),
+            (o) => OMEMO_MUC_AFFILIATIONS.includes(o.get('affiliation')),
         );
+        const occupants = members.filter((o) => o.get('jid'));
+        // A member whose JID we don't know can't be reached, but is still a recipient
+        only_ourselves = members.every((o) => (o.get('jid') ? isOwnJID(o.get('jid')) : o.get('is_self')));
         const [legacy_cols, v2_cols] = await Promise.all([
             Promise.all(occupants.map((o) => getDevicesForContact(o.get('jid'), Strophe.NS.OMEMO))),
             Promise.all(occupants.map((o) => getDevicesForContact(o.get('jid'), Strophe.NS.OMEMO2))),
@@ -615,20 +629,22 @@ async function getBundlesAndBuildSessions(chatbox) {
             throw new errors.CodedError(SEND_ERROR.NO_DEVICES, 'No OMEMO devices found to encrypt for');
         }
 
-        legacy_devices = [...(own_legacy_list?.devices.models ?? []), ...their_legacy.models];
-        v2_devices = [...(own_v2_list?.devices.models ?? []), ...their_v2.models];
+        only_ourselves = isOwnJID(contact_jid);
+        // In a chat with ourselves, their devices are ours
+        legacy_devices = [...((!only_ourselves && own_legacy_list?.devices.models) || []), ...their_legacy.models];
+        v2_devices = [...((!only_ourselves && own_v2_list?.devices.models) || []), ...their_v2.models];
     }
 
     // Exclude our own sending device (we encrypt to our other devices, never the
     // one composing the message).
-    const own_jid = _converse.session.get('bare_jid').toLowerCase();
     const our_key = `${own_jid}/${_converse.state.omemo_store.get('device_id')}`;
     legacy_devices = legacy_devices.filter((d) => getDeviceKey(d) !== our_key);
     v2_devices = v2_devices.filter((d) => getDeviceKey(d) !== our_key);
 
+    const legacy_only = !v2_devices.some((d) => d.get('active') && !isOwnJID(d.get('jid')));
+
     /** @param {import('./device.js').default} d */
-    const isOwn = (d) => Strophe.getBareJidFromJid(d.get('jid')).toLowerCase() === own_jid;
-    const legacy_only = !v2_devices.some((d) => d.get('active') && !isOwn(d));
+    const isRecipient = (d) => only_ourselves || !isOwnJID(d.get('jid'));
 
     // A benign single-device failure (e.g. a stale/orphaned device with no
     // published bundle) must only drop that one device, not abort the whole send,
@@ -690,16 +706,23 @@ async function getBundlesAndBuildSessions(chatbox) {
             }
         }),
     );
-    if (fallback_error && !reachable.some((d) => !isOwn(d) && canEncryptTo(d))) throw fallback_error;
+    const error = reachable.some((d) => isRecipient(d) && canEncryptTo(d))
+        ? undefined
+        : (fallback_error ?? new errors.CodedError(SEND_ERROR.NO_DEVICES, 'No OMEMO devices found to encrypt for'));
+    return { legacy: reachable_legacy, v2: reachable_v2, legacy_only, error };
+}
 
-    v2_devices = reachable_v2;
-    legacy_devices = reachable_legacy;
+/**
+ * Returns the devices to encrypt to when sending something to the recipients of a chat.
+ * Throws if none of them can read it, since it would otherwise look sent when only our
+ * own other devices can.
+ * @param {import('../../shared/chatbox.js').default} chatbox
+ */
+async function getRecipientDevices(chatbox) {
+    const { error, ...devices } = await getBundlesAndBuildSessions(chatbox);
+    if (error) throw error;
 
-    if (legacy_devices.length === 0 && v2_devices.length === 0) {
-        // Nothing reachable and no actionable server error to explain why.
-        throw new errors.CodedError(SEND_ERROR.NO_DEVICES, 'No OMEMO devices found to encrypt for');
-    }
-    return { legacy: legacy_devices, v2: v2_devices, legacy_only };
+    return devices;
 }
 
 /**
@@ -965,8 +988,11 @@ async function getOMEMO2HeartbeatElement(devices) {
  */
 export async function sendOMEMOHeartbeat(chat, version) {
     const is_v2 = version === Strophe.NS.OMEMO2;
-    const { legacy, v2 } = await getBundlesAndBuildSessions(chat);
+    // A heartbeat can also be owed to one of our own devices, so it doesn't matter
+    // whether any of the recipients can be reached.
+    const { legacy, v2, error } = await getBundlesAndBuildSessions(chat);
     const devices = is_v2 ? v2 : legacy;
+    if (error && !devices.some(canEncryptTo)) throw error;
     if (!devices.length) return;
 
     const encrypted_el = is_v2 ? await getOMEMO2HeartbeatElement(devices) : await getLegacyHeartbeatElement(devices);
@@ -1028,7 +1054,7 @@ async function sendOMEMO2ChatState(chatbox) {
 
     const jid = chatbox.get('jid');
     const type = is_muc ? 'groupchat' : 'chat';
-    const { v2, legacy_only } = await getBundlesAndBuildSessions(chatbox);
+    const { v2, legacy_only } = await getRecipientDevices(chatbox);
 
     if (v2.length) {
         const el = await getOMEMO2EncryptedElement(
@@ -1084,7 +1110,7 @@ async function sendOMEMO2ChatState(chatbox) {
  */
 export async function sendOMEMO2Marker(chatbox, to_jid, msg_id, type, msg_type) {
     const stanza_type = msg_type || 'chat';
-    const { v2, legacy_only } = await getBundlesAndBuildSessions(chatbox);
+    const { v2, legacy_only } = await getRecipientDevices(chatbox);
 
     if (v2.length) {
         const el = await getOMEMO2EncryptedElement(
@@ -1132,7 +1158,7 @@ export async function sendOMEMO2Marker(chatbox, to_jid, msg_id, type, msg_type) 
  * @returns {Promise<{elements: import('strophe.js').Builder[], eme_ns: string}>}
  */
 export async function getEncryptedElements(chat, plaintext, extensions = []) {
-    const { legacy, v2, legacy_only } = await getBundlesAndBuildSessions(chat);
+    const { legacy, v2, legacy_only } = await getRecipientDevices(chat);
 
     if (!plaintext && !legacy_only) {
         // Reaching only our own omemo:2 devices isn't enough, the recipients would miss it.
@@ -1150,8 +1176,8 @@ export async function getEncryptedElements(chat, plaintext, extensions = []) {
     if (v2.length > 0) {
         elements.push(await getOMEMO2EncryptedElement(chat, plaintext, extensions, v2));
     }
-    // Advertise the newest method present (v2 if any device uses it). If both
-    // device sets are empty getBundlesAndBuildSessions has already thrown.
+    // Advertise the newest method present (v2 if any device uses it). If no recipient
+    // can be encrypted to, getRecipientDevices has already thrown.
     const eme_ns = v2.length > 0 ? Strophe.NS.OMEMO2 : Strophe.NS.OMEMO;
     return { elements, eme_ns };
 }
@@ -1290,7 +1316,10 @@ async function onOccupantAdded(chatroom, occupant) {
 export function onChatInitialized(chatbox) {
     checkOMEMOSupported(chatbox, true);
 
-    chatbox.on('change:chat_state', () => sendOMEMO2ChatState(chatbox));
+    chatbox.on('change:chat_state', () => {
+        // Nothing to bother the user with, it fails for the message itself as well
+        sendOMEMO2ChatState(chatbox).catch((e) => log.warn(`Could not send an encrypted chat state: ${e}`));
+    });
 
     if (chatbox.get('type') === constants.CHATROOMS_TYPE) {
         /** @type {MUC} */ (chatbox).occupants.on(

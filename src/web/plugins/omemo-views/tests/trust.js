@@ -197,7 +197,7 @@ describe('OMEMO Trust Verification', function () {
                 const contact_jid = mock.cur_names[0].replace(/ /g, '.').toLowerCase() + '@montague.lit';
                 await mock.initializedOMEMO(_converse);
                 await mock.openChatBoxFor(_converse, contact_jid);
-                await u.waitUntil(() => mock.deviceListFetched(_converse, contact_jid, ['555']));
+                await u.waitUntil(() => mock.deviceListFetched(_converse, contact_jid, ['555', '556']));
                 await u.waitUntil(() => _converse.state.omemo_store);
 
                 const view = _converse.chatboxviews.get(contact_jid);
@@ -214,6 +214,17 @@ describe('OMEMO Trust Verification', function () {
                     mock.bundleFetched(_converse, {
                         jid: contact_jid,
                         device_id: '555',
+                        identity_key: '3333',
+                        signed_prekey_id: '4223',
+                        signed_prekey_public: '1111',
+                        signed_prekey_sig: '2222',
+                        prekeys: ['1001', '1002', '1003'],
+                    }),
+                );
+                await u.waitUntil(() =>
+                    mock.bundleFetched(_converse, {
+                        jid: contact_jid,
+                        device_id: '556',
                         identity_key: '3333',
                         signed_prekey_id: '4223',
                         signed_prekey_public: '1111',
@@ -242,6 +253,7 @@ describe('OMEMO Trust Verification', function () {
                 const keys = sent_stanza.querySelectorAll('encrypted header key');
                 const key_rids = Array.from(keys).map((k) => k.getAttribute('rid'));
                 expect(key_rids).not.toContain('555');
+                expect(key_rids).toContain('556');
                 expect(key_rids).toContain('482886413b977930064a5888b92134fe');
             }),
         );

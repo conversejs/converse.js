@@ -7,7 +7,8 @@ import converse from '../../shared/api/public.js';
 import { RSM } from '../../shared/rsm.js';
 import { TimeoutError } from '../../shared/errors.js';
 import { getPage } from './page.js';
-import { DROPPED, searchArchive, unlessDropped } from './utils.js';
+import { DROPPED, searchArchive } from './utils.js';
+import { unlessDropped } from '../../utils/session.js';
 
 const { NS } = Strophe;
 const { dayjs, stx, u } = converse.env;
@@ -216,7 +217,7 @@ export default {
 
             const bare_jid = _converse.session.get('bare_jid');
             const jid = toJID || bare_jid;
-            const supported = await unlessDropped(api.disco.supports(NS.MAM, jid));
+            const supported = await unlessDropped(_converse, api.disco.supports(NS.MAM, jid));
             if (supported === undefined) {
                 return { messages: [], error: new Error(DROPPED) };
             } else if (!supported) {
@@ -291,7 +292,7 @@ export default {
 
             let error;
             const timeout = api.settings.get('message_archiving_timeout');
-            const iq_result = await unlessDropped(api.sendIQ(stanza, timeout, false));
+            const iq_result = await unlessDropped(_converse, api.sendIQ(stanza, timeout, false));
             connection.deleteHandler(message_handler);
             if (iq_result === undefined) {
                 return { messages, error: new Error(DROPPED) };

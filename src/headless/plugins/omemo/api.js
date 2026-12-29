@@ -4,6 +4,8 @@ import api from '../../shared/api/index.js';
 import converse from '../../shared/api/public.js';
 import MUC from '../../plugins/muc/muc.js';
 import OMEMOStore from './store.js';
+import { CodedError } from '../../shared/errors.js';
+import { unlessDropped } from '../../utils/session.js';
 import {
     generateFingerprint,
     getDeviceList,
@@ -14,6 +16,55 @@ import {
 } from './utils.js';
 
 const { Strophe, stx, u } = converse.env;
+
+/**
+ * The last `api.omemo.send` of each chat, which the next one waits for.
+ * @type {WeakMap<import('../../shared/chatbox.js').default, Promise<void>>}
+ */
+const last_sends = new WeakMap();
+
+/**
+ * @param {import('../../shared/chatbox.js').default} chat
+ * @param {string} plaintext
+ * @param {import('strophe.js').Builder[]} extensions
+ */
+async function encryptAndSend(chat, plaintext, extensions) {
+    if (!api.connection.authenticated()) throw notConnectedError();
+
+    let encrypted;
+    try {
+        // The keys never arrive if the connection drops while we fetch them, and later sends wait for this one.
+        encrypted = await unlessDropped(_converse, getEncryptedElements(chat, plaintext || null, extensions));
+    } catch (e) {
+        // Without a connection we can't fetch keys, which says nothing about the recipients.
+        if (!api.connection.authenticated()) throw notConnectedError();
+
+        handleMessageSendError(/** @type {Error} */ (e), chat); // attaches the error code and re-throws
+    }
+    if (!encrypted) throw notConnectedError();
+
+    const { elements, eme_ns } = encrypted;
+    if (!elements.length) return;
+
+    // `from` is our own full JID (the server stamps/overwrites it
+    // regardless); the authenticated identity is the SCE `<from>`
+    // affix set during encryption.
+    const sent = api.send(stx`
+        <message xmlns="jabber:client"
+                from="${_converse.session.get('jid')}"
+                to="${chat.get('jid')}"
+                type="${chat instanceof MUC ? 'groupchat' : 'chat'}"
+                id="${u.getUniqueId()}">
+            ${elements}
+            <encryption xmlns="${Strophe.NS.EME}" namespace="${eme_ns}"/>
+            <store xmlns="${Strophe.NS.HINTS}"/>
+        </message>`);
+    if (!sent) throw notConnectedError();
+}
+
+function notConnectedError() {
+    return new CodedError('not-connected', 'Message not sent, there is no connection');
+}
 
 export default {
     /**
@@ -46,34 +97,22 @@ export default {
          * Legacy OMEMO can only carry text, so without `plaintext` only omemo:2
          * devices are addressed, and nothing is sent if no recipient has one.
          *
+         * The messages of a chat are sent in the order of the calls. One that
+         * fails doesn't stop those after it.
+         *
          * @method _converse.api.omemo.send
          * @param {import('../../shared/chatbox.js').default} chat
          * @param {string} plaintext - the message body (may be empty)
          * @param {import('strophe.js').Builder[]} [extensions] - encrypted SCE `<content>` children
          */
         async send(chat, plaintext, extensions = []) {
-            let stanza;
-            try {
-                const { elements, eme_ns } = await getEncryptedElements(chat, plaintext || null, extensions);
-                if (!elements.length) return;
-
-                // `from` is our own full JID (the server stamps/overwrites it
-                // regardless); the authenticated identity is the SCE `<from>`
-                // affix set during encryption.
-                stanza = stx`<message xmlns="jabber:client"
-                        from="${_converse.session.get('jid')}"
-                        to="${chat.get('jid')}"
-                        type="${chat instanceof MUC ? 'groupchat' : 'chat'}"
-                        id="${u.getUniqueId()}">
-                    ${elements}
-                    <encryption xmlns="${Strophe.NS.EME}" namespace="${eme_ns}"/>
-                    <store xmlns="${Strophe.NS.HINTS}"/>
-                </message>`;
-            } catch (e) {
-                handleMessageSendError(/** @type {Error} */ (e), chat); // attaches the error code and re-throws
-            }
-            // Sending is outside the try block, so a transport failure isn't reported as an encryption failure.
-            api.send(stanza);
+            const last_send = last_sends.get(chat) ?? Promise.resolve();
+            const send = last_send.then(() => encryptAndSend(chat, plaintext, extensions));
+            last_sends.set(
+                chat,
+                send.catch(() => {}),
+            );
+            await send;
         },
 
         session: {

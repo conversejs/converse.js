@@ -299,6 +299,59 @@ export async function getDeviceList(jid, create = false, version = Strophe.NS.OM
 }
 
 /**
+ * Returns the devices of a JID for every OMEMO version. A device that supports
+ * both has two entries, with the same id.
+ *
+ * We ask the server for a device list only once, and wait for a pubsub
+ * notification to learn of any change. Someone who had published no devices yet
+ * keeps an empty list, since the server sends no notifications without a presence
+ * subscription, so an empty list is asked for again.
+ *
+ * If one version's list can't be fetched, the devices of the other are still returned.
+ * @param {string} jid
+ * @returns {Promise<import('./device.js').default[]>}
+ */
+export async function getDevices(jid) {
+    const devices = await Promise.all(
+        [Strophe.NS.OMEMO, Strophe.NS.OMEMO2].map(async (version) => {
+            try {
+                const known_list = await getDeviceList(jid, false, version);
+                if (known_list && !known_list.devices.length) await known_list.fetchDevices(true);
+                const list = known_list ?? (await getDeviceList(jid, true, version));
+                return list.devices.models;
+            } catch (e) {
+                log.error(e);
+                return [];
+            }
+        }),
+    );
+    return devices.flat();
+}
+
+/**
+ * Sets how far a device is trusted, for every OMEMO version it supports.
+ *
+ * The entries we know of are changed at once, since asking the server for more
+ * can take a while, and an untrusted device must not get messages meanwhile.
+ * @param {string} jid
+ * @param {string|number} device_id
+ * @param {import('./types').DeviceTrust} trust
+ * @returns {Promise<import('./device.js').default[]>} The device's entries, or none if there's no such device
+ */
+export async function setDeviceTrust(jid, device_id, trust) {
+    /** @param {import('./device.js').default} d */
+    const isMatch = (d) => String(d.get('id')) === String(device_id);
+    const { devicelists, devicelists_v2 } = _converse.state;
+    const known = [devicelists, devicelists_v2].flatMap((lists) => lists.get(jid)?.devices.filter(isMatch) ?? []);
+    known.forEach((d) => d.save('trusted', trust));
+
+    // The known ones aren't saved again, since the user may have changed their trust meanwhile.
+    const devices = (await getDevices(jid)).filter(isMatch);
+    devices.filter((d) => !known.includes(d)).forEach((d) => d.save('trusted', trust));
+    return devices;
+}
+
+/**
  * @param {import('./device.js').default} device
  */
 export async function generateFingerprint(device) {

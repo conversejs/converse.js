@@ -17,24 +17,11 @@ import { ownJID, requireConnected } from './session.js';
 const { TRUSTED, UNDECIDED, UNTRUSTED } = constants;
 
 /** How a device's trust is named in the protocol, by headless's value for it. */
-/** @type {Record<number, import('./types').DeviceDTO['trust']>} */
+/** @type {Record<number, import('./types').DeviceTrust>} */
 const TRUST_NAMES = { [TRUSTED]: 'trusted', [UNTRUSTED]: 'untrusted', [UNDECIDED]: 'undecided' };
 
 /** The reverse of {@link TRUST_NAMES}, for a trust state the client asks for. */
 const TRUST_VALUES = { trusted: TRUSTED, untrusted: UNTRUSTED, undecided: UNDECIDED };
-
-/**
- * The device list of a JID. Headless asks the server for one only once, and
- * waits for a pubsub notification to learn of any change. One whose owner had
- * published no devices yet stays empty, as the server sends no notifications
- * without a presence subscription, so an empty one is asked for again.
- * @param {string} jid
- */
-async function getDeviceList(jid) {
-    const list = await api.omemo.devicelists.get(jid, true);
-    if (!list.devices.length) await list.fetchDevices(true);
-    return list;
-}
 
 /**
  */
@@ -42,8 +29,9 @@ export function omemoMethods() {
     return {
         /**
          * The OMEMO devices of a conversation's people, or of ours when given the
-         * account's own JID, with each one's trust. The daemon's own device is
-         * marked `this_device`.
+         * account's own JID, with each one's trust. A device that supports both
+         * OMEMO versions is listed once. The daemon's own device is marked
+         * `this_device`.
          * @param {Object} params
          * @param {string} params.conversation - A JID, or a contact's name
          * @returns {Promise<import('./types').DeviceList>}
@@ -51,10 +39,10 @@ export function omemoMethods() {
         async 'omemo.devices.list'({ conversation }) {
             const jid = await resolveJID(conversation, 'conversation');
             const own_id = await ready();
-            const list = await getDeviceList(jid);
             const own = jid === ownJID();
+            const by_id = Map.groupBy(await api.omemo.devices.get(jid), (device) => String(device.get('id')));
             const devices = await Promise.all(
-                list.devices.models.map((device) => toDeviceDTO(device, { own, own_id })),
+                [...by_id.values()].map((entries) => toDeviceDTO(entries, { own, own_id })),
             );
             const chat = own ? null : await api.chats.get(jid);
             return {
@@ -65,8 +53,9 @@ export function omemoMethods() {
         },
 
         /**
-         * Sets how far one of a conversation's devices is trusted. Full access
-         * only: a restricted client can see trust but never change it.
+         * Sets how far one of a conversation's devices is trusted, for every OMEMO
+         * version it supports. Full access only: a restricted client can see trust
+         * but never change it.
          * @param {Object} params
          * @param {string} params.conversation - A JID, or a contact's name
          * @param {string} params.device - The device's id, as `omemo.devices.list` gives it
@@ -79,9 +68,8 @@ export function omemoMethods() {
                 throw new RPCError(ERRORS.INVALID_PARAMS, '"trust" must be "trusted", "untrusted" or "undecided".');
             }
             const own_id = await ready();
-            const list = await getDeviceList(jid);
-            const model = list.devices.models.find((d) => String(d.get('id')) === String(device));
-            if (!model) {
+            const entries = await api.omemo.devices.trust.set(jid, device, TRUST_VALUES[trust]);
+            if (!entries.length) {
                 throw new RPCError(
                     ERRORS.NOT_FOUND,
                     `${jid} has no OMEMO device ${JSON.stringify(String(device))}. ` +
@@ -89,8 +77,7 @@ export function omemoMethods() {
                     { see: ['omemo.devices.list'] },
                 );
             }
-            model.save('trusted', TRUST_VALUES[trust]);
-            return toDeviceDTO(model, { own: jid === ownJID(), own_id });
+            return toDeviceDTO(entries, { own: jid === ownJID(), own_id });
         },
     };
 
@@ -108,17 +95,35 @@ export function omemoMethods() {
 }
 
 /**
- * @param {import('@converse/headless').Device} device
+ * @param {import('@converse/headless').Device[]} entries - The device's entry for each OMEMO version it supports
  * @param {Object} context
  * @param {boolean} context.own - Whether the device belongs to the account
  * @param {string} context.own_id - The daemon's own device id
  * @returns {Promise<import('./types').DeviceDTO>}
  */
-async function toDeviceDTO(device, { own, own_id }) {
-    const id = String(device.get('id'));
+async function toDeviceDTO(entries, { own, own_id }) {
+    const id = String(entries[0].get('id'));
+    const versions = await Promise.all(entries.map(toDeviceVersionDTO));
+    // Trust that differs is "undecided": the device must not be shown as
+    // untrusted while it may still get messages, nor as trusted while the user
+    // hasn't trusted every one of its keys.
+    const { trust } = versions[0];
     return {
         id,
         this_device: own && id === own_id,
+        active: versions.some((v) => v.active),
+        trust: versions.every((v) => v.trust === trust) ? trust : 'undecided',
+        versions,
+    };
+}
+
+/**
+ * @param {import('@converse/headless').Device} device
+ * @returns {Promise<import('./types').DeviceVersionDTO>}
+ */
+async function toDeviceVersionDTO(device) {
+    return {
+        version: device.isV2() ? 'omemo2' : 'legacy',
         active: device.get('active') !== false,
         trust: TRUST_NAMES[device.get('trusted')] ?? 'undecided',
         fingerprint: await fingerprintOf(device),

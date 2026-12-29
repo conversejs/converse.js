@@ -13,7 +13,7 @@
  * shape of the DTOs in `types.ts`: a field may be added within a version, but
  * never renamed, removed or given a new meaning.
  */
-export const PROTOCOL_VERSION = 3;
+export const PROTOCOL_VERSION = 4;
 
 /**
  * The largest file `files.upload` takes, before any server's own limit. It's

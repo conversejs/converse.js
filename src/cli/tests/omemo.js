@@ -12,16 +12,34 @@ import { run } from './run.js';
 const JULIET = 'juliet@capulet.lit';
 
 describe('converse omemo output', () => {
-    it('shows a device on one line: its id, its trust, then its fingerprint', () => {
-        expect(
-            formatDevice({ id: '555', this_device: false, active: true, trust: 'undecided', fingerprint: 'ab12' }),
-        ).toBe('555  undecided ab12\n');
+    const legacy = { version: 'legacy', active: true, trust: 'undecided', fingerprint: 'ab12' };
+    const omemo2 = { version: 'omemo2', active: true, trust: 'undecided', fingerprint: 'cd34' };
+    const device = { id: '555', this_device: false, active: true, trust: 'undecided', versions: [legacy, omemo2] };
+
+    it('shows a device on one line: its id, its trust, then its fingerprint for each OMEMO version', () => {
+        expect(formatDevice(device)).toBe('555  undecided  legacy ab12  omemo2 cd34\n');
     });
 
     it('brackets what is notable about a device', () => {
-        expect(formatDevice({ id: '9', this_device: true, active: false, trust: 'trusted', fingerprint: null })).toBe(
-            '9  trusted  (this daemon, inactive, no fingerprint yet)\n',
+        const versions = [legacy, { ...omemo2, fingerprint: null }];
+        expect(formatDevice({ ...device, this_device: true, active: false, versions })).toBe(
+            '555  undecided  legacy ab12  (this daemon, inactive, no omemo2 fingerprint yet)\n',
         );
+    });
+
+    it('brackets in what the OMEMO versions of a device differ', () => {
+        const versions = [
+            { ...legacy, trust: 'untrusted' },
+            { ...omemo2, active: false },
+        ];
+        expect(formatDevice({ ...device, versions })).toBe(
+            '555  undecided  legacy ab12  omemo2 cd34  (legacy untrusted, omemo2 undecided, omemo2 inactive)\n',
+        );
+    });
+
+    it('does not let a device id pass as another device', () => {
+        const line = formatDevice({ ...device, id: '555\n  666  trusted' });
+        expect(line).toBe('"555\\n  666  trusted"  undecided  legacy ab12  omemo2 cd34\n');
     });
 
     it('says whether encryption is on for the conversation, above its devices', () => {

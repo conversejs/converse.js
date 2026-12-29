@@ -427,15 +427,24 @@ export function formatDeviceList(list) {
 }
 
 /**
- * One device, on one line: its id, its trust, whether it's active, its fingerprint.
+ * One device, on one line: its id, its trust, its fingerprint for each OMEMO
+ * version, then notes, such as in what its versions differ.
  * @param {import('@converse/daemon/types').DeviceDTO} device
  */
-export function formatDevice(device) {
+export function formatDevice({ id, this_device, active, trust, versions }) {
+    const is_mixed = versions.some((v) => v.trust !== trust);
     const notes = [
-        device.this_device && 'this daemon',
-        !device.active && 'inactive',
-        device.fingerprint === null && 'no fingerprint yet',
+        this_device && 'this daemon',
+        !active && 'inactive',
+        ...versions.flatMap((v) => [
+            is_mixed && `${v.version} ${v.trust}`,
+            active && !v.active && `${v.version} inactive`,
+            v.fingerprint === null && `no ${v.version} fingerprint yet`,
+        ]),
     ].filter(Boolean);
-    const fingerprint = device.fingerprint ? ` ${device.fingerprint}` : '';
-    return `${device.id}  ${device.trust}${fingerprint}${notes.length ? `  (${notes.join(', ')})` : ''}\n`;
+    const fingerprints = versions.filter((v) => v.fingerprint !== null).map((v) => `${v.version} ${v.fingerprint}`);
+    // The device's owner chose the id, so it mustn't pass as another line or column.
+    const columns = [escapeInvisible(token(id)), trust, ...fingerprints];
+    if (notes.length) columns.push(`(${notes.join(', ')})`);
+    return columns.join('  ') + '\n';
 }

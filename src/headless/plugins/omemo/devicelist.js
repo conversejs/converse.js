@@ -188,7 +188,10 @@ class DeviceList extends OMEMOVersionAwareModel {
         }
 
         const jid = this.get('jid');
-        return Promise.all(device_ids.map((id) => this.devices.create({ id, jid }, { promise: true })));
+        // A device may have been added while we waited for the server. Creating it again would reset what's stored.
+        return Promise.all(
+            device_ids.map((id) => this.devices.get(id) ?? this.devices.create({ id, jid }, { promise: true })),
+        );
     }
 
     /**

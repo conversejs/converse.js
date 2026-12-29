@@ -99,6 +99,7 @@
 - #4202: The `singleton` chat always opens, whatever chats were stored before
 - #4283: No `received` marker is sent when `send_chat_markers` leaves it out
 - #4336: Opening a contact's details fetches their latest vCard again
+- An encrypted message no longer looks sent if only our own devices can read it
 - Credentials that a plugin supplies log in to the account they name
 - `api.send` and `api.sendIQ` refuse to send before login has finished
 - Reconnecting no longer gives up when a retry fails before login

@@ -455,16 +455,15 @@ async function buildSession(device, version = Strophe.NS.OMEMO) {
  * @param {import('./types').OMEMOVersion} [version]
  */
 export async function getSession(device, version = Strophe.NS.OMEMO) {
-    if (!device.get('bundle')) {
-        log.error(`Could not build an OMEMO session for device ${device.get('id')} because we don't have its bundle`);
-        return null;
-    }
     const { OMEMOAddress } = await getCrypto();
     const address = new OMEMOAddress(device.get('jid'), device.get('id'));
     const store = getVersionedStore(version);
     const session = await store.loadSession(address.toString());
     if (session) {
         return session;
+    } else if (!device.get('bundle')) {
+        log.error(`Could not build an OMEMO session for device ${device.get('id')} because we don't have its bundle`);
+        return null;
     } else {
         try {
             return await buildSession(device, version);
@@ -507,11 +506,57 @@ function isActionableBundleError(e) {
 }
 
 /**
+ * A device's identity for routing is the (bare JID, id) pair: device ids are
+ * unique only per user, so the JID is needed to disambiguate.
+ * @param {import('./device.js').default} device
+ * @returns {string}
+ */
+function getDeviceKey(device) {
+    return `${Strophe.getBareJidFromJid(device.get('jid')).toLowerCase()}/${device.get('id')}`;
+}
+
+/**
+ * Returns the legacy entries of those devices that list omemo:2 without having a
+ * bundle for it, for example because their server refused it.
+ *
+ * This must not become a way around the checks on a device's omemo:2 keys. Trust
+ * and identity keys are stored per version, so the legacy entry doesn't know about
+ * them. We therefore leave out a device if the user distrusts it, if its omemo:2
+ * bundle was rejected, or if we've already seen its omemo:2 identity key.
+ * @param {import('./device.js').default[]} unreachable_v2_devices
+ * @param {import('./device.js').default[]} legacy_devices
+ * @returns {Promise<import('./device.js').default[]>}
+ */
+async function getLegacyFallbackDevices(unreachable_v2_devices, legacy_devices) {
+    const { OMEMOAddress } = await getCrypto();
+    const store = new VersionedOMEMOStore(_converse.state.omemo_store, Strophe.NS.OMEMO2);
+    const keys = new Set(
+        unreachable_v2_devices
+            .filter(
+                (d) =>
+                    d.get('trusted') !== UNTRUSTED &&
+                    !d.get('bundle') &&
+                    !store.hasIdentity(new OMEMOAddress(d.get('jid'), d.get('id')).toString()),
+            )
+            .map(getDeviceKey),
+    );
+    return legacy_devices.filter((d) => keys.has(getDeviceKey(d)) && canEncryptTo(d));
+}
+
+/**
  * Collects the set of recipient devices for a given chatbox, split by OMEMO
  * version.  Deduplicates across versions (by device id) so each physical
- * device is addressed exactly once. V2 is preferred when both versions are present.
+ * device is addressed exactly once. V2 is preferred when both versions are present,
+ * unless the device has no v2 bundle (see {@link getLegacyFallbackDevices}).
+ *
+ * `legacy_only` is whether none of the recipients (besides ourselves) lists a v2
+ * device, regardless of whether we can reach it.
  * @param {import('../../shared/chatbox.js').default} chatbox
- * @returns {Promise<{legacy: import('./device.js').default[], v2: import('./device.js').default[]}>}
+ * @returns {Promise<{
+ *      legacy: import('./device.js').default[],
+ *      v2: import('./device.js').default[],
+ *      legacy_only: boolean
+ * }>}
  */
 async function getBundlesAndBuildSessions(chatbox) {
     let legacy_devices = [];
@@ -574,63 +619,87 @@ async function getBundlesAndBuildSessions(chatbox) {
         v2_devices = [...(own_v2_list?.devices.models ?? []), ...their_v2.models];
     }
 
-    // A device's identity for routing is the (bare JID, id) pair: device ids are
-    // unique only per user, so the JID is needed to disambiguate.
-    /** @param {string} jid @param {string} id */
-    const deviceKey = (jid, id) => `${Strophe.getBareJidFromJid(jid).toLowerCase()}/${id}`;
-
     // Exclude our own sending device (we encrypt to our other devices, never the
     // one composing the message).
-    const our_id = _converse.state.omemo_store.get('device_id');
-    const our_key = deviceKey(_converse.session.get('bare_jid'), our_id);
-    legacy_devices = legacy_devices.filter((d) => deviceKey(d.get('jid'), d.get('id')) !== our_key);
-    v2_devices = v2_devices.filter((d) => deviceKey(d.get('jid'), d.get('id')) !== our_key);
+    const own_jid = _converse.session.get('bare_jid').toLowerCase();
+    const our_key = `${own_jid}/${_converse.state.omemo_store.get('device_id')}`;
+    legacy_devices = legacy_devices.filter((d) => getDeviceKey(d) !== our_key);
+    v2_devices = v2_devices.filter((d) => getDeviceKey(d) !== our_key);
 
-    // Deduplicate across versions: a device that supports both is addressed via
-    // omemo:2 only (preferred), so we drop it from the legacy list here and never
-    // fetch its legacy bundle.
-    const v2_keys = new Set(v2_devices.map((d) => deviceKey(d.get('jid'), d.get('id'))));
-    legacy_devices = legacy_devices.filter((d) => !v2_keys.has(deviceKey(d.get('jid'), d.get('id'))));
+    /** @param {import('./device.js').default} d */
+    const isOwn = (d) => Strophe.getBareJidFromJid(d.get('jid')).toLowerCase() === own_jid;
+    const legacy_only = !v2_devices.some((d) => d.get('active') && !isOwn(d));
 
-    // Fetch bundles for the remaining devices. A benign single-device failure
-    // (e.g. a stale/orphaned device with no published bundle) must only drop
-    // that one device, not abort the whole send — so fetchBundle swallows it and
-    // returns null. A genuinely actionable, contact-wide error
+    // A benign single-device failure (e.g. a stale/orphaned device with no
+    // published bundle) must only drop that one device, not abort the whole send,
+    // so fetchBundle swallows it. A genuinely actionable, contact-wide error
     // (presence-subscription-required, remote-server-not-found) is rethrown
     // instead: it aborts the send and propagates to the user, even when our own
     // other devices are still reachable (encrypting only to ourselves would
     // silently leave the intended recipient unable to read the message).
+    /** @param {import('./device.js').default} d */
     const fetchBundle = async (d) => {
         try {
             await d.getBundle();
-            return d;
         } catch (e) {
             if (isActionableBundleError(e)) throw e;
-            log.error(`Skipping device ${d.get('id')} of ${d.get('jid')}: could not fetch its OMEMO bundle`);
+            log.error(`Could not fetch the OMEMO bundle of device ${d.get('id')} of ${d.get('jid')}`);
             log.error(e);
-            return null;
         }
     };
-    const [legacy_fetched, v2_fetched] = await Promise.all([
-        Promise.all(legacy_devices.map(fetchBundle)),
-        Promise.all(v2_devices.map(fetchBundle)),
-    ]);
-    legacy_devices = legacy_devices.filter((_d, i) => legacy_fetched[i] !== null);
-    v2_devices = v2_devices.filter((_d, i) => v2_fetched[i] !== null);
 
-    // Build sessions, dropping devices where session establishment fails.
-    const [legacy_sessions, v2_sessions] = await Promise.all([
-        Promise.all(legacy_devices.map((d) => getSession(d, Strophe.NS.OMEMO))),
-        Promise.all(v2_devices.map((d) => getSession(d, Strophe.NS.OMEMO2))),
+    /**
+     * Returns those devices that we have a session with, or could set one up with.
+     * An existing session doesn't need the bundle.
+     * @param {import('./device.js').default[]} devices
+     * @param {import('./types').OMEMOVersion} version
+     */
+    const getReachableDevices = async (devices, version) => {
+        await Promise.all(devices.map(fetchBundle));
+        const sessions = await Promise.all(devices.map((d) => getSession(d, version)));
+        return devices.filter((_d, i) => sessions[i] !== null);
+    };
+
+    // Deduplicate across versions: a device that supports both is addressed via
+    // omemo:2 only (preferred), so we don't fetch its legacy bundle.
+    const v2_keys = new Set(v2_devices.map(getDeviceKey));
+    const [reachable_v2, reachable_legacy] = await Promise.all([
+        getReachableDevices(v2_devices, Strophe.NS.OMEMO2),
+        getReachableDevices(
+            legacy_devices.filter((d) => !v2_keys.has(getDeviceKey(d))),
+            Strophe.NS.OMEMO,
+        ),
     ]);
-    legacy_devices = legacy_devices.filter((_d, i) => legacy_sessions[i] !== null);
-    v2_devices = v2_devices.filter((_d, i) => v2_sessions[i] !== null);
+
+    const reachable = [...reachable_v2, ...reachable_legacy];
+    const fallback_devices = await getLegacyFallbackDevices(
+        v2_devices.filter((d) => !reachable_v2.includes(d)),
+        legacy_devices,
+    );
+    // We fetch these one by one, since an actionable error for one of them must not
+    // abort a send that reaches another recipient device.
+    let fallback_error;
+    await Promise.all(
+        fallback_devices.map(async (d) => {
+            try {
+                const devices = await getReachableDevices([d], Strophe.NS.OMEMO);
+                reachable_legacy.push(...devices);
+                reachable.push(...devices);
+            } catch (e) {
+                fallback_error = e;
+            }
+        }),
+    );
+    if (fallback_error && !reachable.some((d) => !isOwn(d) && canEncryptTo(d))) throw fallback_error;
+
+    v2_devices = reachable_v2;
+    legacy_devices = reachable_legacy;
 
     if (legacy_devices.length === 0 && v2_devices.length === 0) {
         // Nothing reachable and no actionable server error to explain why.
         throw new errors.CodedError(SEND_ERROR.NO_DEVICES, 'No OMEMO devices found to encrypt for');
     }
-    return { legacy: legacy_devices, v2: v2_devices };
+    return { legacy: legacy_devices, v2: v2_devices, legacy_only };
 }
 
 /**
@@ -701,6 +770,14 @@ function groupByJID(dicts) {
 }
 
 /**
+ * @param {import('./device').default} device
+ * @returns {boolean} Whether the device is active and not distrusted by the user.
+ */
+function canEncryptTo(device) {
+    return device.get('trusted') != UNTRUSTED && device.get('active');
+}
+
+/**
  * Encrypt the given key material with the long-standing OMEMO session of each
  * eligible (trusted + active) recipient device.
  * @param {ArrayBuffer} key_and_tag
@@ -708,11 +785,7 @@ function groupByJID(dicts) {
  * @param {import('./types').OMEMOVersion} version
  */
 function encryptKeyForDevices(key_and_tag, devices, version) {
-    return Promise.all(
-        devices
-            .filter((d) => d.get('trusted') != UNTRUSTED && d.get('active'))
-            .map((d) => encryptKey(key_and_tag, d, version)),
-    );
+    return Promise.all(devices.filter(canEncryptTo).map((d) => encryptKey(key_and_tag, d, version)));
 }
 
 /**
@@ -925,6 +998,8 @@ export async function sendOMEMOHeartbeat(chat, version) {
  *   other clients do for legacy OMEMO.
  * - Mixed session (both v2 and legacy devices) → encrypted only; legacy
  *   devices in a mixed session do not receive a CSN.
+ * - OMEMO:2 devices listed, but none reachable → nothing, so that we don't fall
+ *   back to cleartext.
  *
  * @param {import('../../shared/chatbox.js').default} chatbox
  */
@@ -953,7 +1028,7 @@ async function sendOMEMO2ChatState(chatbox) {
 
     const jid = chatbox.get('jid');
     const type = is_muc ? 'groupchat' : 'chat';
-    const { v2, legacy } = await getBundlesAndBuildSessions(chatbox);
+    const { v2, legacy_only } = await getBundlesAndBuildSessions(chatbox);
 
     if (v2.length) {
         const el = await getOMEMO2EncryptedElement(
@@ -974,7 +1049,7 @@ async function sendOMEMO2ChatState(chatbox) {
                 <no-permanent-store xmlns="${Strophe.NS.HINTS}"/>
             </message>`,
         );
-    } else if (legacy.length) {
+    } else if (legacy_only) {
         // Legacy-only session: send cleartext, same as non-OMEMO clients do.
         api.send(
             stx`<message to="${jid}" type="${type}" xmlns="jabber:client">
@@ -998,6 +1073,8 @@ async function sendOMEMO2ChatState(chatbox) {
  *   other clients do for legacy OMEMO.
  * - Mixed session (both v2 and legacy devices) → encrypted only; legacy
  *   devices in a mixed session do not receive the marker.
+ * - OMEMO:2 devices listed, but none reachable → nothing, so that we don't fall
+ *   back to cleartext.
  *
  * @param {import('../../shared/chatbox.js').default} chatbox
  * @param {string} to_jid
@@ -1007,7 +1084,7 @@ async function sendOMEMO2ChatState(chatbox) {
  */
 export async function sendOMEMO2Marker(chatbox, to_jid, msg_id, type, msg_type) {
     const stanza_type = msg_type || 'chat';
-    const { v2, legacy } = await getBundlesAndBuildSessions(chatbox);
+    const { v2, legacy_only } = await getBundlesAndBuildSessions(chatbox);
 
     if (v2.length) {
         const el = await getOMEMO2EncryptedElement(
@@ -1026,7 +1103,7 @@ export async function sendOMEMO2Marker(chatbox, to_jid, msg_id, type, msg_type) 
                 <encryption xmlns="${Strophe.NS.EME}" namespace="${Strophe.NS.OMEMO2}"/>
             </message>`,
         );
-    } else if (legacy.length) {
+    } else if (legacy_only) {
         // Legacy-only session: send cleartext marker, same as non-OMEMO clients do.
         api.send(
             stx`<message from="${_converse.session.get('jid')}"

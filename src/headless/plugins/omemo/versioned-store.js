@@ -56,6 +56,14 @@ export class VersionedOMEMOStore {
         return this.#base.saveIdentity(this.#prefix + address, identity_key);
     }
 
+    /**
+     * @param {string} address
+     * @returns {boolean} Whether we've stored an identity key for this device and version.
+     */
+    hasIdentity(address) {
+        return this.#base.get('identity_key' + this.#prefix + address) !== undefined;
+    }
+
     /** @param {string|number} key_id */
     loadPreKey(key_id) {
         return this.#base.loadPreKey(key_id);

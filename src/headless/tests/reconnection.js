@@ -23,6 +23,64 @@ function neverConnected(connection) {
     connection.remembered = false;
 }
 
+describe('Logging in with a certificate', function () {
+    it(
+        'only uses SASL EXTERNAL, and fails if it is not offered',
+        mock.initConverse(converse, [], { authentication: 'external' }, async (_converse) => {
+            const connection = _converse.api.connection.get();
+            // The mock only has a getter for it
+            Object.defineProperty(connection, '_sasl_mechanism', { value: null, writable: true });
+            const { finish, reconnect } = spyOnOutcomes(connection);
+            const { SASLExternal, SASLPlain, SASLSHA1 } = Strophe;
+            const sent = vi.spyOn(connection, 'send').mockImplementation(() => {});
+            const password_mechanisms = [new SASLPlain(), new SASLSHA1()];
+
+            connection.authenticate([new SASLExternal(), ...password_mechanisms]);
+            expect(sent.mock.lastCall[0].getAttribute('mechanism')).toBe('EXTERNAL');
+
+            sent.mockClear();
+            neverConnected(connection);
+            connection.authenticate(password_mechanisms);
+            expect(sent).not.toHaveBeenCalled();
+            expect(finish).toHaveBeenCalled();
+            expect(reconnect).not.toHaveBeenCalled();
+            expect(_converse.state.connfeedback.get('message')).toContain('certificate');
+        }),
+    );
+
+    it(
+        'still explains the failure once disconnected, if the server offers no mechanism at all',
+        mock.initConverse(converse, ['discoInitialized'], { authentication: 'external' }, async (_converse) => {
+            const { api, state } = _converse;
+            const connection = api.connection.get();
+            neverConnected(connection);
+            // What Strophe reports then, without calling `authenticate`
+            connection.onConnectStatusChanged(Strophe.Status.CONNFAIL, Strophe.ErrorCondition.NO_AUTH_MECH);
+            connection.onConnectStatusChanged(Strophe.Status.DISCONNECTED);
+            await u.waitUntil(() => !api.connection.get());
+            expect(state.connfeedback.get('message')).toContain('certificate');
+        }),
+    );
+
+    it(
+        'ends a dropped session, if the server no longer offers it',
+        mock.initConverse(converse, ['discoInitialized'], { authentication: 'external' }, async (_converse) => {
+            const { api, state } = _converse;
+            const connection = api.connection.get();
+            const reconnect = vi.spyOn(connection, 'requestReconnect').mockImplementation(() => {});
+            connection.onConnectStatusChanged(Strophe.Status.DISCONNECTED);
+            expect(reconnect).toHaveBeenCalledOnce();
+
+            connection.reconnecting = true;
+            connection.onConnectStatusChanged(Strophe.Status.CONNFAIL, Strophe.ErrorCondition.NO_AUTH_MECH);
+            connection.onConnectStatusChanged(Strophe.Status.DISCONNECTED);
+            await u.waitUntil(() => !api.connection.get());
+            expect(reconnect).toHaveBeenCalledOnce();
+            expect(state.connfeedback.get('message')).toContain('certificate');
+        }),
+    );
+});
+
 describe('A connection that fails', function () {
     it(
         'keeps retrying when a retry dies before login has finished',

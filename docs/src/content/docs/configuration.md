@@ -88,6 +88,8 @@ SASL-EXTERNAL is generally used together with x509 client certificates to enable
 
 For more details on this, [read this blog post](https://opkode.com/blog/strophe_converse_sasl_external/).
 
+No other mechanism is used, including custom ones. If the server doesn't offer SASL-EXTERNAL, for example because the browser has no certificate for it, logging in fails.
+
 #### anonymous
 
 This enables anonymous login if the XMPP server supports it. This option can be used together with [auto_login](#auto_login) to automatically and anonymously log a user in as soon as the page loads.

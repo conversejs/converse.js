@@ -608,6 +608,7 @@ async function connect(credentials) {
         }
         if (!connection.reconnecting) {
             connection.reset();
+            connection.service = getConnectionServiceURL();
         }
         connection.connect(jid.toLowerCase());
     } else if (api.settings.get('authentication') === LOGIN) {

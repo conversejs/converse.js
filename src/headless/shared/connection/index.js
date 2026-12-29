@@ -1,6 +1,6 @@
 import log from '@converse/log';
 import _converse from '../_converse.js';
-import { ANONYMOUS, ANONYMOUS_RESET, BOSH_WAIT, LOGOUT } from '../../shared/constants.js';
+import { ANONYMOUS, ANONYMOUS_RESET, BOSH_WAIT, EXTERNAL, LOGOUT } from '../../shared/constants.js';
 import { CONNECTION_STATUS } from '../constants.js';
 import { MemoryStorageBackend, Strophe } from 'strophe.js';
 import { clearSession, endSession, isResumable, tearDown } from '../../utils/session.js';
@@ -322,6 +322,21 @@ export class Connection extends /** @type {import('../types').StropheConnectionC
     }
 
     /**
+     * Strophe prefers mechanisms that need a password, and would try them
+     * without one, so EXTERNAL is singled out when logging in with it.
+     * @param {InstanceType<typeof import('strophe.js').Strophe.SASLMechanism>[]} matched - The mechanisms that the server offers.
+     */
+    authenticate(matched) {
+        if (_converse.api.settings.get('authentication') !== EXTERNAL) return super.authenticate(matched);
+
+        const external = matched.filter((m) => m.mechname === 'EXTERNAL');
+        if (external.length) return super.authenticate(external);
+
+        this._changeConnectStatus(Strophe.Status.CONNFAIL, Strophe.ErrorCondition.NO_AUTH_MECH);
+        this._doDisconnect();
+    }
+
+    /**
      * @param {string} [reason]
      */
     disconnect(reason) {
@@ -480,14 +495,17 @@ export class Connection extends /** @type {import('../types').StropheConnectionC
      *  there was a disconnection.
      * @param {Boolean} [override] - An optional flag to replace any previous
      *  disconnection cause and reason.
+     * @param {String} [message] - What to tell the user, if `reason` is an error condition.
      */
-    setDisconnectionCause(cause, reason, override) {
+    setDisconnectionCause(cause, reason, override, message = reason) {
         if (cause === undefined) {
             delete this.disconnection_cause;
             delete this.disconnection_reason;
+            delete this.disconnection_message;
         } else if (this.disconnection_cause === undefined || override) {
             this.disconnection_cause = cause;
             this.disconnection_reason = reason;
+            this.disconnection_message = message;
         }
     }
 
@@ -509,7 +527,7 @@ export class Connection extends /** @type {import('../types').StropheConnectionC
         this.#finished = true;
         this.#cancelScheduledReconnect();
         this.#clearAttemptTimer();
-        this.setConnectionStatus(Strophe.Status.DISCONNECTED, this.disconnection_reason);
+        this.setConnectionStatus(Strophe.Status.DISCONNECTED, this.disconnection_message);
         const { api } = _converse;
         // Properly tear down the session so that it's possible to manually connect again.
         log.debug('DISCONNECTED');
@@ -671,13 +689,19 @@ export class Connection extends /** @type {import('../types').StropheConnectionC
         } else if (status === Strophe.Status.AUTHFAIL) {
             this.#credentials_rejected = isCredentialRejection(elem);
             if (!condition) {
-                condition = __('Your XMPP address and/or password is incorrect. Please try again.');
+                condition =
+                    _converse.api.settings.get('authentication') === EXTERNAL
+                        ? __('The XMPP server did not accept your certificate for this XMPP address.')
+                        : __('Your XMPP address and/or password is incorrect. Please try again.');
             }
             this.setConnectionStatus(status, condition);
             this.setDisconnectionCause(status, condition, true);
             this.onDisconnected();
         } else if (status === Strophe.Status.CONNFAIL) {
             let feedback = condition;
+            const no_certificate =
+                condition === Strophe.ErrorCondition.NO_AUTH_MECH &&
+                _converse.api.settings.get('authentication') === EXTERNAL;
             if (condition === 'host-unknown' || condition == 'remote-connection-failed') {
                 feedback = __(
                     'We could not connect to %1$s, is your XMPP address correct?',
@@ -688,10 +712,13 @@ export class Connection extends /** @type {import('../types').StropheConnectionC
             } else if (condition === 'policy-violation') {
                 feedback = __('The XMPP server rejected the connection because of a policy violation');
             } else if (condition !== undefined && condition === Strophe?.ErrorCondition?.NO_AUTH_MECH) {
-                feedback = __('The XMPP server did not offer a supported authentication mechanism');
+                feedback = no_certificate
+                    ? __('The XMPP server did not offer to log you in with a certificate. Does your browser have one?')
+                    : __('The XMPP server did not offer a supported authentication mechanism');
             }
             this.setConnectionStatus(status, feedback);
-            this.setDisconnectionCause(status, condition);
+            // Overrides why an earlier connection dropped, since retrying won't bring the certificate back.
+            this.setDisconnectionCause(status, condition, no_certificate, feedback);
             this.#switch_transport = true;
         } else if (status === Strophe.Status.DISCONNECTING) {
             this.setConnectionStatus(status);

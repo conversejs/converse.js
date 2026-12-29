@@ -5,8 +5,8 @@ import tplLoginPanel from './templates/loginform.js';
 
 import './styles/loginform.scss';
 
-const { Strophe } = converse.env;
-const { ANONYMOUS } = constants;
+const { Strophe, u } = converse.env;
+const { ANONYMOUS, EXTERNAL, LOGIN } = constants;
 
 class LoginForm extends CustomElement {
     static get properties() {
@@ -54,10 +54,19 @@ class LoginForm extends CustomElement {
         }
 
         const form = /** @type {HTMLFormElement} */ (ev.target);
-        if (!validateJID(form)) {
-            return;
+        const with_certificate =
+            !u.getAuthenticationMethods().includes(LOGIN) || ev.submitter?.getAttribute('name') === 'certificate';
+
+        const is_valid_jid = validateJID(form);
+        if (with_certificate) {
+            // The certificate button skips the browser's validation, which would ask for a password.
+            const inputs = Array.from(form.querySelectorAll('input:not([name=password])'));
+            if (!inputs.every((el) => /** @type {HTMLInputElement} */ (el).reportValidity())) return;
         }
+        if (!is_valid_jid) return;
+
         updateSettingsWithFormData(form);
+        if (with_certificate) api.settings.set('password', null);
 
         if (!api.settings.get('bosh_service_url') && !api.settings.get('websocket_url')) {
             // We don't have a connection URL available, so we try here to discover
@@ -68,7 +77,7 @@ class LoginForm extends CustomElement {
 
         if (api.settings.get('bosh_service_url') || api.settings.get('websocket_url')) {
             // FIXME: The connection class will still try to discover XEP-0156 connection methods
-            this.connect();
+            this.connect(undefined, with_certificate ? EXTERNAL : LOGIN);
         } else {
             api.settings.set('show_connection_url_input', true);
         }
@@ -92,13 +101,14 @@ class LoginForm extends CustomElement {
 
     /**
      * @param {string} [jid]
+     * @param {'login'|'external'} [authentication]
      */
-    connect(jid) {
+    connect(jid, authentication) {
         if (['#converse/login', '#converse/register'].includes(location.hash)) {
             history.replaceState(history.state, '', `${location.pathname}${location.search}`);
         }
         api.connection.get()?.reset();
-        api.user.login(jid);
+        api.user.login(jid, undefined, { authentication });
     }
 }
 

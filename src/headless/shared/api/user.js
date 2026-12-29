@@ -2,8 +2,14 @@ import _converse from '../_converse.js';
 import log from '@converse/log';
 import presence_api from './presence.js';
 import connection_api from '../connection/api.js';
-import { endSession } from '../../utils/session.js';
-import { attemptNonPreboundSession, resumeSession, setUserJID } from '../../utils/init.js';
+import { endSession, getAuthenticationMethods } from '../../utils/session.js';
+import {
+    attemptNonPreboundSession,
+    chooseAuthentication,
+    recallAuthentication,
+    resumeSession,
+    setUserJID,
+} from '../../utils/init.js';
 import { getOpenPromise } from '@converse/openpromise';
 import { user_settings_api } from '../settings/user/api.js';
 import { LOGOUT } from '../constants.js';
@@ -45,6 +51,9 @@ const api = {
          *  configuration flag to determine whether Converse should try to log
          *  the user in if it fails to restore a previous auth'd session.
          *  Passing `automatic` as a boolean is deprecated.
+         *  With `authentication`, the user chooses one of the methods in the
+         *  `authentication` setting, which is then also used to reconnect.
+         *  Without it, passing a password means `login`, if that's allowed.
          * @returns { Promise<void> }
          * @example _converse.api.user.login(jid, password, { automatic: true });
          */
@@ -54,9 +63,14 @@ const api = {
             jid = jid || api.settings.get('jid');
 
             const connection = connection_api.init(jid);
+            chooseAuthentication(password, typeof options === 'object' ? options?.authentication : undefined);
 
             // `api.connection.retry()` leaves a login alone that's still getting ready.
             return connection.whilePreparing(async () => {
+                if (automatic && !connection.authentication && getAuthenticationMethods().length > 1) {
+                    await recallAuthentication(jid);
+                }
+
                 /**
                  * *Hook* through which a plugin attaches to a session that
                  * already exists elsewhere, such as one held by a shared

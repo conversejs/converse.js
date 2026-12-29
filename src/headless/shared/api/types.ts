@@ -28,6 +28,7 @@ export type ConverseEnv = {
 
 export type LoginOptions = {
     automatic?: boolean; // Whether Converse logs in by itself at start-up, rather than the user logging in
+    authentication?: 'login' | 'external'; // The method to log in with, out of those in the `authentication` setting
 };
 
 // The payload of the `login` hook. A handler that has logged the user in

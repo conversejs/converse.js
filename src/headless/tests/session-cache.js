@@ -420,6 +420,56 @@ describe('A remembered session', function () {
     );
 
     it(
+        'is loaded for a password user, also if certificates are the first way to log in',
+        mock.initConverse(
+            converse,
+            ['chatBoxesFetched'],
+            { authentication: ['external', 'login'] },
+            async (_converse) => {
+                const { api, state } = _converse;
+                // Passing a password logged the user in with it
+                expect(api.connection.get().authentication).toBe('login');
+                await runFirstSession(_converse);
+                const { login_info } = state;
+                await new Promise((success) => login_info.save({ scram_keys: { ck: 'ck' } }, { success }));
+                onTestFinished(() => {
+                    const info = state.login_info ?? login_info;
+                    return new Promise((success) => info.save({ scram_keys: null }, { success }));
+                });
+
+                const trigger = vi.spyOn(api, 'trigger');
+                await reloadOffline(_converse, { password: undefined, authentication: ['external', 'login'] });
+                expect(countEvents(trigger, 'loadSessionCache')).toBe(1);
+                expect(vi.mocked(connection_proto.connect).mock.lastCall[1]).toEqual({ ck: 'ck' });
+            },
+        ),
+    );
+
+    it(
+        'is not resumed with stored SCRAM keys if the user logged in with a certificate',
+        mock.initConverse(
+            converse,
+            ['chatBoxesFetched'],
+            { authentication: ['login', 'external'] },
+            async (_converse) => {
+                const { state } = _converse;
+                await runFirstSession(_converse);
+                const { login_info } = state;
+                await new Promise((success) => login_info.save({ scram_keys: { ck: 'ck' } }, { success }));
+                onTestFinished(() => {
+                    const info = state.login_info ?? login_info;
+                    return new Promise((success) => info.save({ scram_keys: null }, { success }));
+                });
+                // As logging in with a certificate leaves it
+                localStorage.setItem('conversejs-session-authentication', 'external');
+
+                await reloadOffline(_converse, { password: undefined, authentication: ['login', 'external'] });
+                expect(connection_proto.connect).not.toHaveBeenCalled();
+            },
+        ),
+    );
+
+    it(
         "is loaded with a password the browser's credential store hands over without asking",
         mock.initConverse(converse, ['chatBoxesFetched'], {}, async (_converse) => {
             const { api } = _converse;

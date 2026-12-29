@@ -31,7 +31,7 @@ export function shouldShowPasswordResetForm() {
     const mechanism = conn._sasl_mechanism;
     if (mechanism && ['EXTERNAL', 'ANONYMOUS', 'X-OAUTH2', 'OAUTHBEARER'].includes(mechanism.mechname)) {
         return false;
-    } else if (['external', 'anonymous'].includes(api.settings.get('authentication'))) {
+    } else if (['external', 'anonymous'].includes(u.getAuthentication(_converse))) {
         return false;
     }
     return true;

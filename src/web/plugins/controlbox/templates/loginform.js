@@ -77,8 +77,9 @@ function tplDomain(domain) {
 }
 
 function tplAuthFields() {
-    const authentication = api.settings.get('authentication');
+    const methods = u.getAuthenticationMethods();
     const i18n_login = __('Log in');
+    const i18n_login_certificate = __('Log in with a certificate');
     const i18n_xmpp_address = __('XMPP Address');
     const locked_domain = api.settings.get('locked_domain');
     const default_domain = api.settings.get('default_domain');
@@ -103,30 +104,39 @@ function tplAuthFields() {
                 ${locked_domain ? tplDomain(locked_domain) : ''}
             </div>
         </div>
-        ${authentication !== EXTERNAL ? tplPasswordInput() : ''}
+        ${methods.includes(LOGIN) ? tplPasswordInput() : ''}
         ${api.settings.get('show_connection_url_input') ? tplConnectionURLInput() : ''}
         ${show_trust_checkbox ? tplTrustCheckbox(allow_user_trust_override === 'off' ? false : true) : ''}
         <div class="text-center mb-3">
             <button class="btn btn-primary px-5 mx-auto" type="submit">${i18n_login}</button>
         </div>
+        ${
+            methods.includes(LOGIN) && methods.includes(EXTERNAL)
+                ? html`<div class="text-center mb-3">
+                      <button class="btn btn-outline-secondary mx-auto" type="submit" name="certificate" formnovalidate>
+                          ${i18n_login_certificate}
+                      </button>
+                  </div>`
+                : ''
+        }
         <converse-register-link></converse-register-link>
     `;
 }
 
 function tplFormFields() {
-    const authentication = api.settings.get('authentication');
+    const methods = u.getAuthenticationMethods();
     const i18n_disconnected = __('Disconnected');
     const i18n_anon_login = __('Click here to log in anonymously');
     return html`
-        ${authentication == LOGIN || authentication == EXTERNAL ? tplAuthFields() : ''}
+        ${methods.includes(LOGIN) || methods.includes(EXTERNAL) ? tplAuthFields() : ''}
         ${
-            authentication == ANONYMOUS
+            methods.includes(ANONYMOUS)
                 ? html`<div class="text-center mb-3">
                       <button class="btn btn-primary login-anon px-5 mx-auto" type="submit">${i18n_anon_login}</button>
                   </div>`
                 : ''
         }
-        ${authentication == PREBIND ? html`<p class="alert alert-warning">${i18n_disconnected}</p>` : ''}
+        ${methods.includes(PREBIND) ? html`<p class="alert alert-warning">${i18n_disconnected}</p>` : ''}
     `;
 }
 

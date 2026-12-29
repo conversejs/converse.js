@@ -35,6 +35,7 @@
 - #3615: XEP-0277 Microblogging and XEP-0472 Social Feeds
 - #3949: Pin bookmarked conversations to the top (XEP-0469)
 - #3978: XEP-0202 Entity Time
+- #4142: `authentication` can offer both password and certificate login
 - #4201: Shareable links to contacts and groupchats, with a landing page
 - Full XEP-0172 User Nickname support
 - New `@converse/daemon` and `@converse/cli` packages for terminals and agents

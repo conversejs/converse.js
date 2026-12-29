@@ -5,7 +5,7 @@
 .conversejs {
     #controlbox {
         converse-login-form {
-            .btn {
+            .btn:not(.btn-outline-secondary) {
                 color: var(--button-text-color);
             }
             .login-anon {

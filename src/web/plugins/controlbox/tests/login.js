@@ -149,6 +149,37 @@ describe('The Login Form', function () {
     );
 
     it(
+        'lets the user log in with a certificate instead of a password, if both are configured',
+        mock.initConverse(
+            converse,
+            ['chatBoxesInitialized'],
+            { auto_login: false, allow_registration: false, authentication: ['login', 'external'] },
+            async function (_converse) {
+                const { api } = _converse;
+                mock.toggleControlBox(_converse);
+                const cbview = await u.waitUntil(() => _converse.chatboxviews.get('controlbox'));
+                const button = await u.waitUntil(() => cbview.querySelector('button[name="certificate"]'));
+                const login = vi.spyOn(api.user, 'login');
+
+                // The address is still required
+                button.click();
+                expect(login).not.toHaveBeenCalled();
+
+                const connected = api.waitUntil('connected');
+                cbview.querySelector('input[name="jid"]').value = 'romeo@montague.lit';
+                button.click();
+                await u.waitUntil(() => login.mock.calls.length);
+                expect(login).toHaveBeenCalledWith(undefined, undefined, { authentication: 'external' });
+
+                await connected;
+                expect(api.connection.get().authentication).toBe('external');
+                expect(api.connection.get().pass).toBeUndefined();
+                expect(api.connection.remembered()).toBe(false);
+            },
+        ),
+    );
+
+    it(
         'drops the login route from the address bar on login, without a history entry',
         mock.initConverse(
             converse,

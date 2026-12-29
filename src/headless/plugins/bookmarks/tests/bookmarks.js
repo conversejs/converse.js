@@ -637,7 +637,11 @@ describe('A bookmark', function () {
                 _converse,
                 _converse.bare_jid,
                 [{ 'category': 'pubsub', 'type': 'pep' }],
-                ['http://jabber.org/protocol/pubsub#publish-options', 'urn:xmpp:bookmarks:1#compat'],
+                [
+                    'http://jabber.org/protocol/pubsub#publish-options',
+                    'http://jabber.org/protocol/pubsub#config-node-max',
+                    'urn:xmpp:bookmarks:1#compat',
+                ],
             );
             await mock.waitUntilBookmarksReturned(_converse);
 

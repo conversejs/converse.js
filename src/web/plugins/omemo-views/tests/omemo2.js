@@ -980,6 +980,85 @@ describe('OMEMO 2 sending', function () {
     );
 
     it(
+        'sends the removal of a reaction to omemo:2 devices only',
+        mock.initConverse(converse, ['chatBoxesFetched'], {}, async function (_converse) {
+            const { api } = _converse;
+            await mock.waitForRoster(_converse, 'current', 1);
+            const contact_jid = mock.cur_names[0].replace(/ /g, '.').toLowerCase() + '@montague.lit';
+            await mock.initializedOMEMO(_converse);
+            mock.deferV2DeviceList(contact_jid); // we answer this contact's v2 list ourselves
+            await mock.openChatBoxFor(_converse, contact_jid);
+
+            const { model } = _converse.chatboxviews.get(contact_jid);
+            model.set('omemo_active', true);
+            const conn = api.connection.get();
+            await _converse.handleMessageStanza(
+                stx`<message xmlns="jabber:client" from="${contact_jid}" to="${conn.jid}" type="chat" id="omemo-unreact-target">
+                    <body>React to me</body>
+                </message>`,
+            );
+            const message = await u.waitUntil(() => model.messages.findWhere({ msgid: 'omemo-unreact-target' }));
+            const getEncryptedStanzas = () => conn.sent_stanzas.filter((s) => s.querySelector('encrypted'));
+            const bundle = {
+                identity_key: '300000',
+                signed_prekey_id: '4224',
+                signed_prekey_public: '100000',
+                signed_prekey_sig: '200000',
+                prekeys: ['1991', '1992', '1993'],
+            };
+
+            // The contact has an omemo:2 device, and we have a legacy one.
+            let removed = api.reactions.send(message, []);
+            await mock.deviceListFetched(_converse, contact_jid, ['555']);
+            await answerV2DeviceList(_converse, contact_jid, ['555']);
+            await mock.bundleFetched(_converse, {
+                ...bundle,
+                jid: _converse.bare_jid,
+                device_id: '482886413b977930064a5888b92134fe',
+            });
+            await answerV2Bundle(_converse, contact_jid, '555');
+            await removed;
+
+            expect(getEncryptedStanzas().length).toBe(1);
+            const [stanza] = getEncryptedStanzas();
+            expect(sizzle(`encrypted[xmlns="${Strophe.NS.OMEMO2}"] payload`, stanza).length).toBe(1);
+            expect(sizzle(`encrypted[xmlns="${Strophe.NS.OMEMO}"]`, stanza).length).toBe(0);
+
+            // With only legacy devices left, there's nothing to send.
+            const v2_list = await api.omemo.devicelists.get(contact_jid, false, Strophe.NS.OMEMO2);
+            v2_list.devices.reset();
+            removed = api.reactions.send(message, []);
+            await mock.bundleFetched(_converse, { ...bundle, jid: contact_jid, device_id: '555' });
+            await removed;
+            expect(getEncryptedStanzas().length).toBe(1);
+
+            // If the contact has an omemo:2 device that we can't reach, the removal fails.
+            const reactions = { [_converse.bare_jid]: ['👍'] };
+            message.save({ reactions });
+            v2_list.devices.create({ id: '556', jid: contact_jid });
+            const failed = expect(api.reactions.send(message, [])).rejects.toMatchObject({ code: 'no-omemo-devices' });
+            const iq = await u.waitUntil(() =>
+                conn.IQ_stanzas.find(
+                    (s) =>
+                        sizzle(`iq[to="${contact_jid}"] items[node="${Strophe.NS.OMEMO2_BUNDLES}"] item[id="556"]`, s)
+                            .length,
+                ),
+            );
+            conn._dataRecv(
+                mock.createRequest(
+                    _converse,
+                    stx`<iq xmlns="jabber:client" type="error" from="${contact_jid}" to="${conn.jid}" id="${iq.getAttribute('id')}">
+                        <error type="cancel"><item-not-found xmlns="${Strophe.NS.STANZAS}"/></error>
+                    </iq>`,
+                ),
+            );
+            await failed;
+            expect(message.get('reactions')).toEqual(reactions);
+            expect(getEncryptedStanzas().length).toBe(1);
+        }),
+    );
+
+    it(
         'quotes the reacted-to message in the encrypted reaction fallback body',
         mock.initConverse(converse, ['chatBoxesFetched'], {}, async function (_converse) {
             const { api } = _converse;

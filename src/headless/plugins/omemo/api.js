@@ -36,6 +36,9 @@ export default {
          * optimistic state. Awaits the encryption; resolves once the stanza is
          * handed to `api.send`.
          *
+         * Legacy OMEMO can only carry text, so without `plaintext` only omemo:2
+         * devices are addressed, and nothing is sent if no recipient has one.
+         *
          * @method _converse.api.omemo.send
          * @param {import('../../shared/chatbox.js').default} chat
          * @param {string} plaintext - the message body (may be empty)
@@ -45,6 +48,7 @@ export default {
             let stanza;
             try {
                 const { elements, eme_ns } = await getEncryptedElements(chat, plaintext || null, extensions);
+                if (!elements.length) return;
 
                 // `from` is our own full JID (the server stamps/overwrites it
                 // regardless); the authenticated identity is the SCE `<from>`

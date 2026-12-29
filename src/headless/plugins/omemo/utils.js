@@ -1123,16 +1123,28 @@ export async function sendOMEMO2Marker(chatbox, to_jid, msg_id, type, msg_type) 
  * OMEMO `<encrypted>` element(s) to attach to a message stanza plus the EME
  * (XEP-0380) namespace to advertise.
  *
+ * Without `plaintext`, legacy devices are skipped, so `elements` is empty when no
+ * recipient has an omemo:2 device. Throws if some do, but we can't reach any.
+ *
  * @param {import('../../shared/chatbox').default} chat
  * @param {string|null} plaintext - the body (legacy payload / omemo:2 SCE `<body>`)
  * @param {import('strophe.js').Builder[]} [extensions] - encrypted SCE `<content>` children
  * @returns {Promise<{elements: import('strophe.js').Builder[], eme_ns: string}>}
  */
 export async function getEncryptedElements(chat, plaintext, extensions = []) {
-    const { legacy, v2 } = await getBundlesAndBuildSessions(chat);
+    const { legacy, v2, legacy_only } = await getBundlesAndBuildSessions(chat);
+
+    if (!plaintext && !legacy_only) {
+        // Reaching only our own omemo:2 devices isn't enough, the recipients would miss it.
+        const own_jid = _converse.session.get('bare_jid').toLowerCase();
+        if (v2.every((d) => Strophe.getBareJidFromJid(d.get('jid')).toLowerCase() === own_jid)) {
+            throw new errors.CodedError(SEND_ERROR.NO_DEVICES, 'No OMEMO 2 devices found to encrypt for');
+        }
+    }
 
     const elements = [];
-    if (legacy.length > 0) {
+    // Legacy OMEMO can only carry text, so without any there's nothing to send.
+    if (legacy.length > 0 && plaintext) {
         elements.push(await getLegacyEncryptedElement(plaintext, legacy));
     }
     if (v2.length > 0) {

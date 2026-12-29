@@ -92,6 +92,7 @@
 - #4113: OMEMO works on servers that don't know `max_items=max`, like Openfire
 - #4113: Contacts whose OMEMO 2 keys are missing get messages via legacy OMEMO
 - #4117: A contact's menu still opens after the contact moves in the roster
+- #4131: Removing a reaction no longer sends "null" to OMEMO 1 devices
 - #4132: The emoji picker no longer crashes when emoji.json can't be loaded
 - #4142: `external` authentication no longer attempts a password login
 - #4195: Contacts can start an OMEMO session with every prekey we publish

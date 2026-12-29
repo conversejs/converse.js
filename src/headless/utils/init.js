@@ -12,9 +12,30 @@ import { addUnloadListener, IS_BROWSER } from './environment.js';
 import { getRememberedSession } from './remembered-session.js';
 import { isResumable, isTestEnv } from './session.js';
 import { isPersistableModel } from './object.js';
+import { getTabStorageOrigin } from './tab.js';
 
 // Plugins that have no place next to a single chat.
 const SINGLETON_BLACKLIST = ['converse-bookmarks', 'converse-controlbox', 'converse-headlines', 'converse-register'];
+
+/**
+ * The ids of the stored sessions that this page has used, and which are
+ * therefore its own, even if they were copied from another tab to begin with.
+ * @type {Set<string>}
+ */
+const own_sessions = new Set();
+
+/**
+ * The stored sessions that this page has moved on from, to that of another JID.
+ * @type {Map<string, Model>}
+ */
+const left_sessions = new Map();
+
+/**
+ * Marks this page's sessions as no longer in use, since it's going away.
+ */
+function deactivateSessions() {
+    [_converse.session, ...left_sessions.values()].forEach((s) => safeSave(s, { active: false }));
+}
 
 /**
  * Initializes the plugins for the Converse instance.
@@ -190,9 +211,10 @@ function saveJIDtoSession(_converse, jid) {
         resource,
         domain,
         // We use the `active` flag to determine whether we should use the values from sessionStorage.
-        // When "cloning" a tab (e.g. via middle-click), the `active` flag will be set and we'll create
-        // a new empty user session, otherwise it'll be false and we can reuse the user session.
-        // When the tab is reloaded, the `active` flag is set to `false`.
+        // When the tab is reloaded, the `active` flag is set to `false` and we can reuse the user session.
+        // When "cloning" a tab (e.g. by duplicating it), the flag will be set and we'll create a new
+        // empty user session. It'll also be set after a tab was discarded or killed, in which case
+        // the session is reused, see `getTabStorageOrigin`.
         'active': true,
     });
     // Set JID on the connection object so that when we call `connection.bind`
@@ -224,6 +246,28 @@ export async function setUserJID(jid) {
 }
 
 /**
+ * Reads the XEP-0198 state that Strophe stored for the given account.
+ * @param {import('../shared/_converse.js').ConversePrivateGlobal} _converse
+ * @param {string} bare_jid
+ * @param {boolean} [forget=false] - Whether to drop the stored state, without
+ *  ending the stream that it belongs to.
+ * @returns {boolean} Whether there is a stream to resume, or that was resumed.
+ */
+function readStoredStream(_converse, bare_jid, forget = false) {
+    const sm = /** @type {import('strophe.js').StreamManagement|undefined} */ (_converse.api.connection.get()?.sm);
+    if (!sm) return false;
+
+    // Once connected, the state is that of this tab's own stream.
+    if (sm.isTracking()) return sm.resumed;
+
+    sm.initialize(bare_jid);
+    if (forget) sm.clearPersistedState();
+    const is_resumable = !forget && sm.hasResumableState();
+    sm.reset();
+    return is_resumable;
+}
+
+/**
  * @param {import('../shared/_converse.js').ConversePrivateGlobal} _converse
  * @param {string} jid
  */
@@ -243,20 +287,44 @@ export async function initSession(_converse, jid) {
     if (_converse.session?.get('id') !== id) {
         await initPersistentStorage(_converse, bare_jid);
 
+        // Always asked when it isn't shared, so that this tab is known to be
+        // in use when another is cloned from it.
+        const origin = is_shared_session ? 'own' : await getTabStorageOrigin();
+
+        const left_id = _converse.session.get('id');
+        if (left_id) {
+            // The session is that of another JID, which this page used before.
+            if (!is_shared_session) {
+                const left = new Model({ ..._converse.session.attributes });
+                initStorage(left, `${left_id}`, 'session');
+                left_sessions.set(`${left_id}`, left);
+            }
+            _converse.session.clear();
+        }
+
         _converse.session.set({ id });
         initStorage(_converse.session, id, is_shared_session ? 'persistent' : 'session');
         await new Promise((r) => _converse.session.fetch({ success: r, error: r }));
 
-        if (!is_shared_session && _converse.session.get('active')) {
-            // If the `active` flag is set, it means this tab was cloned from
-            // another (e.g. via middle-click), and its session data was copied over.
+        const is_left_active = !is_shared_session && !own_sessions.has(id) && _converse.session.get('active');
+        if (is_left_active && origin !== 'own') {
+            // The `active` flag is still set and another tab may be using this
+            // session, so this tab was cloned from it (e.g. by duplicating it),
+            // and its session data was copied over.
             _converse.session.clear();
             _converse.session.save({ id });
+            readStoredStream(_converse, bare_jid, true);
+        } else if (is_left_active && !readStoredStream(_converse, bare_jid)) {
+            // The tab was discarded or killed, or the process crashed, and
+            // there's no stream to resume, so roster changes were missed.
+            _converse.session.save({ roster_cached: false });
         }
+        own_sessions.add(id);
+        left_sessions.delete(id);
         saveJIDtoSession(_converse, jid);
 
         // Set `active` flag to false when the tab gets reloaded
-        addUnloadListener(() => safeSave(_converse.session, { active: false }));
+        addUnloadListener(deactivateSessions);
 
         /**
          * Triggered once the user's session has been initialized. The session is a

@@ -572,6 +572,31 @@ function clearStores() {
     window.sessionStorage.removeItem(cache_key + 'fetched');
 }
 
+/**
+ * Leaves what a running tab of Romeo's has in sessionStorage. Its `active`
+ * flag is set, since the tab didn't get to handle `pagehide`.
+ * @param {any} sm_storage - Where Strophe keeps the state of the XEP-0198 stream
+ * @param {string} tab_id
+ */
+function storeRunningTab(sm_storage, tab_id) {
+    const id = 'converse.session-romeo@montague.lit';
+    sessionStorage.setItem('converse-tab-id', tab_id);
+    sessionStorage.setItem(
+        `converse-test-session/${id}-${id}`,
+        JSON.stringify({ id, jid: 'romeo@montague.lit/orchard', active: true, roster_cached: true }),
+    );
+    sm_storage.save('strophe-sm:romeo@montague.lit', {
+        id: 'some-long-sm-id',
+        resumeSupported: true,
+        boundJid: 'romeo@montague.lit/orchard',
+        enableSent: true,
+        enabled: true,
+        hIn: 5,
+        hOutAcked: 5,
+        unacked: [],
+    });
+}
+
 export function createRequest(_converse, stanza) {
     const { Strophe } = _converse.env;
     stanza = typeof stanza.tree == 'function' ? stanza.tree() : stanza;
@@ -683,4 +708,5 @@ export default {
     waitForRoster,
     waitUntilBookmarksReturned,
     waitUntilDiscoConfirmed,
+    storeRunningTab,
 };

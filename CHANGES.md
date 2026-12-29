@@ -145,6 +145,7 @@
 - `/kick bob` and similar commands work when the nickname is `Bob`
 - `/ban` and similar commands accept a reason after a JID
 - Typing `(` in the moderator tools' filter boxes no longer breaks the list
+- #4101: A discarded tab resumes its stream; a duplicated tab gets its own
 
 ### Other changes
 

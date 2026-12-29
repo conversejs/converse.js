@@ -5,6 +5,9 @@ const { u, stx, sizzle, Strophe } = converse.env;
 
 const ENTITY = 'plays.shakespeare.lit';
 
+// As in a page that was reloaded, whose stored session is its own to use
+sessionStorage.setItem('converse-tab-id', 'account-scoped-stores');
+
 /**
  * @param {any} _converse
  * @param {string} jid

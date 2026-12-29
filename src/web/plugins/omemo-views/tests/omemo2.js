@@ -756,7 +756,7 @@ describe('OMEMO bundle publishing', function () {
             // don't have to answer the publish IQ here.)
             spyOn(api.pubsub, 'publish').and.resolveTo();
             await store.publishBundle();
-            expect(store.get('bundle_published')).toBe(true);
+            await u.waitUntil(() => store.get('bundle_published'));
             expect(wouldPublish(await store.ensureProvisioned())).toBe(false);
 
             // A bundle that never reached the server (e.g. the initial publish
@@ -764,6 +764,20 @@ describe('OMEMO bundle publishing', function () {
             // resumed-session check would have missed on a BOSH prebind attach.
             store.save({ bundle_published: false });
             expect(wouldPublish(await store.ensureProvisioned())).toBe(true);
+
+            // If the server only refuses the omemo:2 bundle, legacy OMEMO still
+            // gets set up, but we try again on the next connection. See #4113.
+            let refused = false;
+            api.pubsub.publish.and.callFake(async (_jid, node) => {
+                if (node === Strophe.NS.OMEMO2_BUNDLES) {
+                    refused = true;
+                    throw new Error('internal-server-error');
+                }
+            });
+            await store.publishBundle();
+            await u.waitUntil(() => refused);
+            await new Promise((resolve) => setTimeout(resolve));
+            expect(store.get('bundle_published')).toBe(false);
         }),
     );
 });

@@ -13,6 +13,7 @@ import { parseMUCMessage } from '../../plugins/muc/parsers.js';
 import { parseMessage } from '../../plugins/chat/parsers.js';
 import { CHATROOMS_TYPE } from '../../shared/constants.js';
 import { TimeoutError } from '../../shared/errors.js';
+import { unlessDropped } from '../../utils/session.js';
 import MAMPlaceholderMessage from './placeholder.js';
 import { parseErrorStanza } from '../../shared/parsers.js';
 
@@ -173,7 +174,7 @@ export async function fetchArchivedMessages(model, options = {}, should_page = f
     // The session ended, for example before a cached session could connect.
     if (!mam_jid) return;
 
-    const supported = await unlessDropped(api.disco.supports(NS.MAM, mam_jid));
+    const supported = await unlessDropped(_converse, api.disco.supports(NS.MAM, mam_jid));
     if (supported === undefined) return { messages: [], error: new Error(DROPPED) };
     if (!supported) return;
 
@@ -373,30 +374,6 @@ export function createScrollupPlaceholder(model) {
 const catch_ups = new WeakMap();
 
 export const DROPPED = 'The connection dropped while fetching archived messages.';
-
-/**
- * Resolves with `answer`, or with undefined if the connection drops first:
- * nothing sent on it is answered any more then, nor does it time out.
- * While offline there's no connection to drop, so an answer that waits for one is waited for.
- * @template T
- * @param {Promise<T>} answer
- * @returns {Promise<T|undefined>}
- */
-export async function unlessDropped(answer) {
-    if (!api.connection.authenticated()) return answer;
-
-    let onDropped;
-    const dropped = new Promise((resolve) => {
-        onDropped = () => resolve(undefined);
-        // Before a reconnection as well as at the end of the session
-        api.listen.on('beforeTearDown', onDropped);
-    });
-    try {
-        return await Promise.race([answer, dropped]);
-    } finally {
-        api.listen.not('beforeTearDown', onDropped);
-    }
-}
 
 /**
  * Makes sure that the newest messages the archive has are held locally, by

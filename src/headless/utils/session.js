@@ -113,6 +113,32 @@ export async function tearDown(_converse) {
 }
 
 /**
+ * Resolves with `answer`, or with undefined if the connection drops first:
+ * nothing sent on it is answered any more then, nor does it time out.
+ * While offline there's no connection to drop, so an answer that waits for one is waited for.
+ * @template T
+ * @param {import('../shared/_converse.js').ConversePrivateGlobal} _converse
+ * @param {Promise<T>} answer
+ * @returns {Promise<T|undefined>}
+ */
+export async function unlessDropped(_converse, answer) {
+    const { api } = _converse;
+    if (!api.connection.authenticated()) return answer;
+
+    let onDropped;
+    const dropped = new Promise((resolve) => {
+        onDropped = () => resolve(undefined);
+        // Before a reconnection as well as at the end of the session
+        api.listen.on('beforeTearDown', onDropped);
+    });
+    try {
+        return await Promise.race([answer, dropped]);
+    } finally {
+        api.listen.not('beforeTearDown', onDropped);
+    }
+}
+
+/**
  * @param {import('../shared/_converse.js').ConversePrivateGlobal} _converse
  * @param {import('../shared/types').ClearSessionReason} [reason=SESSION_ENDED]
  */

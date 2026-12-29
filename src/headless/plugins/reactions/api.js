@@ -5,6 +5,13 @@ import { getOwnReactionJID } from './utils.js';
 
 const { Strophe, stx, u } = converse.env;
 
+/**
+ * Per message with encrypted reactions still being sent: our last set that others
+ * know of, and the set of the newest call.
+ * @type {WeakMap<import('../../shared/message').default, {sent: string[], newest: string[]}>}
+ */
+const pending_reactions = new WeakMap();
+
 export default {
     /**
      * @namespace _converse.api.reactions
@@ -18,12 +25,13 @@ export default {
          *
          * The message's `reactions` are updated straight away. When the chat
          * is OMEMO-encrypted the reactions go through OMEMO, and if that send
-         * fails the update is rolled back and the error re-thrown, with the
-         * `code` that `api.omemo.send` gave it. Nothing tells the user, so the
-         * caller should report the rejection. Otherwise the
-         * stanza is sent as is, and one that bounces is rolled back by the
-         * `getErrorAttributesForMessage` hook. Without an authenticated
-         * session nothing is sent, and the update is rolled back as well.
+         * fails we go back to the last set that was sent, unless they've changed
+         * again since. The error is re-thrown, with the `code` that
+         * `api.omemo.send` gave it. Nothing tells the user, so the caller should
+         * report the rejection. Otherwise the stanza is sent as is, and one that
+         * bounces is rolled back by the `getErrorAttributesForMessage` hook.
+         * Without an authenticated session nothing is sent, and the update is
+         * rolled back as well.
          *
          * @method _converse.api.reactions.send
          * @param {import('../../shared/message').default} message - The message reacted to
@@ -45,11 +53,23 @@ export default {
             // Reactions are body-coupled metadata: when the chat is OMEMO-encrypted we
             // must not leak them in cleartext, so route them through OMEMO.
             if (chatbox.get('omemo_active')) {
+                const newest = [...emojis]; // A copy, so that it identifies this call
+                const pending = pending_reactions.get(message) ?? { sent: previous, newest: previous };
+                // Changed by something else than an encrypted send, for example by another device of ours
+                if (!isSameSet(previous, pending.newest)) pending.sent = previous;
+                pending.newest = newest;
+                pending_reactions.set(message, pending);
                 try {
                     await sendEncryptedReaction(chatbox, message, msg_id, emojis);
+                    pending.sent = newest;
                 } catch (e) {
-                    setOwnReactions(message, my_jid, previous);
+                    const current = message.get('reactions')?.[my_jid] || [];
+                    if (pending.newest === newest && isSameSet(current, newest)) {
+                        setOwnReactions(message, my_jid, pending.sent);
+                    }
                     throw e;
+                } finally {
+                    if (pending.newest === newest) pending_reactions.delete(message);
                 }
             } else {
                 const sent = api.send(stx`
@@ -66,6 +86,14 @@ export default {
         },
     },
 };
+
+/**
+ * @param {string[]} a
+ * @param {string[]} b
+ */
+function isSameSet(a, b) {
+    return a.length === b.length && a.every((emoji) => b.includes(emoji));
+}
 
 /**
  * Stores our reactions on a message, under the key the server will echo them

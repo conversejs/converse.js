@@ -25,10 +25,13 @@ export type Bundle = {
     fingerprint?: string;
 };
 
+/** Whether the user trusts a device. See `UNDECIDED`, `TRUSTED` and `UNTRUSTED` in constants.js. */
+export type DeviceTrust = 0 | 1 | -1;
+
 export type DeviceAttributes = JIDModelAttributes & {
     id: number;
     bundle?: Bundle;
-    trusted: 0 | 1 | -1;
+    trusted: DeviceTrust;
     active: boolean;
 };
 

@@ -4,7 +4,14 @@ import api from '../../shared/api/index.js';
 import converse from '../../shared/api/public.js';
 import MUC from '../../plugins/muc/muc.js';
 import OMEMOStore from './store.js';
-import { generateFingerprint, getDeviceList, getEncryptedElements, handleMessageSendError } from './utils.js';
+import {
+    generateFingerprint,
+    getDeviceList,
+    getDevices,
+    getEncryptedElements,
+    handleMessageSendError,
+    setDeviceTrust,
+} from './utils.js';
 
 const { Strophe, stx, u } = converse.env;
 
@@ -106,6 +113,47 @@ export default {
              */
             async get(jid, create = false, version = Strophe.NS.OMEMO) {
                 return await getDeviceList(jid, create, version);
+            },
+        },
+
+        /**
+         * The "devices" namespace groups methods for someone's devices, whichever
+         * OMEMO versions they support.
+         *
+         * @namespace _converse.api.omemo.devices
+         * @memberOf _converse.api.omemo
+         */
+        devices: {
+            /**
+             * Returns the devices of a JID for every OMEMO version. A device that
+             * supports both has two entries, with the same id.
+             * @method _converse.api.omemo.devices.get
+             * @param {string} jid
+             * @returns {Promise<import('./device.js').default[]>}
+             */
+            async get(jid) {
+                await api.waitUntil('OMEMOInitialized');
+                return await getDevices(jid);
+            },
+
+            /**
+             * @namespace _converse.api.omemo.devices.trust
+             * @memberOf _converse.api.omemo.devices
+             */
+            trust: {
+                /**
+                 * Sets how far a device is trusted, for every OMEMO version it supports.
+                 * @method _converse.api.omemo.devices.trust.set
+                 * @param {string} jid
+                 * @param {string|number} device_id
+                 * @param {import('./types').DeviceTrust} trust
+                 * @returns {Promise<import('./device.js').default[]>} The device's
+                 *      entries, or none if there's no such device
+                 */
+                async set(jid, device_id, trust) {
+                    await api.waitUntil('OMEMOInitialized');
+                    return await setDeviceTrust(jid, device_id, trust);
+                },
             },
         },
 

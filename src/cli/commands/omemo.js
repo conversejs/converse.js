@@ -13,7 +13,9 @@ export const OMEMO_COMMANDS = {
         summary: "List a contact's OMEMO devices and their trust",
         description:
             "List the OMEMO devices of a contact, or yours with your own JID: each one's trust, " +
-            'whether it is active, its fingerprint, and which one is this daemon. The first line ' +
+            'its fingerprint for each OMEMO version it supports (legacy, omemo2), whether it is ' +
+            'active, and which one is this daemon. If the trust of the two versions differs, it shows ' +
+            '"undecided", with the trust of each in brackets. The first line ' +
             'says whether encryption is on for the conversation. Use it to explain why a send to ' +
             'an encrypted conversation failed.',
         args: [CONTACT],
@@ -35,7 +37,8 @@ export const OMEMO_COMMANDS = {
     'omemo trust': {
         summary: 'Set how far a device is trusted (full access)',
         description:
-            'Set how far an OMEMO device is trusted. Full access only: a restricted client can read ' +
+            'Set how far an OMEMO device is trusted, for every OMEMO version it supports. An untrusted ' +
+            'device gets no messages from then on. Full access only: a restricted client can read ' +
             'trust but never change it.',
         args: [
             CONTACT,

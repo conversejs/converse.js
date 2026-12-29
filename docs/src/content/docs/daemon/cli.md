@@ -479,15 +479,27 @@ contact supports OMEMO only when `"omemo_default": true` is set in the config's
 
 ### `omemo devices <contact>`
 
-Lists the OMEMO devices of a contact, with each one's trust, whether it's active,
-and its fingerprint. Give your own JID to list your devices instead. The first
+Lists the OMEMO devices of a contact, with each one's trust, its fingerprints and
+whether it's active. Give your own JID to list your devices instead. The first
 line says whether encryption is on for the conversation. The device marked
 `this daemon` is the one the daemon is.
 
+A device can support two versions of OMEMO: `legacy`
+(`eu.siacs.conversations.axolotl`) and `omemo2` (`urn:xmpp:omemo:2`). Each version
+has its own fingerprint, so a device that supports both shows two. If the trust of
+the two versions differs, the device is shown as `undecided`, with the trust of each
+version in brackets. That can be the case if you set it in the web client.
+
 ### `omemo trust <contact> <device> <trusted|untrusted|undecided>`
 
-Sets how far a device is trusted. Full access only. A restricted client, such as an
-agent, can read trust but never change it.
+Sets how far a device is trusted, for every OMEMO version it supports. Full access
+only. A restricted client, such as an agent, can read trust but never change it.
+
+- `untrusted`: the device gets no messages.
+- `trusted`: the device gets messages, and you trust each of its keys. Compare every
+  fingerprint that's shown with the device itself first. `omemo2` is preferred for
+  sending, so checking only `legacy` isn't enough.
+- `undecided`: the default. The device gets messages.
 
 ## Rooms
 

@@ -165,13 +165,24 @@ export type Encryption = {
     error: string | null; // Why it couldn't be decrypted, for the user to read
 };
 
+export type DeviceTrust = 'trusted' | 'untrusted' | 'undecided';
+
+// What a device has for one version of OMEMO: `eu.siacs.conversations.axolotl` or `urn:xmpp:omemo:2`.
+export type DeviceVersionDTO = {
+    version: 'legacy' | 'omemo2';
+    active: boolean; // Whether the device is still listed for this version
+    trust: DeviceTrust;
+    // The identity key in the form this version publishes it, as hex, or null if the bundle couldn't be fetched
+    fingerprint: string | null;
+};
+
 // One of a conversation's OMEMO devices, or one of the account's own.
 export type DeviceDTO = {
-    id: string;
+    id: string; // Untrusted: the device's owner chose it
     this_device: boolean; // Whether this is the daemon's own device
-    active: boolean; // Whether messages are encrypted for it
-    trust: 'trusted' | 'untrusted' | 'undecided';
-    fingerprint: string | null; // Hex of its identity key, or null if its bundle couldn't be fetched
+    active: boolean; // Whether it's still listed for at least one version
+    trust: DeviceTrust; // The trust that its versions share, or "undecided" if they differ
+    versions: DeviceVersionDTO[]; // One for each OMEMO version it supports
 };
 
 export type DeviceList = {

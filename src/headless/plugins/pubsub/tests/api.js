@@ -184,6 +184,35 @@ describe('pubsub subscribe/unsubscribe API', function () {
     );
 
     it(
+        'only sends a max_items of "max" if the service supports it',
+        mock.initConverse(converse, [], {}, async function (_converse) {
+            const { api } = _converse;
+            const features = [`${Strophe.NS.PUBSUB}#publish-options`];
+            vi.spyOn(api.disco, 'supports').mockImplementation(async (feature) => features.includes(feature));
+            const sendIQ = vi.spyOn(api, 'sendIQ').mockResolvedValue(stx`<iq xmlns="jabber:client"/>`.tree());
+
+            const publish = async () => {
+                await api.pubsub.publish('pubsub.example.org', 'testnode', stx`<item/>`, { max_items: 'max' });
+                const values = sendIQ.mock.calls
+                    .map(([iq]) => iq.tree().querySelector('field[var="pubsub#max_items"] value'))
+                    .filter(Boolean);
+                return values.pop().textContent;
+            };
+            const create = async () => {
+                await api.pubsub.create('pubsub.example.org', 'testnode', { max_items: 'max' });
+                const iq = sendIQ.mock.calls.map(([iq]) => iq.tree()).findLast((iq) => iq.querySelector('create'));
+                return iq.querySelector('field[var="pubsub#max_items"] value').textContent;
+            };
+            expect(await publish()).toBe('9999');
+            expect(await create()).toBe('9999');
+
+            features.push(`${Strophe.NS.PUBSUB}#config-node-max`);
+            expect(await publish()).toBe('max');
+            expect(await create()).toBe('max');
+        }),
+    );
+
+    it(
         'sends correct IQ for retract',
         mock.initConverse(converse, [], {}, async function (_converse) {
             await mock.waitForRoster(_converse, 'current', 0);

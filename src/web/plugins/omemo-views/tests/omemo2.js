@@ -1157,6 +1157,160 @@ describe('OMEMO 2 sending', function () {
     );
 });
 
+describe('A device that lists omemo:2 without a usable bundle', function () {
+    const UNTRUSTED = -1;
+    const device_id = '555';
+    const { OMEMO, OMEMO2 } = Strophe.NS;
+    const contact_jid = mock.cur_names[0].replace(/ /g, '.').toLowerCase() + '@montague.lit';
+
+    const bundle = {
+        identity_key: btoa('identity'),
+        signed_prekey: { id: 1, public_key: btoa('public'), signature: btoa('signature') },
+        prekeys: [{ id: 1, key: btoa('prekey') }],
+    };
+
+    /**
+     * Opens an encrypted chat with a contact whose device lists both OMEMO versions.
+     * @param {(device) => object|Promise<object>} getBundle - Returns or throws for the device's bundle
+     * @param {string[]} [legacy_only_ids] - The contact's other devices, which only list legacy OMEMO
+     */
+    async function openChat(_converse, getBundle, legacy_only_ids = []) {
+        const { api } = _converse;
+        await mock.waitForRoster(_converse, 'current', 1);
+        await mock.initializedOMEMO(_converse);
+        mock.deferV2DeviceList(contact_jid);
+        await mock.openChatBoxFor(_converse, contact_jid);
+        const { model } = _converse.chatboxviews.get(contact_jid);
+        await mock.deviceListFetched(_converse, contact_jid, [device_id, ...legacy_only_ids]);
+
+        const devices = Promise.all([OMEMO, OMEMO2].map((v) => api.omemo.devicelists.get(contact_jid, true, v)));
+        await answerV2DeviceList(_converse, contact_jid, [device_id]);
+        const [legacy, v2] = (await devices).map((list) => list.devices.get(device_id));
+
+        vi.spyOn(_converse.exports.Device.prototype, 'getBundle').mockImplementation(async function () {
+            const result = await getBundle(this);
+            this.set('bundle', result);
+            return result;
+        });
+        model.set('omemo_active', true);
+        return { model, legacy, v2 };
+    }
+
+    /** A server on which the omemo:2 bundle was never published. Our own other device has no bundle at all. */
+    const withoutV2Bundle = (device) => {
+        if (device.isV2() || device.get('jid') !== contact_jid) throw new Error('item-not-found');
+        return bundle;
+    };
+
+    /** @returns {Promise<string[]>} The OMEMO versions via which the contact's device got a message */
+    async function send(_converse, model) {
+        const { sent_stanzas } = _converse.api.connection.get();
+        const count = sent_stanzas.length;
+        await model.sendMessage({ body: 'Fallback test' }).catch(() => {});
+        const stanzas = sent_stanzas.slice(count).filter((s) => s.nodeName === 'message');
+        return [OMEMO, OMEMO2].filter((ns) =>
+            stanzas.some((s) => sizzle(`encrypted[xmlns="${ns}"] key[rid="${device_id}"]`, s).length),
+        );
+    }
+
+    afterEach(() => vi.restoreAllMocks());
+
+    it(
+        'is sent messages via legacy OMEMO, unless the user distrusts either of its entries',
+        mock.initConverse(converse, ['chatBoxesFetched'], {}, async function (_converse) {
+            const { model, legacy, v2 } = await openChat(_converse, withoutV2Bundle);
+            expect(await send(_converse, model)).toEqual([OMEMO]);
+
+            // The send fails, instead of sending a message that nobody can read
+            const error = { code: 'no-omemo-devices' };
+            v2.set('trusted', UNTRUSTED);
+            await expect(model.sendMessage({ body: 'Unreadable' })).rejects.toMatchObject(error);
+
+            v2.set('trusted', 0);
+            legacy.set('trusted', UNTRUSTED);
+            await expect(model.sendMessage({ body: 'Unreadable' })).rejects.toMatchObject(error);
+        }),
+    );
+
+    it(
+        "doesn't stop messages to other devices if its legacy bundle is refused",
+        mock.initConverse(converse, ['chatBoxesFetched'], {}, async function (_converse) {
+            const other_id = '556';
+            const refusal = stx`
+                <iq type="error" from="${contact_jid}" xmlns="jabber:client">
+                    <error type="auth">
+                        <not-authorized xmlns="${Strophe.NS.STANZAS}"/>
+                        <presence-subscription-required xmlns="${Strophe.NS.PUBSUB_ERROR}"/>
+                    </error>
+                </iq>`.tree();
+            const getBundle = (device) => {
+                if (!device.isV2() && device.get('id') === device_id) {
+                    throw new converse.env.errors.IQError('Could not fetch bundle', refusal);
+                }
+                return withoutV2Bundle(device);
+            };
+            const { model } = await openChat(_converse, getBundle, [other_id]);
+            await model.sendMessage({ body: 'For the other device' });
+            const { sent_stanzas } = _converse.api.connection.get();
+            expect(sent_stanzas.filter((s) => s.querySelector(`key[rid="${other_id}"]`)).length).toBe(1);
+
+            // Without another device that can read the message, the send fails
+            const legacy_list = await _converse.api.omemo.devicelists.get(contact_jid, false, OMEMO);
+            legacy_list.devices.get(other_id).set('trusted', UNTRUSTED);
+            await expect(model.sendMessage({ body: 'Unreadable' })).rejects.toMatchObject({ name: 'IQError' });
+        }),
+    );
+
+    it(
+        'is sent messages via omemo:2 if we already have a session with it',
+        mock.initConverse(converse, ['chatBoxesFetched'], {}, async function (_converse) {
+            const { model } = await openChat(_converse, withoutV2Bundle);
+            _converse.state.omemo_store.save(`sessionv2:${contact_jid}.${device_id}`, 'session');
+            expect(await send(_converse, model)).toEqual([OMEMO2]);
+        }),
+    );
+
+    it(
+        'is not sent messages via legacy OMEMO if we know its omemo:2 identity key',
+        mock.initConverse(converse, ['chatBoxesFetched'], {}, async function (_converse) {
+            const { model } = await openChat(_converse, withoutV2Bundle);
+            _converse.state.omemo_store.save(`identity_keyv2:${contact_jid}.${device_id}`, btoa('known'));
+            expect(await send(_converse, model)).toEqual([]);
+        }),
+    );
+
+    it(
+        'is not sent messages via legacy OMEMO if its omemo:2 bundle was rejected',
+        mock.initConverse(converse, ['chatBoxesFetched'], {}, async function (_converse) {
+            const { model } = await openChat(_converse, () => bundle);
+            const { SessionBuilder } = window.libomemo;
+            vi.spyOn(window.libomemo, 'SessionBuilder').mockImplementation(function (store, address, version) {
+                SessionBuilder.call(this, store, address);
+                if (version === OMEMO2) {
+                    this.processPreKey = () => Promise.reject(new Error('Identity key changed'));
+                }
+            });
+            expect(await send(_converse, model)).toEqual([]);
+        }),
+    );
+
+    it(
+        'is not sent chat states in cleartext',
+        mock.initConverse(converse, ['chatBoxesFetched'], {}, async function (_converse) {
+            const { model } = await openChat(_converse, withoutV2Bundle);
+            const { sent_stanzas } = _converse.api.connection.get();
+            const { getBundle } = _converse.exports.Device.prototype;
+            const count = sent_stanzas.length;
+            getBundle.mockClear();
+            model.set('chat_state', 'composing');
+            // Once the bundles are requested, the chat state is on its way
+            await u.waitUntil(() => getBundle.mock.contexts.some((d) => d.get('jid') === contact_jid && !d.isV2()));
+            await new Promise((resolve) => setTimeout(resolve, 100));
+            expect(sent_stanzas.slice(count).filter((s) => s.querySelector('composing')).length).toBe(0);
+        }),
+    );
+});
+
 describe('The OMEMO session store', function () {
     it(
         'scopes removeAllSessions to its own version (a legacy wipe leaves omemo:2 sessions intact)',

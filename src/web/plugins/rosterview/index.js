@@ -2,7 +2,7 @@
  * @copyright 2025, the Converse.js contributors
  * @license Mozilla Public License (MPLv2)
  */
-import { _converse, api, converse, RosterFilter } from '@converse/headless';
+import { _converse, api, converse, RosterFilter, schemas } from '@converse/headless';
 import RosterContactView from './contactview.js';
 import { clearXMPPProvidersCache, highlightRosterItem } from './utils.js';
 import '../modal/index.js';
@@ -20,13 +20,16 @@ converse.plugins.add('converse-rosterview', {
     dependencies: ['converse-roster', 'converse-modal', 'converse-app-chat', 'converse-blocklist'],
 
     initialize() {
-        api.settings.extend({
-            allow_contact_removal: true,
-            hide_offline_users: false,
-            roster_groups: true,
-            xhr_user_search_url: null,
-            autocomplete_providers_url: 'https://data.xmpp.net/providers/v2/providers-Ds.json',
-        });
+        api.settings.extend(
+            {
+                allow_contact_removal: true,
+                hide_offline_users: false,
+                roster_groups: true,
+                xhr_user_search_url: null,
+                autocomplete_providers_url: 'https://data.xmpp.net/providers/v2/providers-Ds.json',
+            },
+            { schemas: { hide_offline_users: schemas.boolean } },
+        );
         api.promises.add('rosterViewInitialized');
 
         const exports = {

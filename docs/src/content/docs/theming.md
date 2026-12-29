@@ -145,9 +145,29 @@ property:
 Use `dark` for a dark theme. The browser reads this too, and will render
 scrollbars, form controls and other native widgets to match.
 
-A theme that declares nothing is treated as light. There is no list of theme
-names anywhere in Converse, so a third-party theme is on exactly the same
-footing as a bundled one.
+A theme that declares nothing is treated as light, whether it is a bundled theme
+or your own.
+
+### Adding a theme from a plugin
+
+You can set `theme` and `dark_theme` to any theme you have the CSS for. Values
+that come from elsewhere, and are checked with `api.settings.validate()`, have to
+be a bundled theme or one that you configured. A plugin that provides another
+theme can add it to those:
+
+```javascript
+converse.plugins.add('ocean-theme', {
+    dependencies: ['converse-rootview'],
+
+    initialize() {
+        const { oneOf } = converse.env.schemas;
+        this._converse.api.settings.extend(
+            {},
+            { widen: { theme: oneOf(['ocean']), dark_theme: oneOf(['ocean']) } },
+        );
+    },
+});
+```
 
 ### Available CSS variables
 

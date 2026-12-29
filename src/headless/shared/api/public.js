@@ -23,6 +23,7 @@ import { IS_BROWSER, addRouteListener } from '../../utils/environment.js';
 import { TimeoutError } from '../errors.js';
 import { initAppSettings } from '../settings/utils.js';
 import * as errors from '../errors.js';
+import * as schemas from '../settings/schema-helpers.js';
 import {
     cleanup,
     initClientConfig,
@@ -55,6 +56,7 @@ const env = /** @type {import('./types').ConverseEnv} */ {
     log,
     nothing,
     render,
+    schemas,
     sizzle,
     sprintf,
     stx,
@@ -89,6 +91,7 @@ const converse = Object.assign(/** @type {any} */ (globalThis).converse || {}, {
      * @memberOf converse
      * @method initialize
      * @param {Record<string, any>} settings A map of [configuration-settings](https://conversejs.org/docs/configuration/#configuration-settings).
+     * @throws {Error} If a setting has an invalid value. Converse then doesn't start.
      * @example
      * converse.initialize({
      *     auto_list_rooms: false,
@@ -131,7 +134,17 @@ const converse = Object.assign(/** @type {any} */ (globalThis).converse || {}, {
         await initSessionStorage(_converse);
         await initClientConfig(_converse);
         await i18n.initialize();
-        initPlugins(_converse);
+        try {
+            initPlugins(_converse);
+        } catch (e) {
+            // The page lives on, so don't leave the plugins' listeners behind
+            try {
+                await cleanup(_converse);
+            } catch (cleanup_error) {
+                log.error(cleanup_error);
+            }
+            throw e;
+        }
 
         // Register all custom elements
         // XXX: api.elements is defined in the UI part of Converse, outside of @converse/headless.

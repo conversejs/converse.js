@@ -23,6 +23,7 @@
 - Modals no longer fire `*.bs.modal` events; listen to `converse:modal:*`
 - Modals close on `data-converse-dismiss`, no longer on `data-bs-dismiss`
 - `external` authentication only uses SASL EXTERNAL, no custom mechanisms
+- Converse doesn't start if a setting that it checks has an invalid value
 - The `confirmDirectMUCInvitation` hook is renamed `confirmMUCInvitation`
 - `MUC#getNickOrJIDFromCommandArgs` is replaced by `MUC#parseCommandArgs`
 
@@ -77,6 +78,7 @@
 - New hooks for plugins: `getComposerPanels` and `getAttachmentMenuItems`
 - New `api.connection.remembered()`, `api.connection.retry()`
 - New `api.notifications.isNotable()` and `api.promises.renew()`
+- Plugins can declare which values their settings accept, with schemas
 - New `MUC.onCreated()`, called when our join created the groupchat, to override
 - New `api.rooms.config`, `exists`, `destroy` and `api.rooms.affiliations.grant`
 - `api.send` returns whether it sent; `api.settings.extend` can deep-merge

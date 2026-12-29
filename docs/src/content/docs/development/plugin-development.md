@@ -191,6 +191,74 @@ converse.plugins.add('myplugin', {
 });
 ```
 
+### Declaring which values a setting accepts
+
+Pass a schema for a setting in the `schemas` option. If `converse.initialize` is
+given an invalid value, it rejects with an error that names every invalid setting,
+and Converse doesn't start. `api.settings.set` throws, and changes nothing. The
+default that you give a setting has to be valid too.
+
+```javascript
+const { anyOf, boolean, listOf, number, string } = converse.env.schemas;
+
+api.settings.extend(
+    {
+        'show_previews': true,
+        'preview_delay': 0,
+    },
+    {
+        schemas: {
+            'show_previews': anyOf([boolean, listOf(string)]),
+            'preview_delay': number({ min: 0 }),
+        },
+    },
+);
+```
+
+These helpers are available on `converse.env.schemas`, and as the `schemas`
+export of `@converse/headless`:
+
+| Helper            | Accepts                                                                |
+| ----------------- | ---------------------------------------------------------------------- |
+| `boolean`         | `true` and `false`                                                     |
+| `string`          | Any string that isn't empty                                            |
+| `number()`        | Any number, or with `number({ min: 0 })` only those from `min` up      |
+| `oneOf(values)`   | One of the values in the list                                          |
+| `listOf(schema)`  | A list whose items all match, for example `listOf(oneOf(['a', 'b']))`  |
+| `anyOf(schemas)`  | Whatever at least one of the schemas accepts                           |
+| `coerce(fn)`      | Everything, and replaces the value with the result of `fn(value)`      |
+
+They follow the [Standard Schema](https://standardschema.dev) interface, so you can
+also pass a schema from a library such as Zod or Valibot. Async schemas aren't supported.
+
+A setting that is also listed in `deep_merge` is checked as a whole, after merging. Its
+schema must accept its own output unchanged, since it runs again on every
+`api.settings.set`, and `api.settings.validate` (see below) expects the complete value.
+
+To let another plugin's setting accept more values, use the `widen` option. That
+setting must already have a schema, so list the plugin it belongs to in your
+plugin's `dependencies`:
+
+```javascript
+api.settings.extend({}, { widen: { 'theme': oneOf(['ocean']) } });
+```
+
+Values passed to `converse.initialize` are checked once all plugins are initialized,
+so they can be ones that your plugin adds. `api.settings.set` checks right away: a
+plugin that uses it to set such a value has to depend on the plugin that adds it.
+
+To check a value yourself, such as one that a user entered, call
+`api.settings.validate`. It returns the `value` to use, or the `issues` that make
+it invalid, and doesn't set or log anything. A setting without a schema has no
+valid values.
+
+```javascript
+const { value, issues } = api.settings.validate('preview_delay', -1);
+if (issues) {
+    alert(issues.map((issue) => issue.message).join(', '));
+}
+```
+
 ## Exposing promises
 
 Converse has a `waitUntil` API method that allows you to wait for various promises

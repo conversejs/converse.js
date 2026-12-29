@@ -1,7 +1,7 @@
 import { _converse, api, constants, converse } from '@converse/headless';
 import app_api from './api.js';
 import ConverseRoot from './root.js';
-import { ensureElement, retryConnection, retryConnectionOnceVisible } from './utils.js';
+import { createThemeSchema, ensureElement, retryConnection, retryConnectionOnceVisible } from './utils.js';
 import { routeApp, syncAppToHash, clearAppRoutes } from './routing.js';
 import { initPendingXMPPURI, routeXMPPURI, registerProtocolHandlerIfEnabled } from './protocol-handler.js';
 import { addHelpShortcut, onKeyDown, shortcuts } from './shortcuts.js';
@@ -19,40 +19,44 @@ converse.plugins.add('converse-rootview', {
         // ====================================
         // Refer to docs/source/configuration.rst for explanations of these
         // configuration settings.
-        api.settings.extend({
-            apps: ['chat', 'social'], // Apps offered in the switcher
-            auto_insert: true,
-            dark_theme: 'dracula',
-            enable_keyboard_shortcuts: true,
-            // When true, reflect in-app navigation in `location.hash` so the browser
-            // back/forward buttons and shareable/deep links work.
-            enable_url_routing: false,
-            // When true, ask the browser on login to route XEP-0147 `xmpp:` links to this Converse instance
-            // Integrators who need to prompt from a user gesture (e.g. Firefox requires one) can instead call
-            // `api.protocolHandler.register()` from a button.
-            register_protocol_handler: false,
-            // Languages for which the UI is right-to-left
-            rtl_langs: ['ar', 'fa', 'he', 'ug'],
-            // XMPP apps suggested to someone who opens a shareable link while
-            // logged out: the first one for their platform, or all of them
-            // when it's unknown. An empty list hides the suggestions.
-            shareable_link_apps: [
-                { name: 'Conversations', url: 'https://conversations.im/', platforms: ['Android'] },
-                {
-                    name: 'Converse Desktop',
-                    url: 'https://github.com/conversejs/converse-desktop',
-                    platforms: ['Windows', 'macOS', 'Linux'],
-                },
-                { name: 'Monal', url: 'https://monal-im.org/', platforms: ['iOS', 'macOS'] },
-                { name: 'Gajim', url: 'https://gajim.org/', platforms: ['Windows', 'Linux'] },
-                { name: 'Dino', url: 'https://dino.im/', platforms: ['Linux'] },
-            ],
-            // The page shareable invitation links point at, with the JID in the
-            // fragment. An empty value turns them off.
-            shareable_link_url: 'https://chat.conversejs.org/',
-            show_background: false,
-            theme: 'classic',
-        });
+        const theme_schema = createThemeSchema();
+        api.settings.extend(
+            {
+                apps: ['chat', 'social'], // Apps offered in the switcher
+                auto_insert: true,
+                dark_theme: 'dracula',
+                enable_keyboard_shortcuts: true,
+                // When true, reflect in-app navigation in `location.hash` so the browser
+                // back/forward buttons and shareable/deep links work.
+                enable_url_routing: false,
+                // When true, ask the browser on login to route XEP-0147 `xmpp:` links to this Converse instance
+                // Integrators who need to prompt from a user gesture (e.g. Firefox requires one) can instead call
+                // `api.protocolHandler.register()` from a button.
+                register_protocol_handler: false,
+                // Languages for which the UI is right-to-left
+                rtl_langs: ['ar', 'fa', 'he', 'ug'],
+                // XMPP apps suggested to someone who opens a shareable link while
+                // logged out: the first one for their platform, or all of them
+                // when it's unknown. An empty list hides the suggestions.
+                shareable_link_apps: [
+                    { name: 'Conversations', url: 'https://conversations.im/', platforms: ['Android'] },
+                    {
+                        name: 'Converse Desktop',
+                        url: 'https://github.com/conversejs/converse-desktop',
+                        platforms: ['Windows', 'macOS', 'Linux'],
+                    },
+                    { name: 'Monal', url: 'https://monal-im.org/', platforms: ['iOS', 'macOS'] },
+                    { name: 'Gajim', url: 'https://gajim.org/', platforms: ['Windows', 'Linux'] },
+                    { name: 'Dino', url: 'https://dino.im/', platforms: ['Linux'] },
+                ],
+                // The page shareable invitation links point at, with the JID in the
+                // fragment. An empty value turns them off.
+                shareable_link_url: 'https://chat.conversejs.org/',
+                show_background: false,
+                theme: 'classic',
+            },
+            { schemas: { dark_theme: theme_schema, theme: theme_schema } },
+        );
 
         api.listen.on('chatBoxesInitialized', ensureElement);
 

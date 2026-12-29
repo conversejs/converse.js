@@ -75,7 +75,8 @@ const constants = Object.assign({}, shared_constants, muc_constants, omemo_const
 Object.assign(_converse.constants, constants);
 
 import * as errors from './shared/errors.js';
-export { api, converse, _converse, i18n, log, u, constants, parsers, errors };
+import * as schemas from './shared/settings/schema-helpers.js'; // For the `schemas` option of api.settings.extend
+export { api, converse, _converse, i18n, log, u, constants, parsers, errors, schemas };
 
 // Types for plugins and the UI. The package publishes a single bundled
 // declaration file, so these have to be reachable from the entry point.
@@ -88,6 +89,9 @@ export { api, converse, _converse, i18n, log, u, constants, parsers, errors };
  * @typedef {import('./shared/types').MessageAttributes} MessageAttributes
  * @typedef {import('./shared/types').MessageEventData} MessageEventData
  * @typedef {import('./shared/types').XFormField} XFormField
+ * @typedef {import('./shared/settings/types').StandardOptions} StandardOptions
+ * @typedef {import('./shared/settings/types').StandardResult} StandardResult
+ * @typedef {import('./shared/settings/types').StandardSchemaV1} StandardSchemaV1
  * @typedef {import('./plugins/muc/types').MUCInvitation} MUCInvitation
  * @typedef {import('./plugins/roster/types').ContactPresenceEventData} ContactPresenceEventData
  * @typedef {import('./utils/types').CredentialsHookPayload} CredentialsHookPayload

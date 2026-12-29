@@ -25,6 +25,8 @@ function getPreKeyIds() {
 class OMEMOStore extends Model {
     /** @type {Promise<boolean>} */
     #setup_promise;
+    /** Counts the calls to publishBundle, so that only the latest one reports success. */
+    #last_publish_id = 0;
 
     get Direction() {
         return {
@@ -266,15 +268,28 @@ class OMEMOStore extends Model {
     }
 
     async publishBundle() {
+        const publish_id = ++this.#last_publish_id;
+        this.save({ bundle_published: false });
+
         // The v2 bundle publish runs in the background: failing it (e.g. on a
         // server that doesn't support omemo:2) must not block legacy OMEMO setup.
-        this.#publishV2Bundle().catch((e) => log.error(e));
+        const v2_published = this.#publishV2Bundle().then(
+            () => true,
+            (e) => {
+                log.error(e);
+                return false;
+            },
+        );
         await this.#publishLegacyBundle();
-        // Record that our bundle reached the server, so we don't needlessly
-        // republish it on the next connection (see initOMEMO). Any change to the
-        // stored bundle clears this flag again. If the publish above rejected we
-        // never get here, so the flag stays false and we retry next time.
-        this.save({ bundle_published: true });
+        // Record that both bundles reached the server, so we don't needlessly
+        // republish them on the next connection (see initOMEMO). Any change to the
+        // stored bundle clears this flag again. If either publish failed, the flag
+        // stays false and we retry next time. A newer publish sets the flag itself.
+        v2_published.then((published) => {
+            if (published && publish_id === this.#last_publish_id && !this.#isDiscarded()) {
+                this.save({ bundle_published: true });
+            }
+        });
     }
 
     #publishLegacyBundle() {

@@ -12,6 +12,29 @@ import { parseStanzaForPubSubConfig } from './parsers.js';
 
 const { Strophe, stx, Stanza } = converse.env;
 
+// Used instead of `max` for services that don't know that value
+const MAX_ITEMS_FALLBACK = '9999';
+
+/**
+ * Replaces a `max_items` of `max` with a high number if the service doesn't support `max`.
+ * @param {string} jid - The JID of the pubsub service
+ * @param {import('./types').PubSubConfigOptions} [options]
+ * @returns {Promise<import('./types').PubSubConfigOptions>}
+ */
+async function resolveMaxItems(jid, options) {
+    if (options?.max_items !== 'max') return options;
+
+    const feature = `${Strophe.NS.PUBSUB}#config-node-max`;
+    let supported = await api.disco.supports(feature, jid);
+    if (!supported && jid === _converse.session.get('bare_jid')) {
+        // Some servers only advertise the features of our PEP service on their domain.
+        // We ask the domain itself, since `supports` also considers its components.
+        const server = await api.disco.entities.get(Strophe.getDomainFromJid(jid), true);
+        supported = !!(await server?.getFeature(feature));
+    }
+    return supported ? options : { ...options, max_items: MAX_ITEMS_FALLBACK };
+}
+
 export default {
     /**
      * @typedef {import('strophe.js').Builder} Builder
@@ -113,6 +136,8 @@ export default {
          *      options are a strict requirement or not. If they're NOT
          *      strict, then Converse will publish to the node even if
          *      the publish options precondition cannot be met.
+         *      A `max_items` of `max` is replaced with a high number if the
+         *      service doesn't support that value.
          * @returns {Promise<void|Element>}
          */
         async publish(jid, node, item, options, strict_options = true) {
@@ -121,6 +146,8 @@ export default {
 
             const bare_jid = _converse.session.get('bare_jid');
             const entity_jid = jid || bare_jid;
+
+            options = await resolveMaxItems(entity_jid, options);
 
             const stanza = stx`
                 <iq xmlns="jabber:client"
@@ -250,6 +277,8 @@ export default {
          */
         async create(jid, node, config) {
             if (!node) throw new Error('api.pubsub.create: node value required');
+
+            config = await resolveMaxItems(jid, config);
 
             const own_jid = _converse.state.session.get('jid');
             const iq = stx`

@@ -26,7 +26,7 @@ function neverConnected(connection) {
 describe('Logging in with a certificate', function () {
     it(
         'only uses SASL EXTERNAL, and fails if it is not offered',
-        mock.initConverse(converse, [], { authentication: 'external' }, async (_converse) => {
+        mock.initConverse(converse, [], { authentication: ['login', 'external'] }, async (_converse) => {
             const connection = _converse.api.connection.get();
             // The mock only has a getter for it
             Object.defineProperty(connection, '_sasl_mechanism', { value: null, writable: true });
@@ -35,6 +35,10 @@ describe('Logging in with a certificate', function () {
             const sent = vi.spyOn(connection, 'send').mockImplementation(() => {});
             const password_mechanisms = [new SASLPlain(), new SASLSHA1()];
 
+            connection.authenticate([new SASLExternal(), new SASLPlain()]);
+            expect(sent.mock.lastCall[0].getAttribute('mechanism')).toBe('PLAIN');
+
+            connection.authentication = 'external';
             connection.authenticate([new SASLExternal(), ...password_mechanisms]);
             expect(sent.mock.lastCall[0].getAttribute('mechanism')).toBe('EXTERNAL');
 
@@ -78,6 +82,25 @@ describe('Logging in with a certificate', function () {
             expect(reconnect).toHaveBeenCalledOnce();
             expect(state.connfeedback.get('message')).toContain('certificate');
         }),
+    );
+
+    it(
+        'is also done when reconnecting, though another method comes first',
+        mock.initConverse(
+            converse,
+            ['discoInitialized', 'chatBoxesFetched'],
+            { authentication: ['login', 'external'] },
+            async (_converse) => {
+                const connection = _converse.api.connection.get();
+                // As choosing it in the login form does
+                connection.authentication = 'external';
+                const connect = vi.spyOn(connection, 'connect').mockResolvedValue(undefined);
+                await connection.reconnect();
+
+                expect(connect).toHaveBeenCalledOnce();
+                expect(connect.mock.lastCall[1]).toBeUndefined();
+            },
+        ),
     );
 });
 

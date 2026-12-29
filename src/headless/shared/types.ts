@@ -9,6 +9,9 @@ import Profile from '../plugins/status/profile';
 import { MUCMessageAttributes } from '../plugins/muc/types';
 import { ANONYMOUS_RESET, SESSION_ENDED } from './constants.js';
 
+// How to log in, see the `authentication` setting.
+export type AuthenticationMethod = 'login' | 'prebind' | 'anonymous' | 'external';
+
 // Why the session was cleared, as passed to listeners of the `clearSession` event.
 export type ClearSessionReason = typeof SESSION_ENDED | typeof ANONYMOUS_RESET;
 

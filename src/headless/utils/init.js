@@ -9,8 +9,8 @@ import { getNodeStore } from './node-store.js';
 import { generateResource, getConnectionServiceURL } from '../shared/connection/utils.js';
 import { isSameBareJID } from './jid.js';
 import { addUnloadListener, IS_BROWSER } from './environment.js';
-import { getRememberedSession } from './remembered-session.js';
-import { isResumable, isTestEnv } from './session.js';
+import { getRememberedAuthentication, getRememberedSession } from './remembered-session.js';
+import { getAuthentication, getAuthenticationMethods, isResumable, isTestEnv } from './session.js';
 import { isPersistableModel } from './object.js';
 
 // Plugins that have no place next to a single chat.
@@ -364,6 +364,41 @@ async function getFallbackCredentials(payload) {
 }
 
 /**
+ * Settles how to log in, where the `authentication` setting leaves a choice:
+ * as was asked for, or else with a password if there is one, unless the
+ * connection already uses another method.
+ * @param {string} [password]
+ * @param {import('../shared/api/types').LoginOptions['authentication']} [authentication]
+ */
+export function chooseAuthentication(password, authentication) {
+    const { api } = _converse;
+    const connection = api.connection.get();
+    if (authentication) {
+        connection.authentication = authentication;
+    } else if (getAuthenticationMethods().length > 1) {
+        if (password || (!connection.authentication && api.settings.get('password'))) {
+            connection.authentication = LOGIN;
+        }
+    }
+}
+
+/**
+ * On a start-up, goes by how the user logged in to the remembered session,
+ * where nothing else has settled how to log in.
+ * @param {string} [jid] - The JID that the session is started for, if one was given.
+ */
+export async function recallAuthentication(jid) {
+    const connection = _converse.api.connection.get();
+    const remembered = await getRememberedSession();
+    if (!remembered || (jid && !isSameBareJID(jid, remembered))) return;
+
+    const method = await getRememberedAuthentication();
+    if (method === LOGIN || method === EXTERNAL) {
+        if (getAuthenticationMethods().includes(method)) connection.authentication = method;
+    }
+}
+
+/**
  * Loads the remembered session from the cache, before connecting, if this
  * start-up is to resume it. Plugins do the loading, by listening for
  * `loadSessionCache`, and the connection then retries for as long as the
@@ -475,7 +510,8 @@ export async function attemptNonPreboundSession(credentials, automatic) {
     }
     if (new_creds) return connect(new_creds);
 
-    if (api.settings.get('authentication') === LOGIN) {
+    const authentication = getAuthentication(_converse);
+    if (authentication === LOGIN) {
         const jid = _converse.session.get('jid');
         // XXX: If EITHER ``keepalive`` or ``auto_login`` is ``true`` and
         // ``authentication`` is set to ``login``, then Converse will try to log the user in,
@@ -511,10 +547,7 @@ export async function attemptNonPreboundSession(credentials, automatic) {
             );
             await connection.finishDisconnection();
         }
-    } else if (
-        [ANONYMOUS, EXTERNAL].includes(api.settings.get('authentication')) &&
-        (!automatic || api.settings.get('auto_login'))
-    ) {
+    } else if ([ANONYMOUS, EXTERNAL].includes(authentication) && (!automatic || api.settings.get('auto_login'))) {
         connect();
     }
 }
@@ -597,7 +630,13 @@ async function connect(credentials) {
         jid = _converse.session.get('jid');
     }
 
-    if ([ANONYMOUS, EXTERNAL].includes(api.settings.get('authentication'))) {
+    if (credentials?.password && !connection.authentication && getAuthenticationMethods().length > 1) {
+        // A credential source supplied a password, and nothing else settled how to log in.
+        connection.authentication = LOGIN;
+    }
+
+    const authentication = getAuthentication(_converse);
+    if ([ANONYMOUS, EXTERNAL].includes(authentication)) {
         if (!jid) {
             throw new Error(
                 'Config Error: when using anonymous login ' +
@@ -611,7 +650,7 @@ async function connect(credentials) {
             connection.service = getConnectionServiceURL();
         }
         connection.connect(jid.toLowerCase());
-    } else if (api.settings.get('authentication') === LOGIN) {
+    } else if (authentication === LOGIN) {
         const password = credentials?.password ?? (connection?.pass || api.settings.get('password'));
         if (!password) {
             if (api.settings.get('auto_login')) {

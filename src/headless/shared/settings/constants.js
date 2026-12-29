@@ -4,7 +4,8 @@
  * @property {Boolean} [allow_non_roster_messaging=false]
  * @property {Boolean} [allow_url_history_change=true]
  * @property {String} [assets_path='/dist']
- * @property {('login'|'prebind'|'anonymous'|'external')} [authentication='login']
+ * @property {import('../types').AuthenticationMethod|Array<'login'|'external'>} [authentication='login'] - A list
+ *  lets the user choose between a password and a client certificate
  * @property {Boolean} [auto_login=false] - Currently only used in connection with anonymous login
  * @property {Boolean} [reuse_scram_keys=true] - Save SCRAM keys after login to allow for future auto login
  * @property {Boolean} [auto_reconnect=true]
@@ -42,7 +43,7 @@ export const DEFAULT_SETTINGS = {
     allow_non_roster_messaging: true,
     allow_url_history_change: true,
     assets_path: '/dist',
-    authentication: 'login', // Available values are "login", "prebind", "anonymous" and "external".
+    authentication: 'login', // Available values are "login", "prebind", "anonymous" and "external", or a list of "login" and "external".
     auto_login: false, // Currently only used in connection with anonymous login
     auto_reconnect: true,
     resource_prefix: 'converse.js-',

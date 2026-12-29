@@ -568,6 +568,7 @@ function clearStores() {
     );
     // A test mustn't resume the session that an earlier one left behind.
     localStorage.removeItem('conversejs-session-jid');
+    localStorage.removeItem('conversejs-session-authentication');
     const cache_key = `converse.room-bookmarksromeo@montague.lit`;
     window.sessionStorage.removeItem(cache_key + 'fetched');
 }

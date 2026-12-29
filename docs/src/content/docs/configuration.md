@@ -70,7 +70,7 @@ E.g. `['imgur.com']`
 ### authentication
 
 - Default: `login`
-- Allowed values: [login](#login), <span class="title-ref">external</span>, [anonymous](#anonymous), [prebind](#prebind)
+- Allowed values: [login](#login), <span class="title-ref">external</span>, [anonymous](#anonymous), [prebind](#prebind), or a list of `login` and `external`
 
 This option states the way Converse will authenticate.
 
@@ -89,6 +89,22 @@ SASL-EXTERNAL is generally used together with x509 client certificates to enable
 For more details on this, [read this blog post](https://opkode.com/blog/strophe_converse_sasl_external/).
 
 No other mechanism is used, including custom ones. If the server doesn't offer SASL-EXTERNAL, for example because the browser has no certificate for it, logging in fails.
+
+##### Letting the user choose
+
+To support both passwords and client certificates, set `authentication` to a list:
+
+```javascript
+converse.initialize({
+    authentication: ['login', 'external'],
+});
+```
+
+The login form then has a second button, to log in with a certificate instead of a password.
+
+On a trusted device, Converse remembers which one the user chose. After a page reload, a user who logged in with a password is logged in again as usual. One who logged in with a certificate sees the login form again, unless [auto_login](#auto_login) is set, just as with `external` on its own.
+
+When Converse logs in by itself, it uses the `password` setting if there is one, then the remembered choice, and otherwise the first method in the list.
 
 #### anonymous
 

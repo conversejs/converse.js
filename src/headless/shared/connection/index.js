@@ -3,7 +3,7 @@ import _converse from '../_converse.js';
 import { ANONYMOUS, ANONYMOUS_RESET, BOSH_WAIT, EXTERNAL, LOGOUT } from '../../shared/constants.js';
 import { CONNECTION_STATUS } from '../constants.js';
 import { MemoryStorageBackend, Strophe } from 'strophe.js';
-import { clearSession, endSession, isResumable, tearDown } from '../../utils/session.js';
+import { clearSession, endSession, getAuthentication, isResumable, tearDown } from '../../utils/session.js';
 import { setUserJID } from '../../utils/init.js';
 import { rememberSession } from '../../utils/remembered-session.js';
 import { fetchConnectionMethods } from './utils.js';
@@ -68,6 +68,9 @@ export class Connection extends /** @type {import('../types').StropheConnectionC
         // When re-attaching to an existing session we don't need to again send out a presence stanza,
         // because it's as if "we never left" (see onConnectStatusChanged).
         this.send_initial_presence = true;
+        // How the user chose to log in, if they did, which reconnecting sticks to.
+        /** @type {'login'|'external'|undefined} */
+        this.authentication = undefined;
         // Whether this connection has ever been established.
         this.has_connected = false;
         // The bare JID of the session that was loaded from the cache before
@@ -327,7 +330,7 @@ export class Connection extends /** @type {import('../types').StropheConnectionC
      * @param {InstanceType<typeof import('strophe.js').Strophe.SASLMechanism>[]} matched - The mechanisms that the server offers.
      */
     authenticate(matched) {
-        if (_converse.api.settings.get('authentication') !== EXTERNAL) return super.authenticate(matched);
+        if (getAuthentication(_converse) !== EXTERNAL) return super.authenticate(matched);
 
         const external = matched.filter((m) => m.mechname === 'EXTERNAL');
         if (external.length) return super.authenticate(external);
@@ -457,7 +460,7 @@ export class Connection extends /** @type {import('../types').StropheConnectionC
         // Save the current JID in persistent storage so that we can attempt to
         // recreate the session from SCRAM keys
         if (_converse.state.config.get('trusted')) {
-            await rememberSession(_converse.session.get('bare_jid'));
+            await rememberSession(_converse.session.get('bare_jid'), getAuthentication(_converse));
         }
         this.remembered = isResumable(_converse);
 
@@ -690,7 +693,7 @@ export class Connection extends /** @type {import('../types').StropheConnectionC
             this.#credentials_rejected = isCredentialRejection(elem);
             if (!condition) {
                 condition =
-                    _converse.api.settings.get('authentication') === EXTERNAL
+                    getAuthentication(_converse) === EXTERNAL
                         ? __('The XMPP server did not accept your certificate for this XMPP address.')
                         : __('Your XMPP address and/or password is incorrect. Please try again.');
             }
@@ -700,8 +703,7 @@ export class Connection extends /** @type {import('../types').StropheConnectionC
         } else if (status === Strophe.Status.CONNFAIL) {
             let feedback = condition;
             const no_certificate =
-                condition === Strophe.ErrorCondition.NO_AUTH_MECH &&
-                _converse.api.settings.get('authentication') === EXTERNAL;
+                condition === Strophe.ErrorCondition.NO_AUTH_MECH && getAuthentication(_converse) === EXTERNAL;
             if (condition === 'host-unknown' || condition == 'remote-connection-failed') {
                 feedback = __(
                     'We could not connect to %1$s, is your XMPP address correct?',

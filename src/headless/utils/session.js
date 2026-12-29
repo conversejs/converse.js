@@ -41,6 +41,24 @@ export function replacePromise(_converse, name) {
 }
 
 /**
+ * @returns {import('../shared/types').AuthenticationMethod[]} The configured
+ *  authentication methods. The user can choose, if there are several.
+ */
+export function getAuthenticationMethods() {
+    return [settings.get('authentication')].flat();
+}
+
+/**
+ * The authentication method in use: the one the user chose to log in with, or
+ * else the configured one, which is the first if there are several.
+ * @param {import('../shared/_converse.js').ConversePrivateGlobal} _converse
+ * @returns {import('../shared/types').AuthenticationMethod}
+ */
+export function getAuthentication(_converse) {
+    return _converse.api.connection.get()?.authentication ?? getAuthenticationMethods()[0];
+}
+
+/**
  * Whether this device keeps a session's cache once the session has ended.
  * @param {import('../shared/_converse.js').ConversePrivateGlobal} _converse
  * @returns {boolean}
@@ -59,9 +77,7 @@ export function isCacheKept(_converse) {
  */
 export function isResumable(_converse) {
     const { api } = _converse;
-    return (
-        api.settings.get('authentication') === LOGIN && isCacheKept(_converse) && !!api.settings.get('auto_reconnect')
-    );
+    return getAuthentication(_converse) === LOGIN && isCacheKept(_converse) && !!api.settings.get('auto_reconnect');
 }
 
 /**

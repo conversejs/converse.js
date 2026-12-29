@@ -3,7 +3,7 @@
  * @copyright 2022, the Converse.js contributors
  * @license Mozilla Public License (MPLv2)
  */
-import { _converse, api, constants, converse } from '@converse/headless';
+import { _converse, api, constants, converse, schemas } from '@converse/headless';
 import {
     clearFavicon,
     handleChatStateNotification,
@@ -20,19 +20,28 @@ converse.plugins.add('converse-notification', {
     dependencies: ['converse-chatboxes'],
 
     initialize() {
-        api.settings.extend({
-            // ^ a list of JIDs to ignore concerning chat state notifications
-            chatstate_notification_blacklist: [],
-            notification_delay: 5000,
-            notification_icon: api.settings.get('assets_path') + '/images/logo/conversejs-filled.svg',
-            notify_all_room_messages: false,
-            notify_nicknames_without_references: false,
-            play_sounds: true,
-            show_chat_state_notifications: false,
-            show_desktop_notifications: true,
-            show_tab_notifications: true,
-            sounds_path: api.settings.get('assets_path') + '/sounds/',
-        });
+        api.settings.extend(
+            {
+                // ^ a list of JIDs to ignore concerning chat state notifications
+                chatstate_notification_blacklist: [],
+                notification_delay: 5000,
+                notification_icon: api.settings.get('assets_path') + '/images/logo/conversejs-filled.svg',
+                notify_all_room_messages: false,
+                notify_nicknames_without_references: false,
+                play_sounds: true,
+                show_chat_state_notifications: false,
+                show_desktop_notifications: true,
+                show_tab_notifications: true,
+                sounds_path: api.settings.get('assets_path') + '/sounds/',
+            },
+            {
+                schemas: {
+                    notify_all_room_messages: schemas.anyOf([schemas.boolean, schemas.listOf(schemas.string)]),
+                    play_sounds: schemas.boolean,
+                    show_desktop_notifications: schemas.anyOf([schemas.boolean, schemas.oneOf(['all'])]),
+                },
+            },
+        );
 
         Object.assign(api, notifications_api);
 

@@ -11,6 +11,8 @@ Converse is passed its configuration settings when you call its _initialize_ met
 
 You'll most likely want to call the _initialize_ method in your HTML page. For an example of how this is done, please see the bottom of the _./index.html_ page.
 
+If a setting has an invalid value, Converse doesn't start, and the promise returned by _initialize_ rejects with an error that names each invalid setting. Not all settings are checked yet. Passing `undefined` counts as setting a value, and most settings that are checked don't accept it, so leave a setting out to get its default.
+
 Please refer to the [Configuration settings](#configuration-settings) section below for info on all the available configuration settings.
 
 ## Configuration settings
@@ -1709,7 +1711,7 @@ A list of languages which are written right-to-left and for which the UI should 
 ### send_chat_state_notifications
 
 - Default: `true`
-- Allowed values: `'active', 'composing', 'gone' 'inactive', 'paused'`
+- Allowed values: `true`, `false`, or an array with any of `'active'`, `'composing'`, `'gone'`, `'inactive'` and `'paused'`
 
 Determines whether chat state notifications (see [XEP-0085](https://xmpp.org/extensions/xep-0085.html)) should be sent out or not.
 
@@ -1747,7 +1749,7 @@ Entities that don't qualify get a `service-unavailable` error, which is indistin
 
 XEP-0202 notes that your numeric offset says something about where in the world you are, but is silent on who should be allowed to ask. The default therefore follows the rule [XEP-0012](https://xmpp.org/extensions/xep-0012.html) imposes on the comparable Last Activity data: only the people who can already see your presence. Set it to `'public'` if you'd rather answer everyone, which is what most other XMPP clients do.
 
-Any truthy value that isn't `'public'` is treated as `'presence'`, so a mistyped setting shares less rather than more.
+`true` is treated as `'presence'`. Any other value is invalid.
 
 When sharing is turned off entirely, Converse also stops advertising `urn:xmpp:time` in its service discovery features. Both sharing modes do advertise it, since under `'presence'` the protocol is genuinely supported and it's the answer that's restricted.
 

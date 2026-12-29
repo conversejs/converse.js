@@ -7,6 +7,7 @@ import { createStore, initStorage } from './storage.js';
 import { local_driver, sync_driver } from './extension-storage.js';
 import { getNodeStore } from './node-store.js';
 import { generateResource, getConnectionServiceURL } from '../shared/connection/utils.js';
+import { checkAppSettings } from '../shared/settings/utils.js';
 import { isSameBareJID } from './jid.js';
 import { addUnloadListener, IS_BROWSER } from './environment.js';
 import { getRememberedAuthentication, getRememberedSession } from './remembered-session.js';
@@ -40,6 +41,7 @@ function deactivateSessions() {
 /**
  * Initializes the plugins for the Converse instance.
  * @param {import('../shared/_converse.js').ConversePrivateGlobal} _converse
+ * @throws {Error} If the integrator passed in an invalid value for a setting.
  * @fires _converse#pluginsInitialized - Triggered once all plugins have been initialized.
  * @memberOf _converse
  */
@@ -60,6 +62,7 @@ export function initPlugins(_converse) {
     }
 
     _converse.pluggable.initializePlugins({ _converse }, whitelist, settings.get('blacklisted_plugins'));
+    checkAppSettings();
 
     /**
      * Triggered once all plugins have been initialized. This is a useful event if you want to

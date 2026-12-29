@@ -70,8 +70,7 @@ const apps_api = {
          * Whether the theme currently in force is a dark one.
          *
          * Answered from the theme's own `color-scheme` declaration, so a
-         * third-party theme is treated the same as a bundled one and Converse
-         * never has to keep a list of theme names.
+         * third-party theme is treated the same as a bundled one.
          *
          * @param {Element} [el] - The element to resolve the theme against.
          *  Defaults to `converse-root`.

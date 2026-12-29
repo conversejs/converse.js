@@ -4,6 +4,7 @@ import { Model, Collection } from '@converse/skeletor';
 import { html, render } from 'lit';
 import u from '../../utils/index.js';
 import sizzle from 'sizzle';
+import * as schemas from '../settings/schema-helpers.js';
 
 /**
  * Utility methods and globals from bundled 3rd party libraries.
@@ -21,6 +22,7 @@ export type ConverseEnv = {
     dayjs: typeof dayjs;
     html: typeof html;
     render: typeof render;
+    schemas: typeof schemas;
     sizzle: typeof sizzle;
     sprintf: (...args: any[]) => string;
     u: typeof u;

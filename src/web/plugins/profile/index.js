@@ -2,7 +2,7 @@
  * @copyright The Converse.js contributors
  * @license Mozilla Public License (MPLv2)
  */
-import { _converse, api, converse } from '@converse/headless';
+import { _converse, api, converse, schemas } from '@converse/headless';
 import { onEverySecond, onUserActivity, registerIntervalHandler, tearDown, sendCSI } from './utils.js';
 import '../modal/index.js';
 import './modals/profile.js';
@@ -18,13 +18,19 @@ converse.plugins.add('converse-profile', {
     dependencies: ['converse-status', 'converse-modal', 'converse-vcard', 'converse-app-chat', 'converse-adhoc-views'],
 
     initialize() {
-        api.settings.extend({
-            show_client_info: true,
-            auto_away: 0, // Seconds after which user status is set to 'away'
-            auto_xa: 0, // Seconds after which user status is set to 'xa'
-            csi_waiting_time: 0, // Support for XEP-0352. Seconds before client is considered idle and CSI is sent out.
-            idle_presence_timeout: 300, // Seconds after which an idle presence is sent
-        });
+        api.settings.extend(
+            {
+                show_client_info: true,
+                auto_away: 0, // Seconds after which user status is set to 'away'
+                auto_xa: 0, // Seconds after which user status is set to 'xa'
+                csi_waiting_time: 0, // Support for XEP-0352. Seconds before client is considered idle and CSI is sent out.
+                idle_presence_timeout: 300, // Seconds after which an idle presence is sent
+            },
+            {
+                // Zero and negative numbers turn these off
+                schemas: { auto_away: schemas.number(), auto_xa: schemas.number() },
+            },
+        );
 
         const exports = {
             onUserActivity,

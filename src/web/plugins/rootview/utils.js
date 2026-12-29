@@ -1,4 +1,29 @@
-import { api } from '@converse/headless';
+import { api, schemas } from '@converse/headless';
+
+const bundled_themes = schemas.oneOf(['classic', 'cyberpunk', 'dracula', 'nordic']);
+
+/**
+ * Create the schema of the `theme` and `dark_theme` settings. Integrators can
+ * use any theme they have the CSS for. Others can choose from the bundled themes,
+ * any that the integrator has set for either setting, and those which a plugin
+ * adds by widening the schema.
+ * @returns {import('@converse/headless').StandardSchemaV1}
+ */
+export function createThemeSchema() {
+    const integrator_themes = new Set();
+    return {
+        '~standard': {
+            version: 1,
+            vendor: 'converse',
+            validate(value, options) {
+                if (options?.libraryOptions?.from_integrator && typeof value === 'string' && value) {
+                    integrator_themes.add(value);
+                }
+                return integrator_themes.has(value) ? { value } : bundled_themes['~standard'].validate(value);
+            },
+        },
+    };
+}
 
 export function getTheme() {
     if (window.matchMedia('(prefers-color-scheme: dark)').matches) {

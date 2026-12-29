@@ -1,25 +1,6 @@
 import log from '@converse/log';
-
-/**
- * Wraps a plain coercion function as a minimal Standard Schema (v1) validator.
- *
- * This is the zero-dependency degenerate case of a schema: it only ever
- * transforms, never rejects. When richer validation is wanted, replace the
- * registry value with a real schema (e.g. a Valibot or Zod schema) — the
- * `~standard` shape is identical, so {@link normalizeSettings} keeps working.
- *
- * @param {(value: unknown) => unknown} fn
- * @returns {import('./types').StandardSchemaV1}
- */
-export function coerce(fn) {
-    return {
-        '~standard': {
-            version: 1,
-            vendor: 'converse',
-            validate: (value) => ({ value: fn(value) }),
-        },
-    };
-}
+import { anyOf, coerce } from './schema-helpers.js';
+import { validate } from './validate.js';
 
 const stripTrailingSlashes = (v) => (typeof v === 'string' ? v.replace(/\/+$/, '') : v);
 
@@ -33,42 +14,61 @@ const stripTrailingSlashes = (v) => (typeof v === 'string' ? v.replace(/\/+$/, '
 const SETTING_SCHEMAS = new Map([['assets_path', coerce(stripTrailingSlashes)]]);
 
 /**
- * Validate/coerce a single value against its registered schema. Returns the
- * value unchanged when no schema is registered for the key.
- *
- * Settings normalization is synchronous, so async Standard Schema validators are
- * unsupported: their (pending) result is ignored and the original value is
- * passed through with a warning.
- * @param {string} key
- * @param {unknown} value
- * @returns {*}
+ * Register the schemas of settings, replacing any registered earlier.
+ * @param {Record<string, import('./types').StandardSchemaV1>} schemas
  */
-function normalizeSetting(key, value) {
-    const schema = SETTING_SCHEMAS.get(key);
-    if (!schema) return value;
-
-    const result = schema['~standard'].validate(value);
-    if (result instanceof Promise) {
-        log.warn(`Ignoring async schema for setting "${key}"; settings validation is synchronous.`);
-        return value;
-    }
-    if (result.issues?.length) {
-        log.warn(`Invalid value for setting "${key}": ${result.issues.map((i) => i.message).join(', ')}`);
-        return value;
-    }
-    return result.value;
+export function registerSchemas(schemas) {
+    Object.entries(schemas).forEach(([key, schema]) => SETTING_SCHEMAS.set(key, schema));
 }
 
 /**
- * Return a copy of `attrs` with each value passed through its registered schema.
- * Keys without a registered schema pass through untouched.
+ * Let settings also take the values that the given schemas accept, on top of
+ * what the schemas already registered for them do.
+ * @param {Record<string, import('./types').StandardSchemaV1>} schemas
+ */
+export function widenSchemas(schemas) {
+    for (const [key, schema] of Object.entries(schemas)) {
+        const registered = SETTING_SCHEMAS.get(key);
+        if (registered) {
+            SETTING_SCHEMAS.set(key, anyOf([registered, schema]));
+        } else {
+            log.error(`Can't widen setting "${key}", no schema is registered for it (yet).`);
+        }
+    }
+}
+
+/**
+ * Check a value that didn't come from the integrator, without logging anything.
+ * A setting without a schema can't be checked, so any value for it is rejected.
+ * @param {string} key
+ * @param {unknown} value
+ * @returns {import('./types').StandardResult}
+ */
+export function validateSetting(key, value) {
+    const schema = SETTING_SCHEMAS.get(key);
+    return schema ? validate(schema, value) : { issues: [{ message: 'no schema is registered for this setting' }] };
+}
+
+/**
+ * Pass values set by the integrator or a plugin through their registered
+ * schemas. Those without a schema are left as they are.
  * @param {Record<string, any>} attrs
- * @returns {Record<string, any>}
+ * @returns {{ values: Record<string, any>, errors: Record<string, string> }}
+ *  A copy of `attrs`, with invalid values unchanged, and an error for each of those.
  */
 export function normalizeSettings(attrs) {
-    const out = { ...attrs };
-    for (const key of Object.keys(out)) {
-        out[key] = normalizeSetting(key, out[key]);
+    const values = { ...attrs };
+    const errors = {};
+    for (const key of Object.keys(values)) {
+        const schema = SETTING_SCHEMAS.get(key);
+        if (!schema) continue;
+
+        const { value, issues } = validate(schema, values[key], { libraryOptions: { from_integrator: true } });
+        if (issues?.length) {
+            errors[key] = `Invalid value for setting "${key}": ${issues.map((i) => i.message).join(', ')}`;
+        } else {
+            values[key] = value;
+        }
     }
-    return out;
+    return { values, errors };
 }

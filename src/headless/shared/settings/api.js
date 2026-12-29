@@ -1,6 +1,7 @@
 /**
  * @typedef {import('@converse/skeletor').Model} Model
  */
+import { validateSetting } from './schema.js';
 import {
     extendAppSettings,
     getAppSetting,
@@ -34,6 +35,15 @@ export const settings_api = {
      *  user-provided value should be *deep-merged* onto the default (so unspecified
      *  sub-keys keep their default), instead of replacing the default object
      *  wholesale. Only valid for plain-object settings.
+     * @param {Record<string, import('./types').StandardSchemaV1>} [options.schemas]
+     *  What each setting accepts, as [Standard Schemas](https://standardschema.dev).
+     *  `converse.env.schemas` has helpers to write them. If `converse.initialize` is
+     *  given an invalid value, it rejects and Converse doesn't start. The default
+     *  has to be valid too.
+     * @param {Record<string, import('./types').StandardSchemaV1>} [options.widen]
+     *  Additional values to accept for settings that already have a schema. List the
+     *  plugin that registers the setting in your plugin's `dependencies`.
+     * @throws {Error} If a value is invalid, and Converse has already started.
      * @example
      * api.settings.extend({
      *    'enable_foo': true
@@ -52,6 +62,17 @@ export const settings_api = {
      *     { 'visible_toolbar_buttons': { call: false, emoji: true, fileupload: true } },
      *     { deep_merge: ['visible_toolbar_buttons'] }
      * );
+     * @example
+     * // Declare what a setting accepts
+     * const { boolean, oneOf, anyOf } = converse.env.schemas;
+     * api.settings.extend(
+     *     { 'show_previews': true },
+     *     { schemas: { 'show_previews': anyOf([boolean, oneOf(['contacts'])]) } }
+     * );
+     * @example
+     * // Add a theme to the ones that can be chosen
+     * const ocean = converse.env.schemas.oneOf(['ocean']);
+     * api.settings.extend({}, { widen: { 'theme': ocean, 'dark_theme': ocean } });
      */
     extend(settings, options) {
         return extendAppSettings(settings, options);
@@ -80,6 +101,7 @@ export const settings_api = {
      *  An object containing configuration settings.
      *  Alternatively to passing in an object, you can pass in a key and a value.
      * @param { string } [value]
+     * @throws {Error} If a value is invalid, in which case nothing is changed.
      * @example api.settings.set("play_sounds", true);
      * @example
      * api.settings.set({
@@ -89,6 +111,24 @@ export const settings_api = {
      */
     set(settings_or_key, value) {
         updateAppSettings(settings_or_key, value);
+    },
+
+    /**
+     * Check a value against the setting's schema, without setting or logging
+     * anything. Meant for values from outside, such as a user's choice. A
+     * setting without a schema has no valid values.
+     *
+     * @method _converse.api.settings.validate
+     * @param {string} key
+     * @param {unknown} value
+     * @returns {import('./types').StandardResult} Either the `value` to use, or
+     *  the `issues` which make it invalid.
+     * @example
+     * const { value, issues } = api.settings.validate('play_sounds', 'yes');
+     * if (issues) log.warn(issues.map((i) => i.message).join(', '));
+     */
+    validate(key, value) {
+        return validateSetting(key, value);
     },
 
     /**

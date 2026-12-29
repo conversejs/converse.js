@@ -6,7 +6,7 @@ import 'shared/chat/chat-content.js';
 import 'shared/chat/help-messages.js';
 import 'shared/chat/toolbar.js';
 import ChatView from './chat.js';
-import { _converse, api, converse } from '@converse/headless';
+import { _converse, api, converse, schemas } from '@converse/headless';
 import { html } from 'lit';
 import { getAttachmentMenuItems } from './attachments.js';
 import tplComposerPanel from 'shared/chat/templates/composer-panel.js';
@@ -61,7 +61,12 @@ converse.plugins.add('converse-chatview', {
                     'spoiler': false,
                 },
             },
-            { deep_merge: ['visible_toolbar_buttons'] },
+            {
+                deep_merge: ['visible_toolbar_buttons'],
+                schemas: {
+                    'render_media': schemas.anyOf([schemas.boolean, schemas.listOf(schemas.string)]),
+                },
+            },
         );
 
         const exports = {

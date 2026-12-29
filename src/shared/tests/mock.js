@@ -571,7 +571,10 @@ function startV2Responder(_converse) {
 async function initializedOMEMO(
     _converse,
     identities = [{ 'category': 'pubsub', 'type': 'pep' }],
-    features = ['http://jabber.org/protocol/pubsub#publish-options'],
+    features = [
+        'http://jabber.org/protocol/pubsub#publish-options',
+        'http://jabber.org/protocol/pubsub#config-node-max',
+    ],
 ) {
     const { u } = _converse.env;
     await waitUntilDiscoConfirmed(_converse, _converse.bare_jid, identities, features);

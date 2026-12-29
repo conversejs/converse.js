@@ -2,6 +2,7 @@
 
 ## 14.0.2 (Unreleased)
 
+- #4113: OMEMO works on servers that don't know `max_items=max`, like Openfire
 - #4117: A contact's menu still opens after the contact moves in the roster
 
 ## 14.0.1 (2026-10-17)

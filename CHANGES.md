@@ -22,6 +22,7 @@
 - Resource binding is skipped on stream resumption; listen to `streamResumed`
 - Modals no longer fire `*.bs.modal` events; listen to `converse:modal:*`
 - Modals close on `data-converse-dismiss`, no longer on `data-bs-dismiss`
+- `external` authentication only uses SASL EXTERNAL, no custom mechanisms
 - The `confirmDirectMUCInvitation` hook is renamed `confirmMUCInvitation`
 - `MUC#getNickOrJIDFromCommandArgs` is replaced by `MUC#parseCommandArgs`
 
@@ -89,6 +90,7 @@
 - #4064: The login page no longer loads sponsor logos from conversejs.org
 - #4117: A contact's menu still opens after the contact moves in the roster
 - #4132: The emoji picker no longer crashes when emoji.json can't be loaded
+- #4142: `external` authentication no longer attempts a password login
 - #4195: Contacts can start an OMEMO session with every prekey we publish
 - #4202: The `singleton` chat always opens, whatever chats were stored before
 - #4283: No `received` marker is sent when `send_chat_markers` leaves it out

@@ -36,7 +36,6 @@ export default class MessageForm extends CustomElement {
     constructor() {
         super();
         this.model = null;
-        this.shiftDown = false;
         this.is_empty = true;
 
         /** @type {import('shared/rich-composer/types').RichEditor|null} */
@@ -241,8 +240,6 @@ export default class MessageForm extends CustomElement {
      * @param {KeyboardEvent} ev
      */
     onKeyUp(ev) {
-        if (ev.key === converse.keycodes.SHIFT) this.shiftDown = false;
-
         this.model.trigger('event:keyup', { ev, text: this.rawText() });
     }
 
@@ -257,8 +254,6 @@ export default class MessageForm extends CustomElement {
         if (isComposing(ev)) return;
 
         const { keycodes } = converse;
-        if (ev.key === keycodes.SHIFT) this.shiftDown = true;
-
         if (
             ev.ctrlKey ||
             (ev.shiftKey && ev.key === keycodes.ENTER) ||
@@ -307,16 +302,25 @@ export default class MessageForm extends CustomElement {
     }
 
     /**
-     * Handles the paste event to insert text or files into the chat.
+     * Handles a paste that contains files. Everything else is left to the editor.
      * @param {ClipboardEvent} ev
      */
-    onPaste(ev) {
-        if (this.shiftDown) return;
+    async onPaste(ev) {
+        const { files, types } = ev.clipboardData;
+        if (!files.length) return;
 
-        if (ev.clipboardData.files.length !== 0) {
-            ev.stopPropagation();
-            ev.preventDefault();
-            this.model.sendFiles(Array.from(ev.clipboardData.files));
+        ev.preventDefault();
+        ev.stopImmediatePropagation(); // The editor listens on the same element
+
+        // Office apps add a picture of the copied text. A copied image can come with HTML,
+        // and a copied file with its name as plain text, but neither comes with both.
+        const text = types.includes('text/html') ? ev.clipboardData.getData('text/plain').trimEnd() : '';
+        if (text) {
+            // Not the HTML, which would put every spreadsheet cell on a line of its own.
+            const handle = await this.ensureEditor();
+            handle.insertLines(text);
+        } else {
+            this.model.sendFiles(Array.from(files));
         }
     }
 

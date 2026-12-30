@@ -38,40 +38,46 @@ describe('A message form', function () {
     );
 
     it(
-        'does not paste file if shift is pressed',
+        'pastes files while shift is pressed, as with Shift+Insert',
         mock.initConverse(converse, ['chatBoxesFetched'], {}, async function (_converse) {
-            await mock.waitForRoster(_converse, 'current', 1);
-            const contact_jid = mock.cur_names[0].replace(/ /g, '.').toLowerCase() + '@montague.lit';
-            await mock.openChatBoxFor(_converse, contact_jid);
-            const view = _converse.chatboxviews.get(contact_jid);
+            const view = await openChat(_converse);
+            const send_files = vi.spyOn(view.model, 'sendFiles').mockResolvedValue([]);
             const textarea = view.querySelector('.chat-textarea');
-
-            const keyDownEvent = new KeyboardEvent('keydown', {
-                key: 'Shift',
-            });
-
-            textarea.dispatchEvent(keyDownEvent);
+            textarea.dispatchEvent(new KeyboardEvent('keydown', { key: 'Shift', bubbles: true }));
 
             const clipboardData = new DataTransfer();
-            clipboardData.items.add(new File(['test'], 'test.txt', { type: 'text/plain' }));
+            clipboardData.items.add(new File(['test'], 'image.png', { type: 'image/png' }));
+            // Browsers add the image's HTML when it's copied from a page
+            clipboardData.setData('text/html', '<img src="https://example.org/image.png">');
+            textarea.dispatchEvent(new ClipboardEvent('paste', { bubbles: true, cancelable: true, clipboardData }));
 
-            // Create a paste event with clipboard data
-            const pasteEvent = new ClipboardEvent('paste', {
-                bubbles: true,
-                cancelable: true,
-                clipboardData,
-            });
+            expect(send_files).toHaveBeenCalledOnce();
+        }),
+    );
 
-            // Dispatch the paste event
-            textarea.dispatchEvent(pasteEvent);
+    it(
+        'pastes the text of rich text that comes with a picture of itself',
+        mock.initConverse(converse, ['chatBoxesFetched'], {}, async function (_converse) {
+            const view = await openChat(_converse);
+            const send_files = vi.spyOn(view.model, 'sendFiles').mockResolvedValue([]);
+            const textarea = view.querySelector('.chat-textarea');
+            textarea.focus();
+            const form = view.querySelector('converse-message-form');
+            const handle = await form.ensureEditor();
+            handle.setMarkdown('See: ');
 
-            const keyUpEvent = new KeyboardEvent('keyup', {
-                key: 'Shift',
-            });
+            const clipboardData = new DataTransfer();
+            clipboardData.items.add(new File(['test'], 'image.png', { type: 'image/png' }));
+            clipboardData.setData('text/plain', 'Name\tAge\nRomeo\t16\n');
+            clipboardData.setData(
+                'text/html',
+                '<table><tr><td>Name</td><td>Age</td></tr><tr><td>Romeo</td><td>16</td></tr></table>',
+            );
+            textarea.dispatchEvent(new ClipboardEvent('paste', { bubbles: true, cancelable: true, clipboardData }));
 
-            textarea.dispatchEvent(keyUpEvent);
-
-            expect(pasteEvent.defaultPrevented).toBe(false);
+            await u.waitUntil(() => form.getInputText().includes('Romeo'));
+            expect(form.getInputText()).toBe('See: Name\tAge\nRomeo\t16');
+            expect(send_files).not.toHaveBeenCalled();
         }),
     );
 

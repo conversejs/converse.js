@@ -94,7 +94,9 @@
 - An invitation from someone you blocked is ignored if a groupchat passes it on
 - #4340: Someone invited to a new members-only groupchat is made a member first
 - #1440: Converse no longer clashes with Bootstrap on the hosting page
+- #3829: Text copied from LibreOffice is pasted as text, not sent as an image
 - #4064: The login page no longer loads sponsor logos from conversejs.org
+- #4086: Images can be pasted with Shift+Insert again
 - #4113: OMEMO works on servers that don't know `max_items=max`, like Openfire
 - #4113: Contacts whose OMEMO 2 keys are missing get messages via legacy OMEMO
 - #4117: A contact's menu still opens after the contact moves in the roster

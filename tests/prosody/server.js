@@ -23,6 +23,7 @@ const CONFIG = fileURLToPath(new URL('./prosody.cfg.lua', import.meta.url));
 const CONTAINER = process.env.CONVERSE_PROSODY_CONTAINER || 'converse-test-prosody';
 const PORT = Number(process.env.CONVERSE_PROSODY_PORT || 15280);
 const READY_TIMEOUT = 30000;
+const REQUEST_TIMEOUT = 2000;
 
 export const DOMAIN = 'localhost';
 export const MUC_DOMAIN = 'conference.localhost';
@@ -85,15 +86,39 @@ export async function stop() {
     if (await isRunning()) await docker('stop', CONTAINER);
 }
 
+/**
+ * Gives up on a request that gets no answer, which can happen while Prosody
+ * starts. The timer also keeps Node running: with nothing else to wait for, it
+ * would exit with code 13.
+ * @returns {Promise<boolean>}
+ */
+async function isReady() {
+    const controller = new AbortController();
+    /** @type {ReturnType<typeof setTimeout>} */
+    let timer;
+    const timeout = new Promise((resolve) => {
+        timer = setTimeout(() => {
+            resolve(false);
+            controller.abort();
+        }, REQUEST_TIMEOUT);
+    });
+    // Prosody answers a plain GET on its websocket endpoint.
+    const request = fetch(`http://127.0.0.1:${PORT}/xmpp-websocket`, { signal: controller.signal }).then(
+        (response) => response.ok,
+        () => false, // Not listening yet
+    );
+    try {
+        return await Promise.race([request, timeout]);
+    } finally {
+        clearTimeout(timer);
+    }
+}
+
 async function waitUntilReady() {
     const deadline = Date.now() + READY_TIMEOUT;
     for (;;) {
-        try {
-            // Prosody answers a plain GET on its websocket endpoint.
-            if ((await fetch(`http://127.0.0.1:${PORT}/xmpp-websocket`)).ok) return;
-        } catch {
-            // Not listening yet
-        }
+        if (await isReady()) return;
+
         if (Date.now() > deadline) {
             const logs = await docker('logs', '--tail', '30', CONTAINER).catch(() => '');
             throw new Error(`Prosody didn't come up within ${READY_TIMEOUT / 1000}s.\n${logs}`);

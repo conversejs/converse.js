@@ -4,7 +4,7 @@
  */
 import { _converse, api, converse, RosterFilter } from '@converse/headless';
 import RosterContactView from './contactview.js';
-import { clearXMPPProvidersCache, highlightRosterItem } from './utils.js';
+import { clearXMPPProvidersCache, confirmRosterSuggestion, highlightRosterItem } from './utils.js';
 import '../modal/index.js';
 import AddContactModal from './modals/add-contact.js';
 import AcceptContactRequestModal from './modals/accept-contact-request.js';
@@ -43,6 +43,8 @@ converse.plugins.add('converse-rosterview', {
 
         /* -------- Event Handlers ----------- */
         api.settings.listen.on('change:autocomplete_providers_url', () => clearXMPPProvidersCache());
+
+        api.listen.on('confirmRosterSuggestion', confirmRosterSuggestion);
 
         api.listen.on('chatBoxesInitialized', () => {
             _converse.state.chatboxes.on('destroy', (c) => highlightRosterItem(c.get('jid')));

@@ -125,7 +125,8 @@
     <implements>
       <xmpp:SupportedXep>
         <xmpp:xep rdf:resource="https://xmpp.org/extensions/xep-0144.html"/>
-        <xmpp:status>complete</xmpp:status>
+        <xmpp:status>partial</xmpp:status>
+        <xmpp:note>Asks which of the suggested contacts to add. Suggestions to delete or modify contacts are ignored, as are suggestions sent in an IQ stanza or in a groupchat.</xmpp:note>
       </xmpp:SupportedXep>
     </implements>
     <implements>

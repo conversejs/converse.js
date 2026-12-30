@@ -125,7 +125,7 @@ Converse implements a wide range of XMPP Extensions (XEPs), making it one of the
 | [XEP-0115](https://xmpp.org/extensions/xep-0115.html) | Entity Capabilities | Complete |  |  |
 | [XEP-0122](https://xmpp.org/extensions/xep-0122.html) | Data Forms Validation | Partial |  | basic string field sub-type usage |
 | [XEP-0124](https://xmpp.org/extensions/xep-0124.html) | Bidirectional-streams Over Synchronous HTTP (BOSH) | Complete |  |  |
-| [XEP-0144](https://xmpp.org/extensions/xep-0144.html) | Roster Item Exchange | Complete |  |  |
+| [XEP-0144](https://xmpp.org/extensions/xep-0144.html) | Roster Item Exchange | Partial |  | Asks which of the suggested contacts to add. Suggestions to delete or modify contacts are ignored, as are suggestions sent in an IQ stanza or in a groupchat. |
 | [XEP-0147](https://xmpp.org/extensions/xep-0147.html) | XMPP URI Scheme Query Components | Partial |  | Clicking an xmpp: URI dispatches the feasible query actions: message, join, roster (add a contact), subscribe/unsubscribe and remove. vCard, ad-hoc command, disco and file-transfer query types are not handled. The register action is handled only for an invite (XEP-0445), before logging in. Converse can also be registered as the browser's handler for the xmpp: URI scheme, so that links clicked outside Converse are dispatched the same way. |
 | [XEP-0153](https://xmpp.org/extensions/xep-0153.html) | vCard-Based Avatars | Complete | 11.0.0 |  |
 | [XEP-0156](https://xmpp.org/extensions/xep-0156.html) | Discovering Alternative XMPP Connection Methods | Complete | 6.0.0 |  |

@@ -90,6 +90,7 @@ export { api, converse, _converse, i18n, log, u, constants, parsers, errors };
  * @typedef {import('./shared/types').XFormField} XFormField
  * @typedef {import('./plugins/muc/types').MUCInvitation} MUCInvitation
  * @typedef {import('./plugins/roster/types').ContactPresenceEventData} ContactPresenceEventData
+ * @typedef {import('./plugins/roster/types').RosterSuggestion} RosterSuggestion
  * @typedef {import('./utils/types').CredentialsHookPayload} CredentialsHookPayload
  * @typedef {import('./utils/types').MediaURLMetadata} MediaURLMetadata
  * @typedef {import('./utils/types').UnattendedLoginPayload} UnattendedLoginPayload

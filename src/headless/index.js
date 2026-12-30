@@ -94,6 +94,7 @@ export { api, converse, _converse, i18n, log, u, constants, parsers, errors, sch
  * @typedef {import('./shared/settings/types').StandardSchemaV1} StandardSchemaV1
  * @typedef {import('./plugins/muc/types').MUCInvitation} MUCInvitation
  * @typedef {import('./plugins/roster/types').ContactPresenceEventData} ContactPresenceEventData
+ * @typedef {import('./plugins/roster/types').RosterSuggestion} RosterSuggestion
  * @typedef {import('./utils/types').CredentialsHookPayload} CredentialsHookPayload
  * @typedef {import('./utils/types').MediaURLMetadata} MediaURLMetadata
  * @typedef {import('./utils/types').UnattendedLoginPayload} UnattendedLoginPayload

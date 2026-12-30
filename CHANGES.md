@@ -45,6 +45,7 @@
 - `converse accounts register` registers an account, with an invite if needed
 - `converse invites create` asks the server for an account invite (XEP-0401)
 - `converse contacts add`, `remove`, `approve` and `deny` manage the roster
+- Choose which contacts to add when someone suggests some (XEP-0144)
 - Contacts and message senders that are bots show a robot badge
 - `api.account.register()` and `api.account.form` for in-band registration
 - Register with an invite code or invite link in the web UI (XEP-0445)

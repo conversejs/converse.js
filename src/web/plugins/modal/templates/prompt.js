@@ -8,7 +8,7 @@ function tplField(f) {
     return f.type === 'checkbox'
         ? html`<div class="form-check">
               <input name="${f.name}" class="form-check-input" type="checkbox" id="${f.name}" />
-              <label class="form-check-label" for="${f.name}">${f.label}</label>
+              <label class="form-check-label text-break" for="${f.name}">${f.label}</label>
           </div>`
         : html`<div class="mb-3">
               <label class="form-label" for="${f.name}"> ${f.label || ''} </label>

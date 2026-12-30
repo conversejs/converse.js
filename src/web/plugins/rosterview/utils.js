@@ -33,6 +33,42 @@ export async function removeContact(contact, unauthorize = false) {
 }
 
 /**
+ * @param {string} text
+ * @param {number} [max]
+ */
+function truncate(text, max = 100) {
+    return text.length > max ? `${text.slice(0, max)}…` : text;
+}
+
+/**
+ * Asks the user which of the contacts that someone suggests should be added.
+ *
+ * None is ticked at first, so that an Enter pressed just as the modal opens adds nobody.
+ * @param {import('@converse/headless').RosterSuggestion} suggestion
+ * @returns {Promise<string[]>} The JIDs of the contacts to add
+ */
+export async function confirmRosterSuggestion({ from, contacts }) {
+    const fields = contacts.map(({ jid, name, groups }) => ({
+        type: /** @type {const} */ ('checkbox'),
+        name: jid,
+        // The JID comes first, since the sender chose the name and groups.
+        label: [
+            jid,
+            name ? `"${truncate(name)}"` : '',
+            groups.length ? __('Groups: %1$s', truncate(groups.join(', '))) : '',
+        ]
+            .filter(Boolean)
+            .join(' · '),
+    }));
+    const result = await api.confirm(
+        __('Suggested contacts'),
+        [__('%1$s suggests that you add these contacts', from), __('Tick the ones that you want to add.')],
+        fields,
+    );
+    return result ? result.filter(({ value }) => value === 'on').map(({ name }) => name) : [];
+}
+
+/**
  * @param {RosterContact} contact
  */
 export async function declineContactRequest(contact) {

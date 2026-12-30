@@ -67,12 +67,25 @@ export type subscriptionState = 'none' | 'to' | 'from' | 'both';
 
 export type RosterContactAttributes = {
     jid: string;
-    subscription: subscriptionState;
+    subscription?: subscriptionState;
     ask?: 'subscribe'; // The Jabber ID of the user being added and subscribed to
     name?: string; // The name of that user
     groups?: string[]; // Any roster groups the user might belong to
     requesting?: boolean; // They asked to see our presence, and we haven't answered
     request_message?: string | null; // The note they sent with that request. Untrusted
+};
+
+// A contact that someone suggests we add (XEP-0144)
+export type SuggestedContact = {
+    jid: string; // Their bare JID
+    name?: string; // Chosen by who suggests them, so it may be misleading
+    groups: string[]; // The roster groups to put them in
+};
+
+// Contacts that someone suggests we add, as the `confirmRosterSuggestion` hook is called with
+export type RosterSuggestion = {
+    from: string; // The bare JID of who suggests them, who needn't be a contact
+    contacts: SuggestedContact[];
 };
 
 export type ContactDisplayNameOptions = {

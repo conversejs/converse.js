@@ -194,10 +194,7 @@ async function handleDecryptedWhisperMessage(attrs, key_and_tag) {
     const from_jid = getJIDForDecryption(attrs);
     const devicelist = await api.omemo.devicelists.get(from_jid, true);
     const encrypted = attrs.encrypted;
-    let device = devicelist.devices.get(encrypted.device_id);
-    if (!device) {
-        device = await devicelist.devices.create({ 'id': encrypted.device_id, 'jid': from_jid }, { 'promise': true });
-    }
+    const device = await devicelist.ensureDevice(encrypted.device_id);
     if (encrypted.payload) {
         const key = key_and_tag.slice(0, 16);
         const tag = key_and_tag.slice(16);
@@ -382,10 +379,7 @@ async function decryptOMEMO2Message(stanza, attrs, chatbox) {
 
         // Update device active state
         const devicelist = await api.omemo.devicelists.get(from_jid, true, Strophe.NS.OMEMO2);
-        let device = devicelist.devices.get(sender_device_id);
-        if (!device) {
-            device = await devicelist.devices.create({ 'id': sender_device_id, 'jid': from_jid }, { 'promise': true });
-        }
+        const device = await devicelist.ensureDevice(sender_device_id);
         device.save('active', true);
 
         if (!content) {

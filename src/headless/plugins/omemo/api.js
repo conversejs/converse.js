@@ -11,6 +11,7 @@ import {
     getEncryptedElements,
     handleMessageSendError,
     setDeviceTrust,
+    setDeviceTrustForVersion,
 } from './utils.js';
 
 const { Strophe, stx, u } = converse.env;
@@ -142,17 +143,27 @@ export default {
              */
             trust: {
                 /**
-                 * Sets how far a device is trusted, for every OMEMO version it supports.
+                 * Sets how far a device is trusted, for every OMEMO version it
+                 * supports, or for only one of them. In that case, an entry for the
+                 * other version that has no fingerprint to show is kept in step.
                  * @method _converse.api.omemo.devices.trust.set
                  * @param {string} jid
                  * @param {string|number} device_id
                  * @param {import('./types').DeviceTrust} trust
+                 * @param {import('./types').OMEMOVersion} [version] - Defaults to every version
                  * @returns {Promise<import('./device.js').default[]>} The device's
                  *      entries, or none if there's no such device
                  */
-                async set(jid, device_id, trust) {
+                async set(jid, device_id, trust, version) {
+                    // The lists can be there, and be shown, while the rest of OMEMO couldn't be
+                    // initialized. The user's choice must not get lost then.
+                    if (version && _converse.state.devicelists_v2) {
+                        return setDeviceTrustForVersion(jid, device_id, trust, version);
+                    }
                     await api.waitUntil('OMEMOInitialized');
-                    return await setDeviceTrust(jid, device_id, trust);
+                    return version
+                        ? setDeviceTrustForVersion(jid, device_id, trust, version)
+                        : await setDeviceTrust(jid, device_id, trust);
                 },
             },
         },

@@ -82,13 +82,10 @@ export class Fingerprints extends CustomElement {
         const device_id = radio.getAttribute('name');
         // A physical device publishes the same device id to both the legacy and
         // the omemo:2 device list, but each version has its own identity key
-        // (and thus its own trust state). Resolve the device from the collection
-        // matching the radio's version, otherwise trust changes on a v2 device
-        // would silently be written to the legacy device of the same id.
-        const collection =
-            radio.dataset.version === 'urn:xmpp:omemo:2' ? this.devicelist_v2?.devices : this.devicelist?.devices;
-        const device = collection?.get(device_id);
-        device?.save('trusted', parseInt(radio.value, 10));
+        // (and thus its own trust state), so we say which one was changed.
+        const version = /** @type {import('@converse/headless').OMEMOVersion} */ (radio.dataset.version);
+        const trust = /** @type {import('@converse/headless').DeviceTrust} */ (parseInt(radio.value, 10));
+        api.omemo.devices.trust.set(this.jid, device_id, trust, version).catch((e) => log.error(e));
     }
 
     /**

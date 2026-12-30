@@ -120,6 +120,7 @@ export { api, converse, _converse, i18n, log, u, constants, parsers, errors, sch
  * @typedef {import('./plugins/muc/types').RoomConfigurationChange} RoomConfigurationChange
  * @typedef {import('./plugins/muc/types').RoomSetting} RoomSetting
  * @typedef {import('./plugins/muc/types').RoomSettingChange} RoomSettingChange
+ * @typedef {import('./plugins/omemo/types').DeviceTrust} DeviceTrust
  * @typedef {import('./plugins/omemo/types').OMEMOVersion} OMEMOVersion
  * @typedef {import('./shared/types').RegistrationCondition} RegistrationCondition
  * @typedef {import('./plugins/registration/types').RegistrationForm} RegistrationForm

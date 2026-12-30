@@ -513,6 +513,9 @@ describe('OMEMO Trust Verification', function () {
                             ? { devices: v2_devices, initialized: Promise.resolve() }
                             : { devices: legacy_devices, initialized: Promise.resolve() },
                     );
+                const { devicelists, devicelists_v2 } = _converse.state;
+                const legacy_get = vi.spyOn(devicelists, 'get').mockReturnValue({ devices: legacy_devices });
+                const v2_get = vi.spyOn(devicelists_v2, 'get').mockReturnValue({ devices: v2_devices });
 
                 const el = document.createElement('converse-omemo-fingerprints');
                 el.setAttribute('jid', contact_jid);
@@ -545,6 +548,8 @@ describe('OMEMO Trust Verification', function () {
                 expect(v2_device.get('trusted')).toBe(UNTRUSTED);
 
                 _converse.api.omemo.devicelists.get = orig_get;
+                legacy_get.mockRestore();
+                v2_get.mockRestore();
                 el.remove();
             }),
         );

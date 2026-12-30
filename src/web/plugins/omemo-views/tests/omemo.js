@@ -1379,13 +1379,13 @@ describe('The OMEMO module', function () {
             trusted_radio = document.querySelector('input[type="radio"][name="555"][value="1"]');
 
             await u.waitUntil(() => !trusted_radio.hasAttribute('checked'));
-            expect(devicelist.devices.get('555').get('trusted')).toBe(-1);
+            await u.waitUntil(() => devicelist.devices.get('555').get('trusted') === -1);
 
             untrusted_radio = document.querySelector('input[type="radio"][name="555"][value="-1"]');
             expect(untrusted_radio.hasAttribute('checked')).toBe(true);
 
             trusted_radio.click();
-            expect(devicelist.devices.get('555').get('trusted')).toBe(1);
+            await u.waitUntil(() => devicelist.devices.get('555').get('trusted') === 1);
         }),
     );
 });

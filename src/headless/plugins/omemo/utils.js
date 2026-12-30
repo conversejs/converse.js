@@ -8,7 +8,7 @@ import { initStorage } from '../../utils/storage.js';
 import api from '../../shared/api/index.js';
 import MUC from '../../plugins/muc/muc.js';
 import { getCrypto } from './crypto.js';
-import { KEY_ALGO, SEND_ERROR, TAG_LENGTH, UNTRUSTED } from './constants.js';
+import { KEY_ALGO, SEND_ERROR, TAG_LENGTH, UNDECIDED, UNTRUSTED } from './constants.js';
 import DeviceLists from './devicelists.js';
 import { VersionedOMEMOStore } from './versioned-store.js';
 import { encryptSCE, decryptSCE } from './sce.js';
@@ -63,29 +63,9 @@ async function updateDevicesFromStanza(stanza) {
 
     const jid = stanza.getAttribute('from');
     const devicelist = await api.omemo.devicelists.get(jid, true, version);
-    const devices = devicelist.devices;
-    const removed_ids = devices.pluck('id').filter(/** @param {string} id */ (id) => !device_ids.includes(id));
+    await devicelist.updateDevices(device_ids);
 
     const bare_jid = _converse.session.get('bare_jid');
-
-    removed_ids.forEach(
-        /** @param {string} id */ (id) => {
-            if (jid === bare_jid && id === _converse.state.omemo_store.get('device_id')) {
-                return; // We don't set the current device as inactive
-            }
-            devices.get(id).save('active', false);
-        },
-    );
-    device_ids.forEach(
-        /** @param {string} device_id */ (device_id) => {
-            const device = devices.get(device_id);
-            if (device) {
-                device.save('active', true);
-            } else {
-                devices.create({ id: device_id, jid });
-            }
-        },
-    );
     if (u.isSameBareJID(bare_jid, jid)) {
         // Make sure our own device is on the list
         // (i.e. if it was removed, add it again).
@@ -120,7 +100,7 @@ async function updateBundleFromStanza(stanza) {
     const jid = stanza.getAttribute('from');
     const bundle_el = sizzle(`bundle`, item_el).pop();
     const devicelist = await api.omemo.devicelists.get(jid, true, version);
-    const device = devicelist.devices.get(device_id) || devicelist.devices.create({ 'id': device_id, jid });
+    const device = await devicelist.ensureDevice(device_id);
 
     const bundle = version === Strophe.NS.OMEMO2 ? u.omemo.parseBundleV2(bundle_el) : u.omemo.parseBundle(bundle_el);
     // A push without a parseable <bundle> (malformed or emptied item) yields
@@ -158,38 +138,35 @@ export function registerPEPPushHandler() {
     );
 }
 
+/**
+ * @param {DeviceLists} collection
+ * @returns {Promise<boolean>} Whether that succeeded
+ */
+function readFromStorage(collection) {
+    return new Promise((resolve) => {
+        collection.fetch({
+            success: () => resolve(true),
+            error: (_m, e) => {
+                log.error(e);
+                resolve(false);
+            },
+        });
+    });
+}
+
+/**
+ * @returns {Promise<boolean>} Whether the device lists we know of could be read from storage
+ */
 async function fetchDeviceLists() {
     const bare_jid = _converse.session.get('bare_jid');
 
-    _converse.state.devicelists = new DeviceLists();
-    const id = `converse.devicelists-${bare_jid}`;
-    initStorage(_converse.state.devicelists, id);
-    await /** @type {Promise<void>} */ (
-        new Promise((resolve) => {
-            _converse.state.devicelists.fetch({
-                success: resolve,
-                error: (_m, e) => {
-                    log.error(e);
-                    resolve();
-                },
-            });
-        })
-    );
-
-    _converse.state.devicelists_v2 = new DeviceLists();
-    const id_v2 = `converse.devicelists-v2-${bare_jid}`;
-    initStorage(_converse.state.devicelists_v2, id_v2);
-    await /** @type {Promise<void>} */ (
-        new Promise((resolve) => {
-            _converse.state.devicelists_v2.fetch({
-                success: resolve,
-                error: (_m, e) => {
-                    log.error(e);
-                    resolve();
-                },
-            });
-        })
-    );
+    // Both are there before either is read, since a device list looks in the other one.
+    const devicelists = new DeviceLists();
+    initStorage(devicelists, `converse.devicelists-${bare_jid}`);
+    const devicelists_v2 = new DeviceLists();
+    initStorage(devicelists_v2, `converse.devicelists-v2-${bare_jid}`);
+    Object.assign(_converse.state, { devicelists, devicelists_v2 });
+    const were_read = await Promise.all([devicelists, devicelists_v2].map(readFromStorage));
 
     // Ensure our own legacy device list exists (creates + publishes if needed).
     // This is awaited (unlike the v2 fetch below) because OMEMO initialization
@@ -201,6 +178,7 @@ async function fetchDeviceLists() {
     // The v2 PEP fetch can take time and failing it (e.g. on servers that don't
     // support omemo:2) must not prevent the legacy path from working.
     api.omemo.devicelists.get(bare_jid, true, Strophe.NS.OMEMO2).catch((e) => log.error(e));
+    return were_read.every(Boolean);
 }
 
 /**
@@ -245,6 +223,35 @@ export function setOMEMOActiveState(jid, active) {
 }
 
 /**
+ * Copies the distrust of a device in one OMEMO version to its undecided entry in the other.
+ *
+ * Before Converse 15, a distrusted device that added a version got a new, undecided
+ * entry for it, and with that messages. This is done only once, so that the user
+ * can still set the trust of each version separately.
+ * @param {boolean} lists_were_read - Whether the device lists could be read from storage
+ */
+async function copyDistrust(lists_were_read) {
+    const { devicelists, devicelists_v2, omemo_store } = _converse.state;
+    if (omemo_store.get('distrust_copied')) return;
+
+    try {
+        const lists = [...devicelists.models, ...devicelists_v2.models];
+        const loaded = await Promise.all(lists.map((list) => list.loaded));
+        const copies = lists.flatMap((list) =>
+            list.devices
+                .filter((d) => d.get('trusted') === UNTRUSTED)
+                .map((d) => list.other_list?.devices.get(d.get('id')))
+                .filter((d) => d?.get('trusted') === UNDECIDED),
+        );
+        await Promise.all(copies.map((d) => d.save({ trusted: UNTRUSTED }, { promise: true })));
+        // Not if anything couldn't be read or stored, so that the next login gets another chance.
+        if (lists_were_read && loaded.every(Boolean)) omemo_store.save({ distrust_copied: true });
+    } catch (e) {
+        log.error(e);
+    }
+}
+
+/**
  * @param {boolean} reconnecting
  */
 export async function initOMEMO(reconnecting) {
@@ -256,9 +263,10 @@ export async function initOMEMO(reconnecting) {
         return;
     }
     try {
-        await fetchDeviceLists();
+        const lists_were_read = await fetchDeviceLists();
         await fetchOMEMOActiveStates();
         const bundle_changed = await api.omemo.session.restore();
+        await copyDistrust(lists_were_read);
 
         // The bundle is persistent PubSub data, so we only (re)publish it when it
         // changed or when we haven't confirmed the current one reached the server.
@@ -326,6 +334,38 @@ export async function getDevices(jid) {
         }),
     );
     return devices.flat();
+}
+
+/**
+ * Sets how far a device is trusted for one OMEMO version.
+ *
+ * If the device has an entry for the other version that the user can't have been shown,
+ * for lack of a fingerprint, that one follows. Otherwise it could give the device messages
+ * that the user doesn't want it to get, or keep them from it, without the user knowing.
+ * It's never set to trusted, since its key hasn't been seen.
+ * @param {string} jid
+ * @param {string|number} device_id
+ * @param {import('./types').DeviceTrust} trust
+ * @param {import('./types').OMEMOVersion} version
+ * @returns {import('./device.js').default[]} The entry, or none if there's no such device
+ */
+export function setDeviceTrustForVersion(jid, device_id, trust, version) {
+    const { devicelists, devicelists_v2 } = _converse.state;
+    const is_v2 = version === Strophe.NS.OMEMO2;
+    const [device, other] = (is_v2 ? [devicelists_v2, devicelists] : [devicelists, devicelists_v2]).map((lists) =>
+        lists.get(jid)?.devices.get(String(device_id)),
+    );
+    if (!device) return [];
+
+    device.save('trusted', trust);
+    if (trust === UNTRUSTED) {
+        if (other?.get('trusted') === UNDECIDED && !other.get('bundle')?.fingerprint) other.save('trusted', UNTRUSTED);
+    } else if (other?.get('trusted') === UNTRUSTED && !other.get('bundle')) {
+        // Not if only the fingerprint is missing: a new bundle has none until it's shown,
+        // so a device could get its distrust lifted by publishing one.
+        other.save('trusted', UNDECIDED);
+    }
+    return [device];
 }
 
 /**

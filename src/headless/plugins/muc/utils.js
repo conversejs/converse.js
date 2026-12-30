@@ -7,10 +7,17 @@ import { safeSave } from '../../utils/init.js';
 import { CHATROOMS_TYPE } from '../../shared/constants.js';
 import { addUnloadListener, isAppHidden } from '../../utils/environment.js';
 import { TimeoutError } from '../../shared/errors.js';
+import { askUser } from '../../shared/prompts.js';
 import { isArchived, parseErrorStanza } from '../../shared/parsers.js';
+import { waitAtMost } from '../../utils/promise.js';
+import { isBlocked } from '../blocklist/utils.js';
 import { parseInvitation } from './parsers.js';
 
 const { Strophe, sizzle, u } = converse.env;
+
+// How long an invitation waits for the blocklist, in milliseconds. It may never load, such as when the
+// server doesn't answer. Better to then let through someone who's blocked than to lose an invitation.
+const BLOCKLIST_TIMEOUT = 10000;
 
 /**
  * What a request to a groupchat was turned down with, as an error: a
@@ -127,21 +134,52 @@ export function registerInvitationHandler() {
             }
 
             const invitation = parseInvitation(message);
-            if (!invitation) return true;
-            /**
-             * Triggered when someone has invited us to a groupchat, directly
-             * (XEP-0249) or through the groupchat (XEP-0045).
-             * @event _converse#roomInviteReceived
-             * @type {import('./types').MUCInvitation}
-             * @example _converse.api.listen.on('roomInviteReceived', ({ jid, from }) => { ... });
-             */
-            api.trigger('roomInviteReceived', invitation);
-            handleInvitation(invitation).catch((e) => log.error(e));
+            if (invitation) receiveInvitation(invitation).catch((e) => log.error(e));
             return true;
         },
         null,
         'message',
     );
+}
+
+/**
+ * @param {import('./types').MUCInvitation} invitation
+ * @returns {Promise<void>} Resolves once it's announced, without waiting for the user's answer
+ */
+async function receiveInvitation(invitation) {
+    if (await shouldIgnoreInvitation(invitation)) return;
+
+    /**
+     * Triggered when someone has invited us to a groupchat, directly
+     * (XEP-0249) or through the groupchat (XEP-0045).
+     * @event _converse#roomInviteReceived
+     * @type {import('./types').MUCInvitation}
+     * @example _converse.api.listen.on('roomInviteReceived', ({ jid, from }) => { ... });
+     */
+    api.trigger('roomInviteReceived', invitation);
+    handleInvitation(invitation).catch((e) => log.error(e));
+}
+
+/**
+ * Whether to ignore an invitation, as a groupchat passes it on from someone
+ * we've blocked. Servers stop their direct ones, but not all of them look at
+ * who a groupchat says it's from. Prosody does, ejabberd doesn't.
+ * @param {import('./types').MUCInvitation} invitation
+ * @returns {Promise<boolean>} True also if the session ended before we could tell
+ */
+async function shouldIgnoreInvitation({ jid, from, mediated }) {
+    if (!mediated || !from) return false;
+
+    // Not waiting once it's loaded keeps invitations in the order they arrived in.
+    if (!_converse.promises.blocklistInitialized?.isResolved) {
+        const session = _converse.session;
+        await waitAtMost(api.blocklist?.get(), BLOCKLIST_TIMEOUT);
+        // It isn't meant for the account that may have logged in since.
+        if (session !== _converse.session) return true;
+    }
+    const is_blocked = isBlocked(from);
+    if (is_blocked) log.info(`Ignoring an invitation to ${jid} from someone who is blocked`);
+    return is_blocked;
 }
 
 /**
@@ -230,7 +268,7 @@ export async function openChatRoom(jid, settings) {
  */
 export async function onMUCInvitation(message) {
     const invitation = parseInvitation(message);
-    if (invitation) await handleInvitation(invitation);
+    if (invitation && !(await shouldIgnoreInvitation(invitation))) await handleInvitation(invitation);
 }
 
 /**
@@ -238,38 +276,58 @@ export async function onMUCInvitation(message) {
  * @param {import('./types').MUCInvitation} invitation
  */
 async function handleInvitation({ jid, from, mediated, reason, password }) {
-    let result;
+    if (await api.rooms.get(jid)) return;
 
-    const room = await api.rooms.get(jid);
-
-    if (room) {
-        result = false;
-    } else if (api.settings.get('auto_join_on_invite')) {
-        result = true;
-    } else {
-        // Invite request might come from someone not your roster list
-        const contact = (from && _converse.state.roster.get(from)?.getDisplayName()) ?? from;
-
-        /**
-         * *Hook* which is used to gather confirmation whether a MUC invitation,
-         * direct or mediated, should be accepted or not. The `contact` is null
-         * if the groupchat doesn't reveal who sent it. If `mediated` is true, we
-         * only have the groupchat's word for who the `contact` is.
-         *
-         * It's meant for consumers of `@converse/headless` to subscribe to
-         * this hook and then ask the user to confirm.
-         *
-         * @event _converse#confirmMUCInvitation
-         */
-        result = await api.hook('confirmMUCInvitation', { contact, reason, jid, mediated }, false);
+    if (api.settings.get('auto_join_on_invite')) {
+        await joinInvited(jid, password);
+        return;
     }
+    // Who a mediated one is from is only the groupchat's word.
+    const sender = (mediated ? null : from) ?? jid;
+    await askUser({
+        from: sender,
+        ask: () => confirmInvitation({ jid, from, mediated, reason }, sender),
+        onAccepted: () => joinInvited(jid, password),
+    });
+}
 
-    if (result) {
-        const chatroom = await openChatRoom(jid, { password });
-        if (chatroom.session.get('connection_status') === converse.ROOMSTATUS.DISCONNECTED) {
-            _converse.state.chatboxes.get(jid).rejoin();
-        }
+/**
+ * @param {string} jid
+ * @param {string|null} password
+ */
+async function joinInvited(jid, password) {
+    const chatroom = await openChatRoom(jid, { password });
+    if (chatroom.session.get('connection_status') === converse.ROOMSTATUS.DISCONNECTED) {
+        _converse.state.chatboxes.get(jid).rejoin();
     }
+}
+
+/**
+ * @param {Omit<import('./types').MUCInvitation, 'password'>} invitation
+ * @param {string} sender - The bare JID it came from, as vouched for by the server
+ * @returns {Promise<boolean>}
+ */
+async function confirmInvitation({ jid, from, mediated, reason }, sender) {
+    // Joined, or the sender was blocked, while this one waited for its turn.
+    if ((await api.rooms.get(jid)) || isBlocked(sender) || (from && isBlocked(from))) return false;
+
+    // Invite request might come from someone not your roster list
+    const contact = (from && _converse.state.roster.get(from)?.getDisplayName()) ?? from;
+
+    /**
+     * *Hook* which is used to gather confirmation whether a MUC invitation,
+     * direct or mediated, should be accepted or not. The `contact` is null
+     * if the groupchat doesn't reveal who sent it. If `mediated` is true, we
+     * only have the groupchat's word for who the `contact` is. The `sender`
+     * is the bare JID that the invitation really came from, which is then the
+     * groupchat's.
+     *
+     * It's meant for consumers of `@converse/headless` to subscribe to
+     * this hook and then ask the user to confirm.
+     *
+     * @event _converse#confirmMUCInvitation
+     */
+    return await api.hook('confirmMUCInvitation', { contact, reason, jid, mediated, sender }, false);
 }
 
 export function getDefaultMUCNickname() {

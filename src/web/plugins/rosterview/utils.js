@@ -4,6 +4,7 @@
  */
 import { __ } from 'i18n';
 import { _converse, api, converse, log, constants, u, Profile } from '@converse/headless';
+import { blockIfTicked, getBlockField } from 'shared/block-sender.js';
 
 const { Strophe } = converse.env;
 const { STATUS_WEIGHTS } = constants;
@@ -41,15 +42,17 @@ function truncate(text, max = 100) {
 }
 
 /**
- * Asks the user which of the contacts that someone suggests should be added.
+ * Asks the user which of the contacts that someone suggests should be added,
+ * and whether to block the sender if they're a stranger.
  *
  * None is ticked at first, so that an Enter pressed just as the modal opens adds nobody.
  * @param {import('@converse/headless').RosterSuggestion} suggestion
  * @returns {Promise<string[]>} The JIDs of the contacts to add
  */
 export async function confirmRosterSuggestion({ from, contacts }) {
+    /** @type {import('plugins/modal/types').Field[]} */
     const fields = contacts.map(({ jid, name, groups }) => ({
-        type: /** @type {const} */ ('checkbox'),
+        type: 'checkbox',
         name: jid,
         // The JID comes first, since the sender chose the name and groups.
         label: [
@@ -60,12 +63,17 @@ export async function confirmRosterSuggestion({ from, contacts }) {
             .filter(Boolean)
             .join(' · '),
     }));
+    const { session } = _converse;
+    const block = getBlockField(from);
     const result = await api.confirm(
         __('Suggested contacts'),
         [__('%1$s suggests that you add these contacts', from), __('Tick the ones that you want to add.')],
-        fields,
+        block ? [...fields, block] : fields,
+        { confirm: __('Add'), cancel: __('Decline') },
     );
-    return result ? result.filter(({ value }) => value === 'on').map(({ name }) => name) : [];
+    const approved = result ? fields.filter(({ value }) => value === 'on').map(({ name }) => name) : [];
+    if (!approved.length) await blockIfTicked(from, block, session);
+    return approved;
 }
 
 /**

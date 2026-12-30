@@ -24,6 +24,7 @@
 - Modals close on `data-converse-dismiss`, no longer on `data-bs-dismiss`
 - The `confirmDirectMUCInvitation` hook is renamed `confirmMUCInvitation`
 - `MUC#getNickOrJIDFromCommandArgs` is replaced by `MUC#parseCommandArgs`
+- `RosterContacts#subscribeToSuggestedItems` is removed
 
 ### Features
 
@@ -43,6 +44,7 @@
 - `converse invites create` asks the server for an account invite (XEP-0401)
 - `converse contacts add`, `remove`, `approve` and `deny` manage the roster
 - Choose which contacts to add when someone suggests some (XEP-0144)
+- Invitations prompt one at a time, and let you block strangers who send them
 - Contacts and message senders that are bots show a robot badge
 - `api.account.register()` and `api.account.form` for in-band registration
 - Register with an invite code or invite link in the web UI (XEP-0445)
@@ -85,6 +87,7 @@
 
 ### Fixes
 
+- An invitation from someone you blocked is ignored if a groupchat passes it on
 - #4340: Someone invited to a new members-only groupchat is made a member first
 - #1440: Converse no longer clashes with Bootstrap on the hosting page
 - #4132: The emoji picker no longer crashes when emoji.json can't be loaded

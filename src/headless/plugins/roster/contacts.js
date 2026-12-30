@@ -4,34 +4,23 @@ import _converse from '../../shared/_converse.js';
 import api from '../../shared/api/index.js';
 import converse from '../../shared/api/public.js';
 import log from '@converse/log';
+import { askUser } from '../../shared/prompts.js';
+import { isBlocked } from '../blocklist/utils.js';
 import { initStorage } from '../../utils/storage.js';
 import { MAX_SUGGESTED_CONTACTS, parseRosterSuggestion } from './parsers.js';
 import { rejectPresenceSubscription, toRosterError } from './utils.js';
 
 const { Strophe, sizzle, stx, u, Stanza } = converse.env;
 
-// How many people's contact suggestions may wait to be put to the user at once.
-const MAX_WAITING_SUGGESTIONS = 10;
-
 /**
  * @extends {Collection<RosterContact>}
  */
 class RosterContacts extends Collection {
-    /** Settles once the user has answered every contact suggestion so far. */
-    #suggestions_answered = Promise.resolve();
-
     /**
      * The suggestions not yet put to the user, by who made them.
      * @type {Map<string, import('./types').RosterSuggestion>}
      */
     #waiting_suggestions = new Map();
-
-    /**
-     * Those whose suggestion was declined this session. We ignore what else
-     * they suggest, so they can't keep asking.
-     * @type {Set<string>}
-     */
-    #declined_suggesters = new Set();
 
     constructor() {
         super();
@@ -153,20 +142,15 @@ class RosterContacts extends Collection {
 
     /**
      * Someone suggests contacts to add (XEP-0144). Anyone can send this, so
-     * nobody is added unless the user agrees. Suggestions are put to the user
-     * one at a time. What someone suggests while their earlier suggestion
-     * waits for its turn, is added to it.
+     * nobody is added unless the user agrees. What someone suggests while
+     * their earlier suggestion waits for its turn, is added to it.
      * @param {Element} msg
-     * @returns {Promise<void>} Resolves once the suggestions so far have been dealt with
      */
     async onContactsSuggested(msg) {
         const suggestion = parseRosterSuggestion(msg);
         if (!suggestion) return;
 
         const { from, contacts } = suggestion;
-        // So that they don't take the place of someone we'd ask about.
-        if (this.#declined_suggesters.has(from)) return;
-
         const waiting = this.#waiting_suggestions.get(from);
         if (waiting) {
             const jids = waiting.contacts.map(({ jid }) => jid);
@@ -176,51 +160,50 @@ class RosterContacts extends Collection {
             } else {
                 waiting.contacts.push(...added);
             }
-        } else if (this.#waiting_suggestions.size >= MAX_WAITING_SUGGESTIONS) {
-            log.warn(`Ignoring the contacts suggested by ${from}, as too many suggestions are waiting`);
-        } else {
-            const session = _converse.session;
-            this.#waiting_suggestions.set(from, suggestion);
-            this.#suggestions_answered = this.#suggestions_answered
-                .then(() => this.#handleSuggestion(suggestion, session))
-                .catch((e) => log.error(e));
-        }
-        await this.#suggestions_answered;
-    }
-
-    /**
-     * Whether we may put someone's suggestion to the user.
-     * @param {string} from
-     * @returns {boolean}
-     */
-    #maySuggest(from) {
-        if (this.#declined_suggesters.has(from)) return false;
-
-        return (
-            api.settings.get('allow_non_roster_messaging') || this.isSelf(from) || !!this.get(from)?.isOnServerRoster()
-        );
-    }
-
-    /**
-     * Adds the suggested contacts that the user approves.
-     * @param {import('./types').RosterSuggestion} suggestion
-     * @param {Model} session - The session it arrived in. Another account may
-     *  have logged in before it's asked about or answered.
-     */
-    async #handleSuggestion({ from, contacts }, session) {
-        await api.waitUntil('rosterContactsFetched');
-        // From here on, what else they suggest is asked about separately.
-        this.#waiting_suggestions.delete(from);
-        if (session !== _converse.session) return;
-
-        if (!this.#maySuggest(from)) {
-            log.warn(`Ignoring the contacts suggested by ${from}`);
             return;
         }
-        const isUnknown = /** @param {{ jid: string }} contact */ ({ jid }) =>
-            !this.isSelf(jid) && !this.get(jid)?.isOnServerRoster();
-        const unknown = contacts.filter(isUnknown);
-        if (!unknown.length) return;
+
+        const session = _converse.session;
+        this.#waiting_suggestions.set(from, suggestion);
+        try {
+            await askUser({
+                from,
+                ask: () => this.#confirmSuggestion(suggestion),
+                onAccepted: (approved) => this.#addSuggested(approved, session),
+            });
+        } catch (e) {
+            log.error(e);
+        } finally {
+            this.#stopWaiting(suggestion);
+        }
+    }
+
+    /**
+     * From here on, what else they suggest is asked about separately.
+     * @param {import('./types').RosterSuggestion} suggestion
+     */
+    #stopWaiting(suggestion) {
+        const { from } = suggestion;
+        if (this.#waiting_suggestions.get(from) === suggestion) this.#waiting_suggestions.delete(from);
+    }
+
+    /**
+     * @param {import('./types').RosterSuggestion} suggestion
+     * @returns {Promise<import('./types').SuggestedContact[]|null>} The contacts that the user
+     *  approves, or null if there are none
+     */
+    async #confirmSuggestion(suggestion) {
+        this.#stopWaiting(suggestion);
+        const { from } = suggestion;
+        if (!api.settings.get('allow_non_roster_messaging') && !this.isKnown(from)) {
+            log.warn(`Ignoring the contacts suggested by ${from}`);
+            return null;
+        }
+        // Blocked while this one waited for its turn.
+        if (isBlocked(from)) return null;
+
+        const contacts = suggestion.contacts.filter(({ jid }) => !this.isKnown(jid));
+        if (!contacts.length) return null;
 
         /**
          * *Hook* which is used to ask the user which of the contacts that
@@ -231,20 +214,25 @@ class RosterContacts extends Collection {
          * It's meant for consumers of `@converse/headless` to subscribe to
          * this hook, ask the user, and return the JIDs of the contacts that
          * they approve, or an empty array if they decline. Without a
-         * listener, it returns null and nobody is added.
+         * listener, nobody is added.
          *
          * @event _converse#confirmRosterSuggestion
          */
-        const approved = await api.hook('confirmRosterSuggestion', { from, contacts: unknown }, null);
-        if (!approved) return;
+        const jids = await api.hook('confirmRosterSuggestion', { from, contacts }, []);
+        const approved = contacts.filter(({ jid }) => jids.includes(jid));
+        return approved.length ? approved : null;
+    }
 
-        const to_add = unknown.filter(({ jid }) => approved.includes(jid));
-        if (!to_add.length) this.#declined_suggesters.add(from);
-
-        for (const contact of to_add) {
+    /**
+     * @param {import('./types').SuggestedContact[]} contacts
+     * @param {Model} session - The session they were suggested in. Another
+     *  account may log in while they're being added.
+     */
+    async #addSuggested(contacts, session) {
+        for (const contact of contacts) {
             if (session !== _converse.session) return;
             // Added in the meantime, by the user or on another device.
-            if (!isUnknown(contact)) continue;
+            if (this.isKnown(contact.jid)) continue;
             try {
                 await this.addContact(contact);
             } catch (e) {
@@ -259,6 +247,16 @@ class RosterContacts extends Collection {
      */
     isSelf(jid) {
         return u.isSameBareJID(jid, api.connection.get().jid);
+    }
+
+    /**
+     * Whether it's us, or someone on the roster held by the server. Those who
+     * only sent us a message or a contact request aren't.
+     * @param {string} jid - A bare JID
+     * @returns {boolean}
+     */
+    isKnown(jid) {
+        return this.isSelf(jid) || !!this.get(jid)?.isOnServerRoster();
     }
 
     /**

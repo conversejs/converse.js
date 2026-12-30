@@ -6,7 +6,14 @@ export type Field = {
     challenge_failed?: boolean;
     placeholder?: string; // The placeholder for the input field.
     required?: boolean; // Whether the field is required or not
-    value?: string;
+    separate?: boolean; // Whether to set a checkbox apart from the fields above it, as it's of another kind
+    value?: string; // Filled in on confirmation, and for a checkbox whenever it's ticked or unticked
+};
+
+// What the buttons of a confirm modal say
+export type ConfirmButtons = {
+    confirm?: string;
+    cancel?: string;
 };
 
 export type ToastProperties = {

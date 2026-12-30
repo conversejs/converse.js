@@ -2,11 +2,12 @@
  * @typedef {import('@converse/headless').MUC} MUC
  */
 import { html } from 'lit';
-import { api, converse, log, constants } from '@converse/headless';
+import { _converse, api, converse, log, constants } from '@converse/headless';
 import './modals/occupant.js';
 import './modals/moderator-tools.js';
 import tplSpinner from 'templates/spinner.js';
 import { __ } from 'i18n';
+import { blockIfTicked, getBlockField } from 'shared/block-sender.js';
 
 const { Strophe, u } = converse.env;
 const { CHATROOMS_TYPE } = constants;
@@ -28,11 +29,11 @@ const COMMAND_TO_ROLE = {
 
 /**
  * Presents a confirmation modal to the user asking them to accept or decline a
- * MUC invitation.
- * @async
+ * MUC invitation, and to block the sender if they're a stranger.
  * @param {import('./types').MUCInvitationObj} obj
+ * @returns {Promise<boolean>}
  */
-export function confirmMUCInvitation({ contact, jid, reason, mediated }) {
+export async function confirmMUCInvitation({ contact, jid, reason, mediated, sender }) {
     let message;
     if (contact && mediated) {
         message = reason
@@ -57,7 +58,14 @@ export function confirmMUCInvitation({ contact, jid, reason, mediated }) {
             ? __('You have been invited to join the groupchat "%1$s", with the following reason: "%2$s"', jid, reason)
             : __('You have been invited to join the groupchat "%1$s"', jid);
     }
-    return api.confirm(__('Invitation to a groupchat'), message);
+    const { session } = _converse;
+    const block = getBlockField(sender);
+    const is_accepted = !!(await api.confirm(__('Invitation to a groupchat'), message, block ? [block] : [], {
+        confirm: __('Join'),
+        cancel: __('Decline'),
+    }));
+    if (!is_accepted) await blockIfTicked(sender, block, session);
+    return is_accepted;
 }
 
 /**

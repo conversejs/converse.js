@@ -82,14 +82,15 @@ const modal_api = {
      * @param {String} title - The header text for the confirmation dialog
      * @param {(Array<String>|String)} messages - The text to show to the user
      * @param {Array<import('./types').Field>} fields - An object representing a field presented to the user.
+     * @param {import('./types').ConfirmButtons} [buttons]
      * @returns {Promise<Array|false>} A promise which resolves with an array of
      *  filled in fields or `false` if the confirm dialog was closed or canceled.
      */
-    async confirm(title, messages = [], fields = []) {
+    async confirm(title, messages = [], fields = [], buttons = {}) {
         if (typeof messages === 'string') {
             messages = [messages];
         }
-        const state = new Model({ title, messages, fields, 'type': 'confirm' });
+        const state = new Model({ title, messages, fields, buttons, 'type': 'confirm' });
         const confirm = new Confirm({ state });
         confirm.show();
         let result;

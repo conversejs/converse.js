@@ -172,6 +172,20 @@ export function createRichEditor(
                 { discrete: true },
             ),
 
+        /**
+         * Insert text at the caret, keeping its line breaks and tabs.
+         * @param {string} text
+         */
+        insertLines: (text) =>
+            editor.update(
+                () => {
+                    if (!$isRangeSelection($getSelection())) $getRoot().selectEnd();
+                    const selection = $getSelection();
+                    if ($isRangeSelection(selection)) selection.insertRawText(text);
+                },
+                { discrete: true },
+            ),
+
         /** Toggle an inline format on the selection: 'bold' | 'italic' | 'strikethrough' | 'code'. */
         format: (type) => editor.dispatchCommand(FORMAT_TEXT_COMMAND, type),
 

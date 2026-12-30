@@ -5,6 +5,7 @@ export type RichEditor = {
     getHtml: () => string;
     isEmpty: () => boolean;
     insertText: (text: string) => void;
+    insertLines: (text: string) => void; // Like insertText, for text with line breaks or tabs
     format: (type: import('lexical').TextFormatType) => boolean;
     isCaretAtStart: () => boolean; // Stands in for a textarea's selectionEnd === 0
     isCaretAtEnd: () => boolean;

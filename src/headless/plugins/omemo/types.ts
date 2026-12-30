@@ -52,6 +52,8 @@ export type OMEMOStoreAttributes = ModelAttributes & {
     signed_prekey: SerializedPreKey;
     /** Whether the current bundle has been successfully published to the server. */
     bundle_published?: boolean;
+    /** Whether the distrust of devices was copied between OMEMO versions, which is done once. */
+    distrust_copied?: boolean;
 };
 
 export type EncryptedMessage = {

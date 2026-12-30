@@ -140,6 +140,7 @@
 - Desktop notifications for XEP-0316 MEP notifications work again
 - No mention or MEP notification while the groupchat is visible
 - No notification sound for an OMEMO message that couldn't be decrypted
+- A distrusted OMEMO device stays distrusted when it adds an OMEMO version
 - With `fetch_url_headers`, extensionless image URLs render again
 - Fewer vCard fetches on session resumption and on groupchat presences
 - A rejected write to browser extension storage now fires an `error` event

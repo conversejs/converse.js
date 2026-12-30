@@ -11,8 +11,10 @@ const { OMEMO, OMEMO2 } = Strophe.NS;
 const JULIET = 'juliet@capulet.lit';
 const BENVOLIO = 'benvolio@montague.lit';
 const MERCUTIO = 'mercutio@montague.lit';
-/** Her server refuses requests for her OMEMO 2 device list. */
 const NURSE = 'nurse@capulet.lit';
+
+/** The ids in the OMEMO 2 device list on someone's server. It refuses requests for the list if that's null. */
+const V2_DEVICES = { [NURSE]: null };
 const ROSTER = [
     { jid: JULIET, name: 'Juliet Capulet' },
     { jid: BENVOLIO, name: 'Benvolio' },
@@ -70,8 +72,8 @@ async function generateBundles() {
 /**
  * Answers the PubSub requests the daemon sends on the connection it has now,
  * with empty results: a server holding no PEP data for anyone yet. Without
- * the answers OMEMO never finishes setting up. A request for {@link NURSE}'s
- * OMEMO 2 devices gets an error. Returns a function that stops it.
+ * the answers OMEMO never finishes setting up. The OMEMO 2
+ * device lists come from {@link V2_DEVICES}. Returns a function that stops it.
  * @param {import('@converse/headless').ConversePrivateGlobal['api']} api
  */
 function answerPubSub(api) {
@@ -83,14 +85,23 @@ function answerPubSub(api) {
             if (answered.has(id) || !iq.querySelector('pubsub')) continue;
             answered.add(id);
             const wrapper = new Strophe.Builder('wrapper').tree();
-            const is_refused =
-                iq.getAttribute('to') === NURSE &&
-                iq.querySelector('items')?.getAttribute('node') === Strophe.NS.OMEMO2_DEVICELIST;
-            const answer = is_refused
-                ? stx`<iq xmlns="jabber:client" type="error" id="${id}" from="${NURSE}">
+            const jid = iq.getAttribute('to');
+            const is_v2_list = iq.querySelector('items')?.getAttribute('node') === Strophe.NS.OMEMO2_DEVICELIST;
+            const ids = is_v2_list ? V2_DEVICES[jid] : undefined;
+            let answer = stx`<iq xmlns="jabber:client" type="result" id="${id}"/>`;
+            if (ids === null) {
+                answer = stx`<iq xmlns="jabber:client" type="error" id="${id}" from="${jid}">
                         <error type="cancel"><service-unavailable xmlns="${Strophe.NS.STANZAS}"/></error>
-                    </iq>`
-                : stx`<iq xmlns="jabber:client" type="result" id="${id}"/>`;
+                    </iq>`;
+            } else if (ids) {
+                answer = stx`<iq xmlns="jabber:client" type="result" id="${id}" from="${jid}">
+                        <pubsub xmlns="${Strophe.NS.PUBSUB}">
+                            <items node="${Strophe.NS.OMEMO2_DEVICELIST}"><item id="current">
+                                <devices xmlns="${OMEMO2}">${ids.map((id) => stx`<device id="${id}"/>`)}</devices>
+                            </item></items>
+                        </pubsub>
+                    </iq>`;
+            }
             wrapper.appendChild(answer.tree());
             connection._dataRecv(wrapper);
         }
@@ -130,6 +141,20 @@ describe('OMEMO', () => {
             const device = await list.devices.create({ id, jid }, { promise: true });
             device.save({ bundle: bundles[version] });
         }
+    }
+
+    /** Lists a contact's OMEMO 2 devices anew, as the server does when they change. */
+    function pushV2Devices(jid, ids) {
+        daemon.receive(stx`
+            <message xmlns="jabber:client" from="${jid}" to="${JID}" type="headline">
+                <event xmlns="${Strophe.NS.PUBSUB}#event">
+                    <items node="${Strophe.NS.OMEMO2_DEVICELIST}">
+                        <item id="current">
+                            <devices xmlns="${OMEMO2}">${ids.map((id) => stx`<device id="${id}"/>`)}</devices>
+                        </item>
+                    </items>
+                </event>
+            </message>`);
     }
 
     /** Sends an encrypted message, and returns the OMEMO versions it has a key in, for each device. */
@@ -219,6 +244,16 @@ describe('OMEMO', () => {
             vi.restoreAllMocks();
         });
 
+        it('keeps a device distrusted once its OMEMO 2 entry can be fetched', async () => {
+            const params = { conversation: NURSE, device: '555', trust: 'untrusted' };
+            const { versions } = await full.request('omemo.devices.trust', params);
+            expect(versions).toHaveLength(1);
+
+            V2_DEVICES[NURSE] = ['555'];
+            const { devices } = await full.request('omemo.devices.list', { conversation: NURSE });
+            expect(devices).toMatchObject([{ trust: 'untrusted', versions: [{}, { version: 'omemo2' }] }]);
+        });
+
         it('resolves a contact by name', async () => {
             const { conversation } = await full.request('omemo.devices.list', { conversation: 'Juliet Capulet' });
             expect(conversation).toBe(JULIET);
@@ -280,6 +315,48 @@ describe('OMEMO', () => {
             await full.request('omemo.devices.trust', { conversation: JULIET, device: '555', trust: 'undecided' });
         });
 
+        it('keeps a device distrusted if it drops OMEMO 2, and lists it again after it was distrusted', async () => {
+            const { devicelists, devicelists_v2 } = _converse.state;
+            const v2 = devicelists_v2.get(JULIET).devices.get('555');
+            pushV2Devices(JULIET, ['777']);
+            await u.waitUntil(() => !v2.get('active'));
+            // The web client sets the trust of only the entry it shows.
+            devicelists.get(JULIET).devices.get('555').save('trusted', constants.UNTRUSTED);
+
+            pushV2Devices(JULIET, ['555', '777']);
+            await u.waitUntil(() => v2.get('active'));
+            expect(v2.get('trusted')).toBe(constants.UNTRUSTED);
+            await full.request('omemo.devices.trust', { conversation: JULIET, device: '555', trust: 'undecided' });
+        });
+
+        it("doesn't keep a device active that a list no longer has, if two lists come in together", async () => {
+            const { devices } = _converse.state.devicelists_v2.get(JULIET);
+            // The device is new to us at first, and known the second time.
+            for (let i = 0; i < 2; i++) {
+                const update = vi.spyOn(_converse.state.devicelists_v2.get(JULIET), 'updateDevices');
+                pushV2Devices(JULIET, ['555', '777', '999']);
+                pushV2Devices(JULIET, ['555', '777']);
+                pushV2Devices(JULIET, ['555']);
+                await u.waitUntil(() => update.mock.results.length === 3);
+                await Promise.all(update.mock.results.map((result) => result.value));
+                expect(devices.get('999').get('active')).toBe(false);
+                expect(devices.get('777').get('active')).toBe(false);
+                vi.restoreAllMocks();
+
+                pushV2Devices(JULIET, ['555', '777']);
+                await u.waitUntil(() => devices.get('777').get('active'));
+            }
+        });
+
+        it("changes one version's trust even if OMEMO couldn't be initialized", async () => {
+            const device = _converse.state.devicelists.get(JULIET).devices.get('555');
+            vi.spyOn(api, 'waitUntil').mockReturnValue(new Promise(() => {}));
+            api.omemo.devices.trust.set(JULIET, '555', constants.UNTRUSTED, OMEMO);
+            expect(device.get('trusted')).toBe(constants.UNTRUSTED);
+            vi.restoreAllMocks();
+            await full.request('omemo.devices.trust', { conversation: JULIET, device: '555', trust: 'undecided' });
+        });
+
         it('refuses a trust state it does not know, and a device the contact does not have', async () => {
             await expect(
                 full.request('omemo.devices.trust', { conversation: JULIET, device: '555', trust: 'maybe' }),
@@ -302,6 +379,48 @@ describe('OMEMO', () => {
             await distrust('2');
             await distrust('3');
             expect(await sendEncrypted(MERCUTIO)).toEqual({ 1: [OMEMO] });
+        });
+
+        it('are not encrypted for an untrusted device that starts to support OMEMO 2', async () => {
+            const bundles = await generateBundles();
+            await addDevice(MERCUTIO, '4', [OMEMO], bundles);
+            await full.request('omemo.devices.trust', { conversation: MERCUTIO, device: '4', trust: 'untrusted' });
+
+            pushV2Devices(MERCUTIO, ['2', '3', '4']);
+            const v2 = await u.waitUntil(() => _converse.state.devicelists_v2.get(MERCUTIO).devices.get('4'));
+            v2.save({ bundle: bundles[OMEMO2] });
+
+            const { devices } = await full.request('omemo.devices.list', { conversation: MERCUTIO });
+            expect(devices.find((d) => d.id === '4')).toMatchObject({
+                trust: 'untrusted',
+                versions: [{ version: 'legacy' }, { version: 'omemo2' }],
+            });
+            expect(await sendEncrypted(MERCUTIO)).toEqual({ 1: [OMEMO] });
+        });
+
+        it('follow the trust set for one version, if the other has no bundle that could be shown', async () => {
+            // As the web client does, for the only entry that it shows.
+            const setTrust = (trust) => api.omemo.devices.trust.set(MERCUTIO, '5', trust, OMEMO);
+            const bundles = await generateBundles();
+            await addDevice(MERCUTIO, '5', [OMEMO, OMEMO2], { [OMEMO]: bundles[OMEMO] });
+            const v2 = _converse.state.devicelists_v2.get(MERCUTIO).devices.get('5');
+
+            await setTrust(constants.UNTRUSTED);
+            expect(v2.get('trusted')).toBe(constants.UNTRUSTED);
+            expect(await sendEncrypted(MERCUTIO)).toEqual({ 1: [OMEMO] });
+
+            // Its key hasn't been seen, so it isn't trusted, but it doesn't keep messages from the device either.
+            await setTrust(constants.TRUSTED);
+            expect(v2.get('trusted')).toBe(constants.UNDECIDED);
+            expect(await sendEncrypted(MERCUTIO)).toEqual({ 1: [OMEMO], 5: [OMEMO] });
+
+            await setTrust(constants.UNTRUSTED);
+            v2.save({ bundle: bundles[OMEMO2] });
+            expect(await sendEncrypted(MERCUTIO)).toEqual({ 1: [OMEMO] });
+
+            // Now that it has a bundle, its distrust can be lifted by itself.
+            await setTrust(constants.TRUSTED);
+            expect(v2.get('trusted')).toBe(constants.UNTRUSTED);
         });
 
         it('keeps an encrypted message it cannot read, with the reason, rather than leaving a gap', async () => {
@@ -349,8 +468,16 @@ describe('OMEMO', () => {
     });
 
     describe('after a restart', () => {
-        it('is the same device, since its keys are kept', async () => {
+        it('is the same device, and distrusts a device for every OMEMO version', async () => {
             const device_id = String(_converse.state.omemo_store.get('device_id'));
+            // As an earlier version left it: no longer trusted for legacy OMEMO, but still sent messages via OMEMO 2.
+            _converse.state.devicelists.get(JULIET).devices.get('555').save('trusted', constants.UNTRUSTED);
+            await addDevice(JULIET, '888', [OMEMO, OMEMO2]);
+            _converse.state.devicelists.get(JULIET).devices.get('888').save('trusted', constants.UNTRUSTED);
+            _converse.state.devicelists_v2.get(JULIET).devices.get('888').save('trusted', constants.TRUSTED);
+            _converse.state.omemo_store.save('distrust_copied', false);
+            // Outside of tests, the device lists are kept.
+            vi.spyOn(u, 'shouldClearCache').mockReturnValue(false);
             stopAnswering();
             await daemon.daemon.stop();
 
@@ -359,6 +486,11 @@ describe('OMEMO', () => {
             await api.waitUntil('OMEMOInitialized');
 
             expect(String(_converse.state.omemo_store.get('device_id'))).toBe(device_id);
+            vi.restoreAllMocks();
+            const { devicelists_v2 } = _converse.state;
+            expect(devicelists_v2.get(JULIET).devices.get('555').get('trusted')).toBe(constants.UNTRUSTED);
+            // The user trusted this one's OMEMO 2 key, which stays that way.
+            expect(devicelists_v2.get(JULIET).devices.get('888').get('trusted')).toBe(constants.TRUSTED);
         });
     });
 });

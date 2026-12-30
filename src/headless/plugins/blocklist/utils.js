@@ -1,7 +1,18 @@
+import _converse from '../../shared/_converse.js';
 import converse from '../../shared/api/public.js';
 import send_api from '../../shared/api/send.js';
 
 const { Strophe, stx, u } = converse.env;
+
+/**
+ * Whether someone, or their server, is on the blocklist, as far as it's loaded.
+ * @param {string} jid - A bare JID
+ * @returns {boolean}
+ */
+export function isBlocked(jid) {
+    const { blocklist } = _converse.state;
+    return !!(blocklist?.get(jid) || blocklist?.get(Strophe.getDomainFromJid(jid)));
+}
 
 /**
  * Sends an IQ stanza to remove one or more JIDs from the blocklist

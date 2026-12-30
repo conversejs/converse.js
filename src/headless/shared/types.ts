@@ -484,3 +484,13 @@ export type RegistrationCondition =
     | 'timeout'
     | 'unsupported'
     | 'failed';
+
+// Something that someone else sent, which the user is asked about
+export type Prompt = {
+    from: string; // The bare JID of the sender, as vouched for by the server
+    // Called when it's this one's turn. Returns the user's answer, or something falsy if they
+    // declined, or if there was nothing or nobody to ask
+    ask: () => Promise<any>;
+    onAccepted: (answer: any) => Promise<void>; // The next one waits for this, but not for long
+    onDone?: () => void; // Set by the queue
+};

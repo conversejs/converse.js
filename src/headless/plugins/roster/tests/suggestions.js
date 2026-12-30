@@ -105,7 +105,7 @@ describe('Suggested contacts (XEP-0144)', function () {
     );
 
     it(
-        'are asked about one sender at a time, together if they still wait, and no more from who was declined',
+        'are asked about one sender at a time, together if they still wait',
         mock.initConverse(converse, [], {}, async (_converse) => {
             const { api } = _converse;
             await mock.waitForRoster(_converse, 'current', 0);
@@ -141,10 +141,6 @@ describe('Suggested contacts (XEP-0144)', function () {
 
             answers[1]([]);
             expect(await asked(2)).toEqual([FRIEND, 'three@example.org']);
-            answers[2]([]);
-            suggest(_converse, item('five@example.org'));
-            await settle();
-            expect(listener).toHaveBeenCalledTimes(3);
         }),
     );
 

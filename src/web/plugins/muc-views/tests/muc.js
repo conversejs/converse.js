@@ -1786,6 +1786,8 @@ describe('Groupchats', function () {
                 expect(_converse.api.confirm).toHaveBeenCalledWith(
                     'Invitation to a groupchat',
                     `Mercutio has invited you to join the groupchat "${muc_jid}", and left the following reason: "${reason}"`,
+                    [],
+                    { confirm: 'Join', cancel: 'Decline' },
                 );
                 expect(_converse.chatboxes.models.length).toBe(2);
                 expect(_converse.chatboxes.models[0].id).toBe('controlbox');
@@ -1797,8 +1799,8 @@ describe('Groupchats', function () {
             'can be joined from an invitation sent through the groupchat',
             mock.initConverse(converse, [], {}, async function (_converse) {
                 const { api } = _converse;
-                await mock.waitUntilDiscoConfirmed(_converse, 'montague.lit', [], []);
                 await mock.waitForRoster(_converse, 'current', 1);
+                await mock.waitUntilBlocklistInitialized(_converse);
                 const name = mock.cur_names[0];
                 const inviter = name.replace(/ /g, '.').toLowerCase() + '@montague.lit';
                 const confirm = vi.spyOn(api, 'confirm').mockResolvedValue(false);
@@ -1827,6 +1829,8 @@ describe('Groupchats', function () {
                     'Invitation to a groupchat',
                     'You have been invited to join the groupchat "coven@chat.shakespeare.lit", ' +
                         'with the following reason: "Join us"',
+                    [expect.objectContaining({ label: 'If I decline, also block coven@chat.shakespeare.lit' })],
+                    expect.anything(),
                 );
 
                 confirm.mockResolvedValue(true);
@@ -1841,6 +1845,9 @@ describe('Groupchats', function () {
                     'Invitation to a groupchat',
                     `The groupchat "${muc_jid}" says that Mercutio has invited you to join it, ` +
                         'and left the following reason: "Join us"',
+                    // The inviter is a contact, but only the groupchat is known to have sent it.
+                    [expect.objectContaining({ label: `If I decline, also block ${muc_jid}` })],
+                    expect.anything(),
                 );
                 const { chatboxes } = _converse.state;
                 expect(chatboxes.map((c) => c.id)).toEqual(['controlbox', muc_jid]);

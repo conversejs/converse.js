@@ -6,6 +6,7 @@ export type MUCInvitationObj = {
     jid: string;
     reason: string | null;
     mediated: boolean; // Sent through the groupchat, whose word it is that `contact` sent it
+    sender: string; // The bare JID it really came from, so the groupchat's if it's mediated
 };
 
 export type Role = 'moderator' | 'participant' | 'visitor';

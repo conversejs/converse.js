@@ -95,6 +95,18 @@ describe('A confirm modal', function () {
     );
 
     it(
+        'is rejected when it is taken off the page, or there is no page to show it on',
+        mock.initConverse(converse, ['chatBoxesFetched'], {}, async function (_converse) {
+            const result = _converse.api.confirm('Are you sure?');
+            const modal = await u.waitUntil(() => document.querySelector('converse-confirm-modal'));
+            await u.waitUntil(() => modal.isOpen());
+            document.querySelector('#converse-modals').remove();
+            expect(await result).toBe(false);
+            expect(await _converse.api.confirm('Are you sure?')).toBe(false);
+        }),
+    );
+
+    it(
         'is rejected by Escape, and not confirmed by an Enter key outside of it',
         mock.initConverse(converse, ['chatBoxesFetched'], {}, async function (_converse) {
             const result = _converse.api.confirm('Are you sure?');

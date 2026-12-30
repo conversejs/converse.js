@@ -44,6 +44,13 @@ export default class Confirm extends BaseModal {
     disconnectedCallback() {
         this.removeEventListener('keydown', this.onEnterKey);
         super.disconnectedCallback();
+        // Without effect if it was closed. Otherwise it was taken off the page, so nobody can answer.
+        this.confirmation.reject();
+    }
+
+    insertIntoDOM() {
+        super.insertIntoDOM();
+        if (!this.isConnected) this.confirmation.reject();
     }
 
     renderModal() {

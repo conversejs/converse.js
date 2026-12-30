@@ -102,3 +102,18 @@ export function waitUntil(func, max_wait = 2000, check_delay = 3) {
 
     return promise;
 }
+
+/**
+ * Waits for a promise that may never settle, but no longer than given.
+ * @param {Promise<unknown>} promise
+ * @param {number} max_wait - In milliseconds
+ */
+export async function waitAtMost(promise, max_wait) {
+    let timer;
+    const timeout = new Promise((resolve) => (timer = setTimeout(resolve, max_wait)));
+    try {
+        await Promise.race([promise, timeout]);
+    } finally {
+        clearTimeout(timer);
+    }
+}

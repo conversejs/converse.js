@@ -62,4 +62,39 @@ describe('Contacts suggested by someone (XEP-0144)', function () {
             expect(added(_converse)).toEqual([]);
         })(),
     );
+
+    it(
+        'come with the choice to block a stranger, which only declining does',
+        mock.initConverse(converse, ['chatBoxesFetched'], {}, async function (_converse) {
+            await mock.waitForRoster(_converse, 'current', 0);
+            await mock.waitUntilBlocklistInitialized(_converse);
+            const { IQ_stanzas } = _converse.api.connection.get();
+            const blocks = () => IQ_stanzas.filter((s) => sizzle(`block[xmlns="${Strophe.NS.BLOCKING}"]`, s).length);
+            const tick = (modal, name) => userEvent.click(modal.querySelector(`input[name="${name}"]`));
+
+            let modal = await suggest(_converse);
+            await tick(modal, '/block');
+            await tick(modal, FRIEND);
+            await userEvent.click(modal.querySelector('button[type="submit"]'));
+            const iq = await u.waitUntil(() => IQ_stanzas.find((s) => sizzle(`item[jid="${FRIEND}"]`, s).length));
+            expect(added(_converse)).toEqual([FRIEND]);
+            _converse.api.connection
+                .get()
+                ._dataRecv(
+                    mock.createRequest(
+                        _converse,
+                        stx`<iq xmlns="jabber:client" type="result" id="${iq.getAttribute('id')}"/>`,
+                    ),
+                );
+            expect(blocks()).toEqual([]);
+
+            await u.waitUntil(() => !modal.isConnected);
+            modal = await suggest(_converse);
+            await tick(modal, '/block');
+            await userEvent.click(modal.querySelector('form [data-converse-dismiss]'));
+            await u.waitUntil(() => blocks().length);
+            expect(sizzle('block > item', blocks()[0]).map((i) => i.getAttribute('jid'))).toEqual([STRANGER]);
+            expect(added(_converse)).toEqual([FRIEND]);
+        }),
+    );
 });

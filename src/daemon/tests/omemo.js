@@ -476,6 +476,8 @@ describe('OMEMO', () => {
             _converse.state.devicelists.get(JULIET).devices.get('888').save('trusted', constants.UNTRUSTED);
             _converse.state.devicelists_v2.get(JULIET).devices.get('888').save('trusted', constants.TRUSTED);
             _converse.state.omemo_store.save('distrust_copied', false);
+            // This server has no PEP, so the bundle wasn't published, and that would now be tried again.
+            _converse.state.omemo_store.save('bundle_published', true);
             // Outside of tests, the device lists are kept.
             vi.spyOn(u, 'shouldClearCache').mockReturnValue(false);
             stopAnswering();

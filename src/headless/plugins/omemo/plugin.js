@@ -16,8 +16,10 @@ import {
     onChatInitialized,
     registerPEPPushHandler,
     resendFailedMessageUnencrypted,
+    resetSetup,
     sendOMEMO2Marker,
     setEncryptedFileURL,
+    shouldEncrypt,
 } from './utils.js';
 
 const { u, Strophe } = converse.env;
@@ -70,7 +72,7 @@ converse.plugins.add('converse-omemo', {
         api.listen.on('parseMUCMessage', parseEncryptedMessage);
 
         api.listen.on('sendMarker', async (chatbox, data) => {
-            if (!chatbox?.get('omemo_active')) return data;
+            if (!chatbox || !(await shouldEncrypt(chatbox))) return data;
             await sendOMEMO2Marker(chatbox, data.to_jid, data.id, data.type, data.msg_type).catch(() => {});
             return { ...data, handled: true };
         });
@@ -82,11 +84,12 @@ converse.plugins.add('converse-omemo', {
              * @param {import('../../shared/chatbox.js').default} chat
              * @param {File} file
              */
-            (chat, file) => (chat.get('omemo_active') ? encryptFile(file) : file),
+            async (chat, file) => ((await shouldEncrypt(chat)) ? encryptFile(file) : file),
         );
 
         api.listen.on('clearSession', () => {
             delete _converse.state.omemo_store;
+            resetSetup();
             if (u.shouldClearCache(_converse)) {
                 if (_converse.state.devicelists) {
                     _converse.state.devicelists.clearStore();

@@ -14,6 +14,7 @@ import {
     handleMessageSendError,
     setDeviceTrust,
     setDeviceTrustForVersion,
+    shouldEncrypt,
 } from './utils.js';
 
 const { Strophe, stx, u } = converse.env;
@@ -40,7 +41,7 @@ async function encryptAndSend(chat, plaintext, extensions) {
         // Without a connection we can't fetch keys, which says nothing about the recipients.
         if (!api.connection.authenticated()) throw notConnectedError();
 
-        handleMessageSendError(/** @type {Error} */ (e), chat); // attaches the error code and re-throws
+        handleMessageSendError(/** @type {Error} */ (e)); // attaches the error code and re-throws
     }
     if (!encrypted) throw notConnectedError();
 
@@ -114,6 +115,17 @@ export default {
                 send.catch(() => {}),
             );
             await send;
+        },
+
+        /**
+         * Whether what's sent to a chat now must be encrypted. If that isn't
+         * known yet, it first finds out whether the contact supports OMEMO.
+         * @method _converse.api.omemo.isRequired
+         * @param {import('../../shared/chatbox.js').default} chat
+         * @returns {Promise<boolean>}
+         */
+        async isRequired(chat) {
+            return await shouldEncrypt(chat);
         },
 
         session: {

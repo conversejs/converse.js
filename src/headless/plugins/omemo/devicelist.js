@@ -145,7 +145,8 @@ class DeviceList extends OMEMOVersionAwareModel {
     }
 
     async onDevicesFound(collection) {
-        if (collection.length === 0) {
+        // After a failed fetch, the only device here may be our own new one.
+        if (collection.length === 0 || this.#last_fetch_failed || this.get('is_unlisted')) {
             let ids = [];
             try {
                 ids = await this.fetchDevicesFromServer();
@@ -179,8 +180,13 @@ class DeviceList extends OMEMOVersionAwareModel {
                 }
             }
             const bare_jid = _converse.session.get('bare_jid');
-            if (this.get('jid') === bare_jid && api.connection.authenticated()) {
-                this.publishCurrentDevice(ids);
+            if (this.get('jid') === bare_jid) {
+                // Without knowing what's on the server's list, we'd remove our other devices from it.
+                if (!this.#last_fetch_failed && api.connection.authenticated()) {
+                    this.publishCurrentDevice(ids);
+                } else {
+                    this.#setUnlisted(true);
+                }
             }
         } else {
             this.#last_fetch_failed = false;
@@ -237,9 +243,40 @@ class DeviceList extends OMEMOVersionAwareModel {
     }
 
     /**
-     * @param {string[]} device_ids
+     * Stores whether our own device still has to be put on the server's list,
+     * so that a later session does it if this one can't.
+     * @param {boolean} is_unlisted
+     */
+    #setUnlisted(is_unlisted) {
+        // It's not in a collection any more if the user has logged out meanwhile.
+        if (this.collection && !!this.get('is_unlisted') !== is_unlisted) this.save({ is_unlisted });
+    }
+
+    /**
+     * Fetches our own device list again, and puts our device on it, if that failed before.
+     */
+    async recover() {
+        await this.initialized;
+        if (this.#last_fetch_failed || this.get('is_unlisted')) await this.fetchDevices(true);
+    }
+
+    /**
+     * Adds our own device to the server's list, if it isn't there. A failure is
+     * logged, and made up for by {@link DeviceList#recover}.
+     * @param {string[]} device_ids - The ids on the server's list
      */
     async publishCurrentDevice(device_ids) {
+        try {
+            await this.#publishCurrentDevice(device_ids);
+        } catch (e) {
+            log.error(`Could not publish our own OMEMO device: ${e}`);
+        }
+    }
+
+    /**
+     * @param {string[]} device_ids
+     */
+    async #publishCurrentDevice(device_ids) {
         const bare_jid = _converse.session.get('bare_jid');
         if (this.get('jid') !== bare_jid) {
             return; // We only publish for ourselves.
@@ -253,8 +290,10 @@ class DeviceList extends OMEMOVersionAwareModel {
             return;
         }
         if (!device_ids.includes(await this.getOwnDeviceId())) {
-            return this.publishDevices();
+            this.#setUnlisted(true);
+            if ((await this.publishDevices()) === false) return;
         }
+        this.#setUnlisted(false);
     }
 
     /**

@@ -86,7 +86,7 @@ describe('The <converse-muc> component', function () {
             await mock.returnMemberLists(_converse, muc2_jid, [], all_affiliations);
             await model.messages.fetched;
 
-            model2.sendMessage({ body: 'hello from the bar!' });
+            await model2.sendMessage({ body: 'hello from the bar!' });
             muc_el.setAttribute('jid', muc2_jid);
 
             await u.waitUntil(

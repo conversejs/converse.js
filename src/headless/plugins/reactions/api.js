@@ -6,7 +6,7 @@ import { getOwnReactionJID } from './utils.js';
 const { Strophe, stx, u } = converse.env;
 
 /**
- * Per message with encrypted reactions still being sent: our last set that others
+ * Per message with reactions still being sent: our last set that others
  * know of, and the set of the newest call.
  * @type {WeakMap<import('../../shared/message').default, {sent: string[], newest: string[]}>}
  */
@@ -50,38 +50,53 @@ export default {
             const previous = [...(message.get('reactions')?.[my_jid] || [])];
             setOwnReactions(message, my_jid, emojis);
 
-            // Reactions are body-coupled metadata: when the chat is OMEMO-encrypted we
-            // must not leak them in cleartext, so route them through OMEMO.
-            if (chatbox.get('omemo_active')) {
-                const newest = [...emojis]; // A copy, so that it identifies this call
-                const pending = pending_reactions.get(message) ?? { sent: previous, newest: previous };
-                // Changed by something else than an encrypted send, for example by another device of ours
-                if (!isSameSet(previous, pending.newest)) pending.sent = previous;
-                pending.newest = newest;
-                pending_reactions.set(message, pending);
-                try {
+            const newest = [...emojis]; // A copy, so that it identifies this call
+            const pending = pending_reactions.get(message) ?? { sent: previous, newest: previous };
+            // Changed by something else than a send, for example by another device of ours
+            if (!isSameSet(previous, pending.newest)) pending.sent = previous;
+            pending.newest = newest;
+            pending_reactions.set(message, pending);
+
+            const rollBack = () => {
+                const current = message.get('reactions')?.[my_jid] || [];
+                // The message is gone if the user has logged out meanwhile.
+                if (message.collection && pending.newest === newest && isSameSet(current, newest)) {
+                    setOwnReactions(message, my_jid, pending.sent);
+                }
+            };
+
+            try {
+                // Reactions are body-coupled metadata: when the chat is OMEMO-encrypted we
+                // must not leak them in cleartext, so route them through OMEMO.
+                let is_encrypted = chatbox.get('omemo_active');
+                if (!is_encrypted) {
+                    // There's no `api.omemo` if that plugin isn't loaded.
+                    is_encrypted = await api.omemo?.isRequired(chatbox);
+                    // A newer call carries our whole set, and mustn't be followed by this older one.
+                    if (pending.newest !== newest) return;
+                }
+
+                if (is_encrypted) {
                     await sendEncryptedReaction(chatbox, message, msg_id, emojis);
                     pending.sent = newest;
-                } catch (e) {
-                    const current = message.get('reactions')?.[my_jid] || [];
-                    if (pending.newest === newest && isSameSet(current, newest)) {
-                        setOwnReactions(message, my_jid, pending.sent);
-                    }
-                    throw e;
-                } finally {
-                    if (pending.newest === newest) pending_reactions.delete(message);
+                } else {
+                    const sent = api.send(stx`
+                        <message to="${to_jid}" type="${type}" id="${u.getUniqueId('reaction')}" xmlns="jabber:client">
+                            <reactions xmlns="${Strophe.NS.REACTIONS}" id="${msg_id}">
+                                ${emojis.map((reaction) => stx`<reaction>${reaction}</reaction>`)}
+                            </reactions>
+                            <store xmlns="${Strophe.NS.HINTS}"/>
+                        </message>
+                    `);
+                    // Nobody will see it, so we don't show it either.
+                    if (sent) pending.sent = newest;
+                    else rollBack();
                 }
-            } else {
-                const sent = api.send(stx`
-                    <message to="${to_jid}" type="${type}" id="${u.getUniqueId('reaction')}" xmlns="jabber:client">
-                        <reactions xmlns="${Strophe.NS.REACTIONS}" id="${msg_id}">
-                            ${emojis.map((reaction) => stx`<reaction>${reaction}</reaction>`)}
-                        </reactions>
-                        <store xmlns="${Strophe.NS.HINTS}"/>
-                    </message>
-                `);
-                // Nobody will see it, so we don't show it either.
-                if (!sent) setOwnReactions(message, my_jid, previous);
+            } catch (e) {
+                rollBack();
+                throw e;
+            } finally {
+                if (pending.newest === newest) pending_reactions.delete(message);
             }
         },
     },

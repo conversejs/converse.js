@@ -1136,6 +1136,13 @@ describe('OMEMO 2 sending', function () {
             });
             await Promise.allSettled([api.reactions.send(message, [])]);
             expect(getOwnReactions()).toEqual(['❤️']);
+
+            // There's nothing to undo if the user logs out meanwhile.
+            send.mockImplementationOnce(async () => {
+                model.messages.reset();
+                throw new Error('no devices');
+            });
+            await expect(api.reactions.send(message, ['👍'])).rejects.toThrow('no devices');
         }),
     );
 
@@ -1192,6 +1199,48 @@ describe('OMEMO 2 sending', function () {
             await expect(api.reactions.send(message, ['🎉'])).rejects.toMatchObject({ code: 'not-connected' });
             expect(getOwnReactions()).toEqual(['👍']);
             conn.authenticated = true;
+        }),
+    );
+
+    it(
+        'asks for a device list again after the connection dropped while fetching it',
+        mock.initConverse(converse, ['chatBoxesFetched'], {}, async function (_converse) {
+            const { api } = _converse;
+            await mock.waitForRoster(_converse, 'current', 1);
+            const contact_jid = mock.cur_names[0].replace(/ /g, '.').toLowerCase() + '@montague.lit';
+            await mock.initializedOMEMO(_converse);
+            mock.deferV2DeviceList(contact_jid); // we answer this contact's v2 list ourselves
+            await mock.openChatBoxFor(_converse, contact_jid);
+            const { model } = _converse.chatboxviews.get(contact_jid);
+            model.set('omemo_active', true);
+            const message = await model.createMessage({ body: 'React to me', msgid: 'omemo-list-target' });
+            const conn = api.connection.get();
+
+            const dropped = expect(api.reactions.send(message, ['👍'])).rejects.toMatchObject({
+                code: 'not-connected',
+            });
+            await mock.deviceListFetched(_converse, contact_jid);
+            const reconnect = mock.dropConnection(_converse);
+            conn.IQ_stanzas = [];
+            await reconnect();
+            await dropped;
+            await u.waitUntil(() => api.connection.authenticated());
+
+            const sent = api.reactions.send(message, ['👍']);
+            await mock.deviceListFetched(_converse, contact_jid, ['555']);
+            await answerV2DeviceList(_converse, contact_jid, ['555']);
+            await mock.bundleFetched(_converse, {
+                jid: _converse.bare_jid,
+                device_id: '482886413b977930064a5888b92134fe',
+                identity_key: '300000',
+                signed_prekey_id: '4224',
+                signed_prekey_public: '100000',
+                signed_prekey_sig: '200000',
+                prekeys: ['1991', '1992', '1993'],
+            });
+            await answerV2Bundle(_converse, contact_jid, '555');
+            await sent;
+            expect(conn.sent_stanzas.filter((s) => s.querySelector('encrypted')).length).toBe(1);
         }),
     );
 

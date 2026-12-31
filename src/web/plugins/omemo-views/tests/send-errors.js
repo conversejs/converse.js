@@ -1,7 +1,7 @@
 import mock from '../../../shared/tests/mock.js';
 import converse from '../../../../dist/converse.js';
 
-const { u } = converse.env;
+const { stx, Strophe, u } = converse.env;
 
 /** @param {Element} el @param {string} label */
 function findButton(el, label) {
@@ -113,6 +113,35 @@ describe('A failed encrypted send', function () {
             await u.waitUntil(() => !view.model.messages.findWhere({ send_status: 'failed' }));
             expect(view.model.messages.findWhere({ msgid })).toBeUndefined();
             expect(sentBodies(_converse)).not.toContain('Discard me');
+        }),
+    );
+
+    it(
+        "doesn't switch encryption off for the messages after it",
+        mock.initConverse(converse, ['chatBoxesFetched'], {}, async function (_converse) {
+            await mock.waitForRoster(_converse, 'current', 1);
+            const contact_jid = mock.cur_names[0].replace(/ /g, '.').toLowerCase() + '@montague.lit';
+            await mock.initializedOMEMO(_converse);
+            await mock.openChatBoxFor(_converse, contact_jid);
+            await mock.deviceListFetched(_converse, contact_jid, ['555']);
+            const { model } = _converse.chatboxviews.get(contact_jid);
+            await u.waitUntil(() => model.get('omemo_supported'));
+            model.set('omemo_active', true);
+
+            const conn = _converse.api.connection.get();
+            const sending = model.sendMessage({ body: 'secret' }).catch((e) => e);
+            const iq = await u.waitUntil(() => mock.bundleIQRequestSent(_converse, contact_jid, '555'));
+            conn._dataRecv(
+                mock.createRequest(
+                    _converse,
+                    stx`<iq from="${contact_jid}" to="${conn.jid}" type="error" xmlns="jabber:client"
+                            id="${iq.getAttribute('id')}">
+                        <error type="cancel"><remote-server-not-found xmlns="${Strophe.NS.STANZAS}"/></error>
+                    </iq>`,
+                ),
+            );
+            expect((await sending).code).toBe('omemo-remote-server-not-found');
+            expect(model.get('omemo_active')).toBe(true);
         }),
     );
 });

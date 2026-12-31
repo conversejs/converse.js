@@ -1089,6 +1089,30 @@ describe('A Jingle RTP session', function () {
         );
 
         it(
+            'keeps the call when the XMPP connection drops during the restart',
+            mock.initConverse(
+                converse,
+                ['rosterInitialized', 'callsInitialized'],
+                { auto_reconnect: true },
+                async (_converse) => {
+                    const { pc, call } = await startOutgoingCall(_converse);
+                    failConnection(pc);
+                    await u.waitUntil(() => lastJingleIq(_converse, 'transport-info'));
+
+                    // The peer hasn't acked the session-initiate either.
+                    const conn = _converse.api.connection.get();
+                    const reconnect = vi.spyOn(conn, 'reconnect').mockResolvedValue(undefined);
+                    conn._doDisconnect();
+                    await new Promise((resolve) => setTimeout(resolve, 50));
+                    expect(call.get('state')).toBe('active');
+
+                    reconnect.mockRestore();
+                    await conn.reconnect();
+                },
+            ),
+        );
+
+        it(
             'applies the new credentials the peer answers with',
             mock.initConverse(converse, ['rosterInitialized', 'callsInitialized'], {}, async (_converse) => {
                 const { pc, jid, sid } = await startOutgoingCall(_converse);

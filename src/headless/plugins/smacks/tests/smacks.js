@@ -197,6 +197,52 @@ describe('XEP-0198 Stream Management', function () {
     );
 
     it(
+        'sends an IQ again when resuming, although it has failed for its caller',
+        mock.initConverse(
+            converse,
+            ['chatBoxesInitialized'],
+            {
+                ...SETTINGS,
+                auto_reconnect: true,
+                blacklisted_plugins: ['converse-blocklist', 'converse-reactions'],
+            },
+            async function (_converse) {
+                const { api } = _converse;
+                await api.user.login('romeo@montague.lit/orchard', 'secret');
+                const conn = api.connection.get();
+                const { sent_stanzas } = conn;
+                const receive = (stanza) => conn._dataRecv(mock.createRequest(_converse, stanza));
+                await u.waitUntil(() => sent_stanzas.some((s) => s.tagName === 'enable'));
+                receive(stx`<enabled xmlns="urn:xmpp:sm:3" id="some-long-sm-id" resume="true"/>`);
+                await mock.waitUntilDiscoConfirmed(_converse, 'montague.lit', [], [Strophe.NS.CARBONS]);
+                await mock.waitForRoster(_converse, 'current', 1);
+
+                const wasSent = () => sent_stanzas.filter((s) => s.getAttribute('id') === 'pending').length;
+                const pending = expect(
+                    api.sendIQ(stx`<iq id="pending" type="get" to="montague.lit" xmlns="jabber:client"/>`),
+                ).rejects.toBeNull();
+                expect(wasSent()).toBe(1);
+
+                const reconnect = vi.spyOn(conn, 'reconnect').mockResolvedValue(undefined);
+                conn._doDisconnect();
+                await pending;
+                reconnect.mockRestore();
+                await conn.reconnect();
+                await u.waitUntil(() => sent_stanzas.some((s) => s.tagName === 'resume'));
+                receive(stx`<resumed xmlns="urn:xmpp:sm:3" h="another-sequence-number" previd="some-long-sm-id"/>`);
+                expect(conn.hasResumed()).toBe(true);
+                await u.waitUntil(() => wasSent() === 2);
+
+                // The late response has no effect, and a new IQ gets its own.
+                receive(stx`<iq id="pending" type="result" from="montague.lit" xmlns="jabber:client"/>`);
+                const response = api.sendIQ(stx`<iq id="next" type="get" to="montague.lit" xmlns="jabber:client"/>`);
+                receive(stx`<iq id="next" type="result" from="montague.lit" xmlns="jabber:client"/>`);
+                expect((await response).getAttribute('id')).toBe('next');
+            },
+        ),
+    );
+
+    it(
         'keeps us in our groupchats when a session is resumed, without joining them again',
         mock.initConverse(
             converse,

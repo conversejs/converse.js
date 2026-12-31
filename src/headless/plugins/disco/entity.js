@@ -270,7 +270,15 @@ class DiscoEntity extends Model {
             // server or a conference component.
             return;
         }
-        const stanza = await api.disco.items(this.get('jid'));
+        let stanza;
+        try {
+            stanza = await api.disco.items(this.get('jid'));
+        } catch (e) {
+            // What we do know about the entity still counts, and nobody handles a rejection here.
+            log.error(`Could not fetch the disco#items of ${this.get('jid')}`);
+            log.error(e);
+            return;
+        }
         this.onDiscoItems(stanza);
     }
 

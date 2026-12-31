@@ -261,6 +261,30 @@ describe('Service Discovery', function () {
 
     describe('when querying an entity for its items', function () {
         it(
+            'keeps the features it learned if the connection drops',
+            mock.initConverse(converse, ['discoInitialized'], {}, async function (_converse) {
+                const { api } = _converse;
+                const connection = api.connection.get();
+                vi.spyOn(connection, 'reconnect').mockResolvedValue(undefined);
+                const domain = _converse.session.get('domain');
+                const entity = await api.disco.entities.get(domain);
+                await mock.waitUntilDiscoConfirmed(
+                    _converse,
+                    domain,
+                    [{ category: 'server', type: 'im' }],
+                    [Strophe.NS.DISCO_ITEMS],
+                );
+                await u.waitUntil(() =>
+                    connection.IQ_stanzas.some((iq) => sizzle(`query[xmlns="${Strophe.NS.DISCO_ITEMS}"]`, iq).length),
+                );
+                connection._doDisconnect();
+
+                // An unhandled rejection would also fail this test
+                expect(await entity.getFeature(Strophe.NS.DISCO_ITEMS)).toBe(entity);
+            }),
+        );
+
+        it(
             'can include an XEP-0059 RSM page request',
             mock.initConverse(converse, ['discoInitialized'], {}, async function (_converse) {
                 const { api } = _converse;

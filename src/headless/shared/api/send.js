@@ -47,7 +47,10 @@ export default {
      * @param {boolean} [reject=true] - Whether an error IQ should cause the promise
      *  to be rejected. If `false`, the promise will resolve instead of being rejected.
      * @returns {Promise} A promise which resolves (or potentially rejected) once we
-     *  receive a `result` or `error` stanza or once a timeout is reached.
+     *  receive a `result` or `error` stanza, or, with `null`, once a timeout is
+     *  reached or the connection drops.
+     *  After `null` the outcome is unknown: the server may have handled the
+     *  request, or still do so once a dropped stream is resumed.
      *  If the IQ stanza being sent is of type `result` or `error`, there's
      *  nothing to wait for, so an already resolved promise is returned.
      * @throws {CodedError} With the code `not-connected` if the session isn't
@@ -73,10 +76,16 @@ export default {
             timeout = timeout || api.settings.get('stanza_timeout');
             if (reject) {
                 promise = new Promise((resolve, reject) => connection.sendIQ(el, resolve, reject, timeout));
-                // Callers get `null` on a timeout. Only log here: throwing would
+                // Callers get `null` without a response. Only log here: throwing would
                 // reject this derived promise, which nobody handles.
                 promise.catch((e) => {
-                    if (e === null) log.error(`Timeout error after ${timeout}ms for IQ stanza`, el);
+                    if (e !== null) return;
+
+                    if (api.connection.authenticated()) {
+                        log.error(`Timeout error after ${timeout}ms for IQ stanza`, el);
+                    } else {
+                        log.warn('The connection dropped before the response to IQ stanza', el);
+                    }
                 });
             } else {
                 promise = new Promise((resolve) => connection.sendIQ(el, resolve, resolve, timeout));

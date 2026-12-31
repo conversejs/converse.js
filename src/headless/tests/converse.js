@@ -232,6 +232,17 @@ describe('Converse', function () {
                 expect(wasSent('on-time')).toBe(true);
             }),
         );
+
+        it(
+            'fails an IQ that has no response yet when the connection drops',
+            mock.initConverse(converse, [], { auto_reconnect: true }, async ({ api }) => {
+                const { stx } = converse.env;
+                const iq = stx`<iq id="dropped" type="get" to="montague.lit" xmlns="jabber:client"/>`;
+                const response = expect(api.sendIQ(iq)).rejects.toBeNull();
+                api.connection.get()._doDisconnect();
+                await response;
+            }),
+        );
     });
 
     describe('The "contacts" API', function () {

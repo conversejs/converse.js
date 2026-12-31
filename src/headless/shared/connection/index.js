@@ -56,6 +56,9 @@ export class Connection extends /** @type {import('../types').StropheConnectionC
     // Gives up on the attempt that's underway once `connect_timeout` has passed.
     /** @type {ReturnType<typeof setTimeout>|null} */
     #attempt_timer = null;
+    // Fails the IQ stanzas that are waiting for a response, one function for each.
+    /** @type {Set<() => void>} */
+    #pending_iqs = new Set();
 
     /**
      * @param {string} service - The BOSH or WebSocket service URL.
@@ -337,6 +340,55 @@ export class Connection extends /** @type {import('../types').StropheConnectionC
 
         this._changeConnectStatus(Strophe.Status.CONNFAIL, Strophe.ErrorCondition.NO_AUTH_MECH);
         this._doDisconnect();
+    }
+
+    /**
+     * Strophe forgets about the IQ stanzas that are waiting for a response when
+     * the connection drops, so we keep track of them to fail them ourselves.
+     * The error callback then gets `null`, the same as for a timeout.
+     * @param {Element|import('strophe.js').Builder} iq
+     * @param {(stanza: Element) => any} [callback]
+     * @param {(stanza: Element|null) => any} [errback]
+     * @param {number} [timeout]
+     * @returns {string}
+     */
+    sendIQ(iq, callback, errback, timeout) {
+        if (!errback) return super.sendIQ(iq, callback, errback, timeout);
+
+        const fail = () => errback(null);
+        this.#pending_iqs.add(fail);
+        return super.sendIQ(
+            iq,
+            (stanza) => {
+                this.#pending_iqs.delete(fail);
+                callback?.(stanza);
+            },
+            (stanza) => {
+                this.#pending_iqs.delete(fail);
+                errback(stanza);
+            },
+            timeout,
+        );
+    }
+
+    #failPendingIQs() {
+        const pending = [...this.#pending_iqs];
+        this.#pending_iqs.clear();
+        // Once the session is over, what waits for a response is torn down with it.
+        if (!this.#finished) pending.forEach((fail) => fail());
+    }
+
+    /**
+     * @param {string|null} [condition]
+     */
+    _doDisconnect(condition) {
+        super._doDisconnect(condition);
+        this.#failPendingIQs();
+    }
+
+    reset() {
+        super.reset();
+        this.#failPendingIQs();
     }
 
     /**

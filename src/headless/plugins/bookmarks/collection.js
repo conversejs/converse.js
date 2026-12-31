@@ -331,6 +331,8 @@ class Bookmarks extends Collection {
         const ns = (await api.disco.supports(`${Strophe.NS.BOOKMARKS2}#compat`, bare_jid))
             ? Strophe.NS.BOOKMARKS2
             : Strophe.NS.BOOKMARKS;
+        // The connection may have dropped in the meantime.
+        if (!api.connection.authenticated()) return;
 
         const stanza = stx`
             <iq type="get" from="${api.connection.get().jid}" xmlns="jabber:client">
@@ -400,6 +402,9 @@ class Bookmarks extends Collection {
      */
     async onBookmarksReceivedError(deferred, iq) {
         if (iq === null) {
+            // The server isn't to blame if the connection dropped, so there's nothing to report.
+            if (!api.connection.authenticated()) return;
+
             log.error('Error: timeout while fetching bookmarks');
             deferred?.reject(new CodedError('bookmarks-timeout', 'Timeout while fetching bookmarks'));
         } else {

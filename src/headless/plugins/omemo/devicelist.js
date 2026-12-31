@@ -179,7 +179,7 @@ class DeviceList extends OMEMOVersionAwareModel {
                 }
             }
             const bare_jid = _converse.session.get('bare_jid');
-            if (this.get('jid') === bare_jid) {
+            if (this.get('jid') === bare_jid && api.connection.authenticated()) {
                 this.publishCurrentDevice(ids);
             }
         } else {

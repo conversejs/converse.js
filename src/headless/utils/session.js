@@ -113,8 +113,8 @@ export async function tearDown(_converse) {
 }
 
 /**
- * Resolves with `answer`, or with undefined if the connection drops first:
- * nothing sent on it is answered any more then, nor does it time out.
+ * Resolves with `answer`, or with undefined if the connection drops first,
+ * so that a drop can be told apart from a timeout.
  * While offline there's no connection to drop, so an answer that waits for one is waited for.
  * @template T
  * @param {import('../shared/_converse.js').ConversePrivateGlobal} _converse

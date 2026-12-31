@@ -191,8 +191,9 @@ class RTPSession {
             });
             await api.sendIQ(stx`<iq xmlns="jabber:client" type="set" to="${this.peer_jid}">${jingle}</iq>`);
         } catch (e) {
-            // On a tie-break we wait for the initiator's own restart.
-            if (this.closed || this.held_candidates !== held || isTieBreak(e)) return;
+            // On a tie-break we wait for the initiator's own restart, and on a drop for
+            // `restart_timeout`, since a resumed stream still delivers our offer.
+            if (this.closed || this.held_candidates !== held || isTieBreak(e) || isDropped(e)) return;
             log.error(e);
             this.fail(ENDED_REASONS.FAILED_APPLICATION);
             return;
@@ -507,7 +508,7 @@ class RTPSession {
         const iq = stx`<iq xmlns="jabber:client" type="set" to="${this.peer_jid}">${jingle}</iq>`;
         api.sendIQ(iq).catch((e) => {
             log.error(e);
-            if (required) this.fail(ENDED_REASONS.FAILED_APPLICATION);
+            if (required && !isDropped(e)) this.fail(ENDED_REASONS.FAILED_APPLICATION);
         });
     }
 
@@ -528,6 +529,15 @@ class RTPSession {
 /** @param {unknown} error - what a refused IQ rejects with */
 function isTieBreak(error) {
     return error instanceof Element && sizzle(`tie-break[xmlns="${Strophe.NS.JINGLE_ERRORS}"]`, error).length > 0;
+}
+
+/**
+ * Whether an IQ got no response because our connection to the server dropped.
+ * That doesn't end a call: the media doesn't go over that connection.
+ * @param {unknown} error - what the IQ rejected with
+ */
+function isDropped(error) {
+    return error === null && !api.connection.authenticated();
 }
 
 export default RTPSession;

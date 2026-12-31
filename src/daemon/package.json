@@ -15,7 +15,7 @@
     }
   },
   "bin": {
-    "conversed": "./bin/conversed.js"
+    "conversed": "bin/conversed.js"
   },
   "files": [
     "*.js",
@@ -23,6 +23,9 @@
     "README.md",
     "bin/"
   ],
+  "publishConfig": {
+    "access": "public"
+  },
   "scripts": {
     "test": "cd ../.. && vitest run --project daemon"
   },

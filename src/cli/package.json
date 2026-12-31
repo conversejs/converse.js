@@ -7,7 +7,7 @@
   "license": "MPL-2.0",
   "type": "module",
   "bin": {
-    "converse": "./bin/converse.js"
+    "converse": "bin/converse.js"
   },
   "files": [
     "*.js",
@@ -16,6 +16,9 @@
     "commands/",
     "skill/"
   ],
+  "publishConfig": {
+    "access": "public"
+  },
   "scripts": {
     "test": "cd ../.. && vitest run --project daemon"
   },

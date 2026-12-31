@@ -21,27 +21,36 @@ below, applying the _(pre-release)_ notes where they appear.
       deploy in step 11.
 4. Do a `git diff` to check if things look sane.
     * Besides the version bumps, expect `package-lock.json` to change: `make version`
-      updates the `@converse/headless` pin and both workspace versions in it (this
-      needs network access).
+      updates the versions of headless, the daemon and the CLI in it, and the ranges
+      between them (this needs network access).
 5. Do a quick manual test with the `dist` files (via `index.html`)
 6. `git commit -am "Release 10.1.5"`
 7. `git tag -s v10.1.5 -m "Release 10.1.5"`
 8. `git push && git push origin v10.1.5`
 9. `make publish BRANCH=v10.1.5`
-    * This publishes `@converse/headless` first, because converse.js depends on
-      that exact version. If only the converse.js publish failed, don't rerun
-      `make publish` (npm refuses to publish the same headless version twice).
-      The `release-v10.1.5` checkout is still there, so finish by hand:
+    * This publishes four packages, each after the ones it depends on:
+      `@converse/headless`, `@converse/daemon`, `@converse/cli` and then
+      `converse.js`. They all get the same version.
+    * If one of them fails to publish, don't rerun `make publish` (npm refuses to
+      publish the same version of a package twice). The `release-v10.1.5` checkout
+      is still there, so finish by hand. Start at the line of the package that
+      failed, as `make publish` stops there:
       ```
-      cd release-v10.1.5 && npm publish --tag latest && cd ..
-      mv release-v10.1.5/converse.js-*.tgz release-v10.1.5/src/headless/converse-headless-*.tgz .
+      (cd release-v10.1.5/src/headless && npm pack && npm publish --tag latest)
+      (cd release-v10.1.5/src/daemon && npm pack && npm publish --tag latest)
+      (cd release-v10.1.5/src/cli && npm pack && npm publish --tag latest)
+      (cd release-v10.1.5 && npm pack && npm publish --tag latest)
+      ```
+      Then keep the tarballs and remove the checkout:
+      ```
+      mv release-v10.1.5/converse.js-*.tgz release-v10.1.5/src/*/converse-*.tgz .
       rm -rf release-v10.1.5
       ```
       For a pre-release, use the same `NPM_TAG` as below (`--tag beta`).
     * _(pre-release)_ publish to the `beta` dist-tag so the stable `latest` tag is
       left untouched: `make publish BRANCH=v14.0.0-beta.1 NPM_TAG=beta`
 10. Update release page on Github
-    * Upload tar files
+    * Upload the four tar files
     * _(pre-release)_ mark the GitHub release as a **pre-release**
 11. Update https://conversejs.org
     * `cd /home/conversejs/converse.js`

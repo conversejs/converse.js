@@ -91,8 +91,11 @@ version:
 	$(SED) -i '/"version":/s/:.*/: "$(VERSION)",/' manifest.json
 	$(SED) -i '/"version":/s/:.*/: "$(VERSION)",/' package.json
 	$(SED) -i '/"version":/s/:.*/: "$(VERSION)",/' src/headless/package.json
+	$(SED) -i '/"version":/s/:.*/: "$(VERSION)",/' src/daemon/package.json
+	$(SED) -i '/"version":/s/:.*/: "$(VERSION)",/' src/cli/package.json
 	npm pkg set 'dependencies.@converse/headless=$(VERSION)'
 	npm pkg set 'dependencies.@converse/headless=^$(VERSION)' --workspace src/daemon
+	npm pkg set 'dependencies.@converse/daemon=^$(VERSION)' --workspace src/cli
 	npm install --package-lock-only
 	$(SED) -ri 's/--package-version=$(VERSION_FORMAT)/--package-version=$(VERSION)/' Makefile
 
@@ -112,11 +115,15 @@ release-checkout:
 .PHONY: publish
 publish:
 	make release-checkout
-	@# Headless first: converse.js depends on this exact headless version.
+	@# Dependencies first: the daemon and converse.js need headless, the CLI needs the daemon.
 	cd release-$(BRANCH)/src/headless && npm pack && npm publish --tag $(NPM_TAG)
+	cd release-$(BRANCH)/src/daemon && npm pack && npm publish --tag $(NPM_TAG)
+	cd release-$(BRANCH)/src/cli && npm pack && npm publish --tag $(NPM_TAG)
 	cd release-$(BRANCH) && npm pack && npm publish --tag $(NPM_TAG)
 	find ./release-$(BRANCH)/ -name "converse.js-*.tgz" -exec mv {} . \;
 	find ./release-$(BRANCH)/src/headless -name "converse-headless-*.tgz" -exec mv {} . \;
+	find ./release-$(BRANCH)/src/daemon -name "converse-daemon-*.tgz" -exec mv {} . \;
+	find ./release-$(BRANCH)/src/cli -name "converse-cli-*.tgz" -exec mv {} . \;
 	rm -rf release-$(BRANCH)
 
 .PHONY: postrelease

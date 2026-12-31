@@ -21,8 +21,8 @@ below, applying the _(pre-release)_ notes where they appear.
       deploy in step 11.
 4. Do a `git diff` to check if things look sane.
     * Besides the version bumps, expect `package-lock.json` to change: `make version`
-      updates the versions of headless, the daemon and the CLI in it, and the ranges
-      between them (this needs network access).
+      updates the versions of headless, the daemon and the CLI in it, and what
+      they require of each other (this needs network access).
 5. Do a quick manual test with the `dist` files (via `index.html`)
 6. `git commit -am "Release 10.1.5"`
 7. `git tag -s v10.1.5 -m "Release 10.1.5"`

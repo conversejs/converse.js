@@ -95,7 +95,8 @@ version:
 	$(SED) -i '/"version":/s/:.*/: "$(VERSION)",/' src/cli/package.json
 	npm pkg set 'dependencies.@converse/headless=$(VERSION)'
 	npm pkg set 'dependencies.@converse/headless=^$(VERSION)' --workspace src/daemon
-	npm pkg set 'dependencies.@converse/daemon=^$(VERSION)' --workspace src/cli
+	@# Exact, as the CLI knows only the protocol of its own release's daemon.
+	npm pkg set 'dependencies.@converse/daemon=$(VERSION)' --workspace src/cli
 	npm install --package-lock-only
 	$(SED) -ri 's/--package-version=$(VERSION_FORMAT)/--package-version=$(VERSION)/' Makefile
 

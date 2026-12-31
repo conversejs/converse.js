@@ -51,7 +51,8 @@ export default {
      * @returns {Promise<any>} - A promise that resolves with the modified data structure.
      */
     hook(name, context, data, ...extra_args) {
-        const events = _converse._events[name] || [];
+        // There are no listeners any more once Converse has been cleaned up.
+        const events = _converse._events?.[name] || [];
         if (events.length) {
             // Create a chain of promises, with each one feeding its output to
             // the next. The first input is a promise with the original data

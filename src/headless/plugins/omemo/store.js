@@ -3,6 +3,7 @@ import log from '@converse/log';
 import _converse from '../../shared/_converse.js';
 import converse from '../../shared/api/public.js';
 import api from '../../shared/api/index.js';
+import { CodedError } from '../../shared/errors.js';
 import { getCrypto } from './crypto.js';
 import { getDeviceList } from './utils.js';
 
@@ -274,19 +275,22 @@ class OMEMOStore extends Model {
         // The v2 bundle publish runs in the background: failing it (e.g. on a
         // server that doesn't support omemo:2) must not block legacy OMEMO setup.
         const v2_published = this.#publishV2Bundle().then(
-            () => true,
+            (published) => published !== false,
             (e) => {
                 log.error(e);
                 return false;
             },
         );
-        await this.#publishLegacyBundle();
+        const legacy_published = (await this.#publishLegacyBundle()) !== false;
+        if (!legacy_published && !api.connection.authenticated()) {
+            throw new CodedError('not-connected', 'The connection dropped before the OMEMO bundle was published');
+        }
         // Record that both bundles reached the server, so we don't needlessly
         // republish them on the next connection (see initOMEMO). Any change to the
         // stored bundle clears this flag again. If either publish failed, the flag
         // stays false and we retry next time. A newer publish sets the flag itself.
         v2_published.then((published) => {
-            if (published && publish_id === this.#last_publish_id && !this.#isDiscarded()) {
+            if (published && legacy_published && publish_id === this.#last_publish_id && !this.#isDiscarded()) {
                 this.save({ bundle_published: true });
             }
         });

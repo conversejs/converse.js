@@ -1,10 +1,12 @@
 import sizzle from '#sizzle';
 import log from '@converse/log';
+import { getOpenPromise } from '@converse/openpromise';
 import { Model } from '@converse/skeletor';
 import converse from '../../shared/api/public.js';
 import _converse from '../../shared/_converse.js';
 import { constants, errors } from '../../shared/index.js';
 import { initStorage } from '../../utils/storage.js';
+import { unlessDropped } from '../../utils/session.js';
 import api from '../../shared/api/index.js';
 import MUC from '../../plugins/muc/muc.js';
 import { getCrypto } from './crypto.js';
@@ -155,6 +157,18 @@ function readFromStorage(collection) {
 }
 
 /**
+ * Fetches or publishes our own device lists again, if that failed before.
+ */
+async function recoverOwnDeviceLists() {
+    const bare_jid = _converse.session.get('bare_jid');
+    const { devicelists, devicelists_v2 } = _converse.state;
+    const [legacy, v2] = [devicelists, devicelists_v2].map(async (lists) => lists?.get(bare_jid)?.recover());
+    // As in `fetchDeviceLists`, only the legacy list is waited for.
+    v2.catch((e) => log.error(e));
+    await legacy;
+}
+
+/**
  * @returns {Promise<boolean>} Whether the device lists we know of could be read from storage
  */
 async function fetchDeviceLists() {
@@ -198,8 +212,9 @@ async function fetchOMEMOActiveStates() {
     const model = new Model({ id });
     initStorage(model, id);
     await new Promise((resolve) => model.fetch({ success: resolve, error: resolve }));
-    _converse.state.omemo_active_states = model;
-    return model;
+    // Another chat may have loaded it in the meantime, and there must be only one to save to.
+    _converse.state.omemo_active_states ??= model;
+    return _converse.state.omemo_active_states;
 }
 
 /**
@@ -252,18 +267,82 @@ async function copyDistrust(lists_were_read) {
 }
 
 /**
+ * Resolves once OMEMO couldn't be set up although we're connected.
+ * It's made anew for the next attempt.
+ */
+let setup_failed = getOpenPromise();
+
+/**
+ * The latest attempt to set up OMEMO.
+ * @type {Promise<void>|undefined}
+ */
+let setup;
+
+/**
  * @param {boolean} reconnecting
  */
 export async function initOMEMO(reconnecting) {
-    if (reconnecting) {
-        return;
-    }
     if (!_converse.state.config.get('trusted') || api.settings.get('clear_cache_on_logout')) {
-        log.warn('Not initializing OMEMO, since this browser is not trusted or clear_cache_on_logout is set to true');
+        if (!reconnecting) {
+            log.warn(
+                'Not initializing OMEMO, since this browser is not trusted or clear_cache_on_logout is set to true',
+            );
+        }
         return;
     }
+    // An attempt that the drop interrupted may still be winding down.
+    setup = reconnecting ? Promise.resolve(setup).then(resumeOMEMO) : setUpOMEMO();
+    await setup;
+}
+
+async function resumeOMEMO() {
+    // The connection may have dropped again in the meantime.
+    if (!api.connection.authenticated()) return;
+
+    if (_converse.promises.OMEMOInitialized.isPending) {
+        await setUpOMEMO(true);
+    } else {
+        try {
+            await recoverOwnDeviceLists();
+            const { omemo_store } = _converse.state;
+            if (omemo_store && !omemo_store.get('bundle_published')) await omemo_store.publishBundle();
+        } catch (e) {
+            log.error(e);
+        }
+    }
+}
+
+/**
+ * Forgets how the setup went, since the next session may be someone else's.
+ */
+export function resetSetup() {
+    setup = undefined;
+    setup_failed = getOpenPromise();
+}
+
+/**
+ * Waits until OMEMO is initialized, and throws if it couldn't be. After a
+ * dropped connection it keeps waiting, since we try again once reconnected.
+ */
+async function waitUntilSetUp() {
+    const failed = setup_failed.then(() => true);
+    if (await Promise.race([api.waitUntil('OMEMOInitialized').then(() => false), failed])) {
+        throw new errors.CodedError(SEND_ERROR.ENCRYPT_FAILED, 'OMEMO could not be initialized');
+    }
+}
+
+/**
+ * @param {boolean} [is_retry=false]
+ */
+async function setUpOMEMO(is_retry = false) {
+    if (setup_failed.isResolved) setup_failed = getOpenPromise();
     try {
-        const lists_were_read = await fetchDeviceLists();
+        let lists_were_read = false;
+        if (is_retry && _converse.state.devicelists_v2) {
+            await recoverOwnDeviceLists();
+        } else {
+            lists_were_read = await fetchDeviceLists();
+        }
         await fetchOMEMOActiveStates();
         const bundle_changed = await api.omemo.session.restore();
         await copyDistrust(lists_were_read);
@@ -282,6 +361,7 @@ export async function initOMEMO(reconnecting) {
     } catch (e) {
         log.error('Could not initialize OMEMO support');
         log.error(e);
+        if (api.connection.authenticated()) setup_failed.resolve(undefined);
         return;
     }
     /**
@@ -414,13 +494,12 @@ export async function generateFingerprint(device) {
  * the send pipeline aborts and the caller gets a coded rejection. Headless holds
  * no user-facing text: each client maps the code to its own words.
  *
- * A failed key fetch also marks the contact as not supporting OMEMO, so that the
- * next send doesn't retry the same failure.
+ * Encryption stays on, also if the keys couldn't be fetched: the next message is
+ * then refused as well, rather than sent unencrypted without the user's say.
  * @param {Error|errors.IQError|errors.CodedError} e
- * @param {import('../../shared/chatbox.js').default} chat
  * @returns {never}
  */
-export function handleMessageSendError(e, chat) {
+export function handleMessageSendError(e) {
     // A value that isn't an Error can't carry a code, so it's wrapped to get one.
     const coded = /** @type {Error & {code?: string, can_send_unencrypted?: boolean}} */ (
         e instanceof Error ? e : new errors.CodedError(SEND_ERROR.ENCRYPT_FAILED, String(e))
@@ -428,7 +507,6 @@ export function handleMessageSendError(e, chat) {
     // The message was encrypted, so the client may offer to send it without encryption.
     coded.can_send_unencrypted = true;
     if (e instanceof errors.IQError) {
-        chat.save('omemo_supported', false);
         if (sizzle(`presence-subscription-required[xmlns="${Strophe.NS.PUBSUB_ERROR}"]`, e.iq).length) {
             coded.code = SEND_ERROR.SUBSCRIPTION_REQUIRED;
         } else if (sizzle(`remote-server-not-found[xmlns="urn:ietf:params:xml:ns:xmpp-stanzas"]`, e.iq).length) {
@@ -1251,6 +1329,7 @@ export async function sendOMEMO2Marker(chatbox, to_jid, msg_id, type, msg_type) 
  * @returns {Promise<{elements: import('strophe.js').Builder[], eme_ns: string}>}
  */
 export async function getEncryptedElements(chat, plaintext, extensions = []) {
+    await waitUntilSetUp();
     const { legacy, v2, legacy_only } = await getRecipientDevices(chat);
 
     if (!plaintext && !legacy_only) {
@@ -1294,11 +1373,14 @@ export async function createMessageStanzaHandler(chat, data) {
     try {
         if (!message.get('body')) throw new Error('No message body to encrypt!');
 
-        const { elements, eme_ns } = await getEncryptedElements(
-            chat,
-            message.get('plaintext'),
-            getSCEExtensions(message),
+        // After a drop, it's kept as a pending message.
+        const encrypted = await unlessDropped(
+            _converse,
+            getEncryptedElements(chat, message.get('plaintext'), getSCEExtensions(message)),
         );
+        if (!encrypted) throw new errors.CodedError('not-connected', 'Message not sent, the connection dropped');
+
+        const { elements, eme_ns } = encrypted;
         for (const el of elements) {
             stanza.cnode(el).root();
         }
@@ -1306,18 +1388,18 @@ export async function createMessageStanzaHandler(chat, data) {
         stanza.cnode(stx`<encryption xmlns="${Strophe.NS.EME}" namespace="${eme_ns}"/>`).root();
         return { message, stanza };
     } catch (e) {
-        handleMessageSendError(/** @type {Error} */ (e), chat); // attaches the error code and re-throws
+        handleMessageSendError(/** @type {Error} */ (e)); // attaches the error code and re-throws
     }
 }
 
 /**
  * @param {import('../../shared/chatbox.js').default} chat
  * @param {import('../../shared/types').MessageAttributes} attrs
- * @return {import('../../shared/types').MessageAttributes}
+ * @return {Promise<import('../../shared/types').MessageAttributes>}
  */
-export function getOutgoingMessageAttributes(chat, attrs) {
+export async function getOutgoingMessageAttributes(chat, attrs) {
     const { __ } = _converse;
-    if (chat.get('omemo_active') && attrs.body) {
+    if (attrs.body && (await shouldEncrypt(chat))) {
         return {
             ...attrs,
             is_encrypted: true,
@@ -1335,46 +1417,151 @@ export function getOutgoingMessageAttributes(chat, attrs) {
  * Checks whether the contact advertises any OMEMO-compatible devices.
  * Legacy is checked first and short-circuits.
  * @param {string} jid
+ * @returns {Promise<boolean|undefined>} Undefined if they have no devices that we know of,
+ *      but a device list couldn't be fetched, so that we can't tell.
  */
 export async function contactHasOMEMOSupport(jid) {
-    const legacy = await u.omemo.getDevicesForContact(jid, Strophe.NS.OMEMO);
-    if (legacy.length > 0) {
-        return true;
+    let is_known = true;
+    for (const version of [Strophe.NS.OMEMO, Strophe.NS.OMEMO2]) {
+        const devices = await u.omemo.getDevicesForContact(jid, version);
+        if (devices.length > 0) return true;
+
+        const devicelist = await api.omemo.devicelists.get(jid, false, version);
+        if (!devicelist || devicelist.lastFetchFailed) is_known = false;
     }
-    const v2 = await u.omemo.getDevicesForContact(jid, Strophe.NS.OMEMO2);
-    return v2.length > 0;
+    return is_known ? false : undefined;
+}
+
+/**
+ * The first support check of each chat, which starts by restoring its encryption state.
+ * @type {WeakMap<import('../../shared/chatbox.js').default, {restored: Promise<void>, checked: Promise<void>}>}
+ */
+const first_checks = new WeakMap();
+
+/**
+ * The chats for which we've found out whether they support OMEMO. Until then,
+ * a chat that should be encrypted isn't to be treated as one that can't be.
+ * @type {WeakSet<import('../../shared/chatbox.js').default>}
+ */
+const settled_chats = new WeakSet();
+
+/**
+ * @param {import('../../shared/chatbox.js').default} chatbox
+ */
+function getFirstCheck(chatbox) {
+    let first_check = first_checks.get(chatbox);
+    if (!first_check) {
+        const restored = restoreOMEMOActive(chatbox);
+        first_check = { restored, checked: restored.then(() => checkOMEMOSupported(chatbox)) };
+        first_checks.set(chatbox, first_check);
+    }
+    return first_check;
+}
+
+/**
+ * Applies the user's last explicit choice for this chat. That's done before we know whether
+ * OMEMO is supported, since what's sent in the meantime would otherwise go out unencrypted.
+ * @param {import('../../shared/chatbox.js').default} chatbox
+ */
+async function restoreOMEMOActive(chatbox) {
+    if (!_converse.state.config.get('trusted')) return;
+
+    const active = (await fetchOMEMOActiveStates()).get(chatbox.get('jid'));
+    if (active) {
+        // Also marked as supported, so that the user can still switch it off
+        chatbox.set({ 'omemo_supported': true, 'omemo_active': true });
+    } else if (active === false) {
+        chatbox.set('omemo_active', false);
+    }
+}
+
+/**
+ * Whether we know that this is a groupchat which can't be encrypted.
+ * @param {import('../../shared/chatbox.js').default} chatbox
+ */
+function isIneligibleMUC(chatbox) {
+    if (chatbox.get('type') !== constants.CHATROOMS_TYPE) return false;
+
+    const chatroom = /** @type {MUC} */ (chatbox);
+    return !!chatroom.features.get('fetched') && !isOMEMOMUCEligible(chatroom);
+}
+
+/**
+ * Whether what's sent to this chat now must be encrypted.
+ * @param {import('../../shared/chatbox.js').default} chatbox
+ * @returns {Promise<boolean>}
+ */
+export async function shouldEncrypt(chatbox) {
+    const type = chatbox.get('type');
+    if (type === constants.CHATROOMS_TYPE || type === constants.PRIVATE_CHAT_TYPE) {
+        const { restored, checked } = getFirstCheck(chatbox);
+        await restored;
+
+        // `omemo_active` doesn't say so, since it may be left over from an earlier session.
+        const isUndecided = () =>
+            api.settings.get('omemo_default') &&
+            getOMEMOActiveState(chatbox.get('jid')) === undefined &&
+            !settled_chats.has(chatbox) &&
+            !isIneligibleMUC(chatbox);
+
+        // With only `omemo_default` to go by, a contact who doesn't support OMEMO is to get
+        // the message unencrypted, so we first have to find out.
+        if (type === constants.PRIVATE_CHAT_TYPE && isUndecided() && api.connection.authenticated()) {
+            const failed = setup_failed.then(() => true);
+            const has_failed = await Promise.race([unlessDropped(_converse, checked), failed]);
+            // Refused rather than sent unencrypted. The user can then switch encryption off.
+            if (has_failed && isUndecided()) chatbox.set({ 'omemo_supported': true, 'omemo_active': true });
+        }
+        if (isUndecided()) return true;
+    }
+    return !!chatbox.get('omemo_active');
 }
 
 /**
  * @param {import('../../shared/chatbox.js').default} chatbox
- * @param {boolean} [restore=false] Whether to restore remembered OMEMO active state.
  */
-async function checkOMEMOSupported(chatbox, restore = false) {
+async function checkOMEMOSupported(chatbox) {
     // OMEMO is never initialized on an untrusted device (see `initOMEMO`), so
     // `OMEMOInitialized` never resolves and we'd wait forever below. Mark it
     // unsupported up front so the UI doesn't offer encryption. See #2336.
     if (!_converse.state.config.get('trusted')) {
+        settled_chats.add(chatbox);
         chatbox.set('omemo_supported', false);
         return;
     }
 
-    let supported;
+    /** @type {boolean|undefined} */
+    let supported = false;
     if (chatbox.get('type') === constants.CHATROOMS_TYPE) {
-        await api.waitUntil('OMEMOInitialized');
-        supported = isOMEMOMUCEligible(/** @type {MUC} */ (chatbox));
+        if (!isIneligibleMUC(chatbox)) await api.waitUntil('OMEMOInitialized');
+        const chatroom = /** @type {MUC} */ (chatbox);
+        supported = isOMEMOMUCEligible(chatroom);
+        // We'll check again once we know the groupchat's features.
+        if (!supported && !chatroom.features.get('fetched')) return;
     } else if (chatbox.get('type') === constants.PRIVATE_CHAT_TYPE) {
         supported = await contactHasOMEMOSupport(chatbox.get('jid'));
     }
-    chatbox.set('omemo_supported', !!supported);
-    if (supported && restore) {
-        // Restore the user's last explicit choice for this chat, falling back
-        // to `omemo_default` when no choice has been remembered yet
-        const remembered = getOMEMOActiveState(chatbox.get('jid'));
-        if (remembered !== undefined) {
-            chatbox.set('omemo_active', remembered);
-        } else if (api.settings.get('omemo_default')) {
-            chatbox.set('omemo_active', true);
-        }
+
+    if (settled_chats.has(chatbox)) {
+        chatbox.set('omemo_supported', supported);
+        return;
+    }
+
+    // The user's last explicit choice for this chat, falling back to
+    // `omemo_default` when no choice has been remembered yet
+    const active = getOMEMOActiveState(chatbox.get('jid')) ?? (api.settings.get('omemo_default') || undefined);
+    if (supported === undefined) {
+        // We can't tell. If the chat should be encrypted, a message that can't be
+        // is better refused than sent unencrypted.
+        if (!active) return;
+        supported = true;
+    }
+    // The groupchat's configuration may change, and its remembered choice then still applies.
+    if (!isIneligibleMUC(chatbox)) settled_chats.add(chatbox);
+    if (!supported) {
+        chatbox.set({ 'omemo_supported': false, 'omemo_active': false });
+    } else {
+        chatbox.set({ 'omemo_supported': true, ...(active !== undefined && { 'omemo_active': active }) });
     }
 }
 
@@ -1389,7 +1576,8 @@ async function onOccupantAdded(chatroom, occupant) {
     const { __ } = _converse;
     if (chatroom.get('omemo_active')) {
         const supported = await contactHasOMEMOSupport(occupant.get('jid'));
-        if (!supported) {
+        // Not when we can't tell, since that would send what follows unencrypted.
+        if (supported === false) {
             chatroom.createMessage({
                 'message': __(
                     "%1$s doesn't appear to have a client that supports OMEMO. " +
@@ -1407,7 +1595,7 @@ async function onOccupantAdded(chatroom, occupant) {
  * @param {import('../../shared/chatbox.js').default} chatbox
  */
 export function onChatInitialized(chatbox) {
-    checkOMEMOSupported(chatbox, true);
+    getFirstCheck(chatbox);
 
     chatbox.on('change:chat_state', () => {
         // Nothing to bother the user with, it fails for the message itself as well
@@ -1420,7 +1608,9 @@ export function onChatInitialized(chatbox) {
             /** @param {import('../../plugins/muc/occupant').default} o */ (o) =>
                 onOccupantAdded(/** @type {MUC} */ (chatbox), o),
         );
-        /** @type {MUC} */ (chatbox).features.on('change', () => checkOMEMOSupported(chatbox));
+        /** @type {MUC} */ (chatbox).features.on('change', () =>
+            getFirstCheck(chatbox).restored.then(() => checkOMEMOSupported(chatbox)),
+        );
     }
 }
 

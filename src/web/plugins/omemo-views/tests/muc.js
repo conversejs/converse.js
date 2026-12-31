@@ -476,11 +476,114 @@ describe('The OMEMO module', function () {
                     'to be subscribed to their presence in order to see their OMEMO information',
             );
 
-            expect(view.model.get('omemo_supported')).toBe(false);
+            // What's sent next isn't to go out unencrypted.
+            expect(view.model.get('omemo_active')).toBe(true);
             // The failed message holds the text, so the composer is cleared.
             expect(mock.composerText(view)).toBe('');
             const failed = view.model.messages.findWhere({ send_status: 'failed' });
             expect(failed.get('plaintext')).toBe('This message will be encrypted');
+        }),
+    );
+
+    it(
+        "stays on in a groupchat when a new member's device list can't be fetched",
+        mock.initConverse(converse, ['chatBoxesFetched'], {}, async function (_converse) {
+            const { api } = _converse;
+            const muc_jid = 'lounge@montague.lit';
+            await mock.openAndEnterMUC(_converse, muc_jid, 'romeo', [
+                'http://jabber.org/protocol/muc',
+                'muc_membersonly',
+                'muc_nonanonymous',
+            ]);
+            await mock.initializedOMEMO(_converse);
+            const { model } = _converse.chatboxviews.get(muc_jid);
+            await u.waitUntil(() => model.get('omemo_supported'));
+            model.save('omemo_active', true);
+
+            const conn = api.connection.get();
+            const enter = (nick) =>
+                conn._dataRecv(
+                    mock.createRequest(
+                        _converse,
+                        stx`<presence to="romeo@montague.lit/orchard" from="${muc_jid}/${nick}" xmlns="jabber:client">
+                            <x xmlns="${Strophe.NS.MUC_USER}">
+                                <item affiliation="member" jid="${nick}@montague.lit/phone" role="participant"/>
+                            </x>
+                        </presence>`,
+                    ),
+                );
+            const getRequests = (nick) =>
+                conn.IQ_stanzas.filter(
+                    (iq) =>
+                        iq.getAttribute('to') === `${nick}@montague.lit` &&
+                        sizzle('items[node="eu.siacs.conversations.axolotl.devicelist"]', iq).length,
+                );
+            // The support check asks for the legacy list first, and then for the OMEMO 2 one.
+            const checked = async (nick) => {
+                await u.waitUntil(() => _converse.state.devicelists_v2.get(`${nick}@montague.lit`));
+                await _converse.state.devicelists_v2.get(`${nick}@montague.lit`).initialized;
+                await new Promise((resolve) => setTimeout(resolve, 50));
+            };
+
+            // Their server returns an error, also when we try again.
+            enter('mercutio');
+            for (const count of [1, 2]) {
+                await u.waitUntil(() => getRequests('mercutio').length === count);
+                conn._dataRecv(
+                    mock.createRequest(
+                        _converse,
+                        stx`<iq from="mercutio@montague.lit" to="${conn.jid}" type="error" xmlns="jabber:client"
+                                id="${getRequests('mercutio').pop().getAttribute('id')}">
+                            <error type="wait"><internal-server-error xmlns="${Strophe.NS.STANZAS}"/></error>
+                        </iq>`,
+                    ),
+                );
+            }
+            await checked('mercutio');
+            expect(model.get('omemo_active')).toBe(true);
+            expect(model.get('omemo_supported')).toBe(true);
+
+            enter('benvolio');
+            await u.waitUntil(() => getRequests('benvolio').length);
+            model.refreshDiscoInfo(); // Which tells us whether the room allows encryption
+            mock.dropConnection(_converse);
+            await checked('benvolio');
+            expect(model.get('omemo_active')).toBe(true);
+            expect(model.get('omemo_supported')).toBe(true);
+        }),
+    );
+
+    it(
+        'is restored in a groupchat if the connection drops while joining it',
+        mock.initConverse(converse, ['chatBoxesFetched'], { auto_reconnect: true }, async function (_converse) {
+            const { api } = _converse;
+            await mock.waitForRoster(_converse, 'current', 1);
+            await mock.initializedOMEMO(_converse);
+            const muc_jid = 'lounge@montague.lit';
+            u.omemo.setOMEMOActiveState(muc_jid, true);
+
+            const conn = api.connection.get();
+            api.rooms.open(muc_jid, { nick: 'romeo' }, true).catch(() => {});
+            await u.waitUntil(() =>
+                conn.IQ_stanzas.some(
+                    (iq) =>
+                        iq.getAttribute('to') === muc_jid &&
+                        sizzle(`query[xmlns="${Strophe.NS.DISCO_INFO}"]`, iq).length,
+                ),
+            );
+            const reconnect = mock.dropConnection(_converse);
+            const model = await u.waitUntil(() => _converse.chatboxes.get(muc_jid));
+            await u.waitUntil(() => model.get('omemo_active'));
+
+            conn.IQ_stanzas = [];
+            await reconnect();
+            await u.waitUntil(() => api.connection.authenticated());
+            const features = ['http://jabber.org/protocol/muc', 'muc_membersonly', 'muc_nonanonymous'];
+            await mock.waitForMUCDiscoInfo(_converse, muc_jid, features);
+            await u.waitUntil(() => model.features.get('membersonly'));
+            await new Promise((resolve) => setTimeout(resolve, 50));
+            expect(model.get('omemo_active')).toBe(true);
+            expect(model.get('omemo_supported')).toBe(true);
         }),
     );
 

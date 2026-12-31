@@ -1257,6 +1257,266 @@ describe('The OMEMO module', function () {
     );
 
     it(
+        "restores the encryption state if the contact's device list can't be fetched",
+        mock.initConverse(converse, ['chatBoxesFetched'], {}, async function (_converse) {
+            await mock.waitForRoster(_converse, 'current', 1);
+            const contact_jid = mock.cur_names[0].replace(/ /g, '.').toLowerCase() + '@montague.lit';
+            await mock.initializedOMEMO(_converse);
+            u.omemo.setOMEMOActiveState(contact_jid, true);
+            await mock.openChatBoxFor(_converse, contact_jid);
+
+            // Their server returns an error, also when we try again.
+            const conn = _converse.api.connection.get();
+            const selector = 'items[node="eu.siacs.conversations.axolotl.devicelist"]';
+            const getRequests = () =>
+                conn.IQ_stanzas.filter((iq) => iq.getAttribute('to') === contact_jid && iq.querySelector(selector));
+            const { model } = _converse.chatboxviews.get(contact_jid);
+            const answered = new Set();
+            await u.waitUntil(() => {
+                getRequests()
+                    .filter((iq) => !answered.has(iq))
+                    .forEach((iq) => {
+                        answered.add(iq);
+                        conn._dataRecv(
+                            mock.createRequest(
+                                _converse,
+                                stx`<iq from="${contact_jid}" to="${conn.jid}" type="error" xmlns="jabber:client"
+                                        id="${iq.getAttribute('id')}">
+                                    <error type="wait"><internal-server-error xmlns="${Strophe.NS.STANZAS}"/></error>
+                                </iq>`,
+                            ),
+                        );
+                    });
+                // The support check asks for the OMEMO 2 list once it's done with this one.
+                return answered.size >= 2 && _converse.state.devicelists_v2.get(contact_jid);
+            });
+            await _converse.state.devicelists_v2.get(contact_jid).initialized;
+            await new Promise((resolve) => setTimeout(resolve, 50));
+            expect(model.get('omemo_active')).toBe(true);
+            // So that the user can still switch it off
+            expect(model.get('omemo_supported')).toBe(true);
+        }),
+    );
+
+    it(
+        "encrypts what's sent before the contact's device list has arrived",
+        mock.initConverse(converse, ['chatBoxesFetched'], {}, async function (_converse) {
+            await mock.waitForRoster(_converse, 'current', 1);
+            const contact_jid = mock.cur_names[0].replace(/ /g, '.').toLowerCase() + '@montague.lit';
+            await mock.initializedOMEMO(_converse);
+            u.omemo.setOMEMOActiveState(contact_jid, true);
+
+            const model = await _converse.api.chats.open(contact_jid);
+            model.sendMessage({ body: 'secret' }).catch(() => {});
+            await mock.deviceListFetched(_converse, contact_jid);
+            const message = await u.waitUntil(() => model.messages.at(0));
+            expect(message.get('is_encrypted')).toBe(true);
+            expect(message.get('plaintext')).toBe('secret');
+        }),
+    );
+
+    it(
+        "sends unencrypted with omemo_default only once it's known that the contact doesn't support OMEMO",
+        mock.initConverse(converse, ['chatBoxesFetched'], { omemo_default: true }, async function (_converse) {
+            await mock.waitForRoster(_converse, 'current', 1);
+            const contact_jid = mock.cur_names[0].replace(/ /g, '.').toLowerCase() + '@montague.lit';
+            await mock.initializedOMEMO(_converse);
+
+            const model = await _converse.api.chats.open(contact_jid);
+            const sending = model.sendMessage({ body: 'hello' });
+            await mock.deviceListFetched(_converse, contact_jid);
+            await new Promise((resolve) => setTimeout(resolve, 50));
+            expect(model.messages.length).toBe(0);
+
+            await mock.deviceListFetched(_converse, contact_jid, []);
+            const message = await sending;
+            expect(message.get('is_encrypted')).toBeFalsy();
+            expect(message.get('body')).toBe('hello');
+        }),
+    );
+
+    it(
+        'is set up after reconnecting if the connection dropped during the setup',
+        mock.initConverse(converse, ['chatBoxesFetched'], { auto_reconnect: true }, async function (_converse) {
+            const { api, bare_jid } = _converse;
+            await mock.waitForRoster(_converse, 'current', 1);
+            await mock.waitUntilDiscoConfirmed(
+                _converse,
+                bare_jid,
+                [{ 'category': 'pubsub', 'type': 'pep' }],
+                ['http://jabber.org/protocol/pubsub#publish-options'],
+            );
+            await mock.deviceListFetched(_converse, bare_jid);
+            const reconnect = mock.dropConnection(_converse);
+            // The interrupted setup has created our own device
+            await u.waitUntil(() => _converse.state.omemo_store?.get('device_id'));
+            api.connection.get().IQ_stanzas = [];
+
+            await reconnect();
+            await mock.initializedOMEMO(_converse);
+            const { devices } = _converse.state.devicelists.get(bare_jid);
+            expect(devices.pluck('id').sort()).toEqual(['123456789', '482886413b977930064a5888b92134fe']);
+        }),
+    );
+
+    it(
+        'publishes our keys after reconnecting if the connection dropped before that',
+        mock.initConverse(converse, ['chatBoxesFetched'], { auto_reconnect: true }, async function (_converse) {
+            const { api, bare_jid } = _converse;
+            await mock.waitForRoster(_converse, 'current', 1);
+            // We don't know yet whether our server supports PEP
+            await mock.deviceListFetched(_converse, bare_jid, ['111']);
+            await u.waitUntil(() => _converse.state.omemo_store?.get('signed_prekey'));
+            const reconnect = mock.dropConnection(_converse);
+            await new Promise((resolve) => setTimeout(resolve, 50));
+            expect(_converse.promises.OMEMOInitialized.isPending).toBe(true);
+            expect(_converse.state.omemo_store.get('bundle_published')).toBeFalsy();
+            api.connection.get().IQ_stanzas = [];
+
+            await reconnect();
+            await mock.waitUntilDiscoConfirmed(
+                _converse,
+                bare_jid,
+                [{ 'category': 'pubsub', 'type': 'pep' }],
+                ['http://jabber.org/protocol/pubsub#publish-options'],
+            );
+            await mock.deviceListFetched(_converse, bare_jid, ['111']);
+            await u.waitUntil(() => mock.bundleHasBeenPublished(_converse));
+            const iq = await u.waitUntil(() => mock.ownDeviceHasBeenPublished(_converse));
+            expect([...iq.querySelectorAll('device')].map((d) => d.getAttribute('id')).sort()).toEqual([
+                '111',
+                '123456789',
+            ]);
+        }),
+    );
+
+    it(
+        "keeps our other devices on the server's list if we can't fetch it",
+        mock.initConverse(converse, ['chatBoxesFetched'], {}, async function (_converse) {
+            const { api, bare_jid } = _converse;
+            await mock.waitForRoster(_converse, 'current', 1);
+            await mock.waitUntilDiscoConfirmed(
+                _converse,
+                bare_jid,
+                [{ 'category': 'pubsub', 'type': 'pep' }],
+                ['http://jabber.org/protocol/pubsub#publish-options'],
+            );
+            const iq = await mock.deviceListFetched(_converse, bare_jid);
+            const conn = api.connection.get();
+            conn._dataRecv(
+                mock.createRequest(
+                    _converse,
+                    stx`<iq from="${bare_jid}" to="${conn.jid}" type="error" xmlns="jabber:client"
+                            id="${iq.getAttribute('id')}">
+                        <error type="wait"><internal-server-error xmlns="${Strophe.NS.STANZAS}"/></error>
+                    </iq>`,
+                ),
+            );
+            await u.waitUntil(() => mock.bundleHasBeenPublished(_converse));
+            expect(mock.ownDeviceHasBeenPublished(_converse)).toBeUndefined();
+
+            // It's put on the list after a reload, along with the others
+            const { devicelists } = _converse.state;
+            await u.waitUntil(() => devicelists.get(bare_jid).get('is_unlisted'));
+            const { DeviceList } = _converse.exports;
+            conn.IQ_stanzas = [];
+            const reloaded = new DeviceList(devicelists.get(bare_jid).toJSON(), { collection: devicelists });
+            await mock.deviceListFetched(_converse, bare_jid, ['111']);
+            await reloaded.initialized;
+            const publish_iq = await u.waitUntil(() => mock.ownDeviceHasBeenPublished(_converse));
+            expect([...publish_iq.querySelectorAll('device')].map((d) => d.getAttribute('id')).sort()).toEqual([
+                '111',
+                '123456789',
+            ]);
+        }),
+    );
+
+    it(
+        "doesn't encrypt for a public groupchat with omemo_default while OMEMO is being set up",
+        mock.initConverse(converse, ['chatBoxesFetched'], { omemo_default: true }, async function (_converse) {
+            await mock.waitForRoster(_converse, 'current', 1);
+            const muc = await mock.openAndEnterMUC(_converse, 'lounge@montague.lit', 'romeo', [
+                'http://jabber.org/protocol/muc',
+                'muc_open',
+                'muc_semianonymous',
+                'muc_public',
+            ]);
+            expect(_converse.promises.OMEMOInitialized.isPending).toBe(true);
+            const message = await muc.sendMessage({ body: 'hello' });
+            expect(message.get('is_encrypted')).toBeFalsy();
+            expect(message.get('send_status')).toBeFalsy();
+        }),
+    );
+
+    it(
+        "doesn't send reactions and messages in the clear on the word of an earlier session",
+        mock.initConverse(converse, ['chatBoxesFetched'], { omemo_default: true }, async function (_converse) {
+            const { api } = _converse;
+            await mock.waitForRoster(_converse, 'current', 1);
+            const contact_jid = mock.cur_names[0].replace(/ /g, '.').toLowerCase() + '@montague.lit';
+            await mock.initializedOMEMO(_converse);
+            // Stored when the contact didn't support OMEMO yet
+            const chat = await api.chats.create(contact_jid, { omemo_active: false, omemo_supported: false });
+            const message = await chat.createMessage({
+                body: 'Hi',
+                from: contact_jid,
+                msgid: 'm1',
+                sender: 'them',
+                type: 'chat',
+            });
+            const conn = api.connection.get();
+            const getSent = () => conn.sent_stanzas.filter((s) => s.matches?.(`message[to="${contact_jid}"]`));
+
+            api.reactions.send(message, ['👎']).catch(() => {});
+            api.reactions.send(message, ['👍']).catch(() => {});
+            chat.sendMessage({ body: 'secret' }).catch(() => {});
+            await mock.deviceListFetched(_converse, contact_jid);
+            await new Promise((resolve) => setTimeout(resolve, 50));
+            expect(getSent().filter((s) => s.querySelector('reactions, body'))).toEqual([]);
+
+            await mock.deviceListFetched(_converse, contact_jid, ['555']);
+            const own = await u.waitUntil(() => chat.messages.findWhere({ sender: 'me' }));
+            expect(own.get('is_encrypted')).toBe(true);
+            expect(getSent().filter((s) => s.querySelector('reactions'))).toEqual([]);
+        }),
+    );
+
+    it(
+        "refuses to send to an encrypted chat if OMEMO couldn't be set up",
+        mock.initConverse(converse, ['chatBoxesFetched'], { omemo_default: true }, async function (_converse) {
+            const { api, bare_jid } = _converse;
+            await mock.waitForRoster(_converse, 'current', 1);
+            const contact_jid = mock.cur_names[0].replace(/ /g, '.').toLowerCase() + '@montague.lit';
+            await mock.waitUntilDiscoConfirmed(
+                _converse,
+                bare_jid,
+                [{ 'category': 'pubsub', 'type': 'pep' }],
+                ['http://jabber.org/protocol/pubsub#publish-options'],
+            );
+            await mock.deviceListFetched(_converse, bare_jid, []);
+
+            const chat = await api.chats.open(contact_jid);
+            const sending = chat.sendMessage({ body: 'secret' }).catch((e) => e);
+
+            const iq = await u.waitUntil(() => mock.bundleHasBeenPublished(_converse));
+            const conn = api.connection.get();
+            conn._dataRecv(
+                mock.createRequest(
+                    _converse,
+                    stx`<iq from="${bare_jid}" to="${conn.jid}" type="error" xmlns="jabber:client"
+                            id="${iq.getAttribute('id')}">
+                        <error type="cancel"><not-allowed xmlns="${Strophe.NS.STANZAS}"/></error>
+                    </iq>`,
+                ),
+            );
+            expect((await sending).code).toBe('omemo-encrypt-failed');
+            expect(conn.sent_stanzas.some((s) => s.matches?.('message') && s.querySelector('body'))).toBe(false);
+            // So that the user can still switch it off
+            expect(chat.get('omemo_supported')).toBe(true);
+        }),
+    );
+
+    it(
         'shows OMEMO device fingerprints in the user details modal',
         mock.initConverse(converse, ['chatBoxesFetched'], {}, async function (_converse) {
             await mock.waitUntilBlocklistInitialized(_converse);

@@ -145,7 +145,8 @@ export default {
          *      the publish options precondition cannot be met.
          *      A `max_items` of `max` is replaced with a high number if the
          *      service doesn't support that value.
-         * @returns {Promise<void|Element>}
+         * @returns {Promise<boolean>} False if nothing was published, since we don't know of support for it.
+         *      That's also the case if the connection dropped while we asked.
          */
         async publish(jid, node, item, options, strict_options = true) {
             if (!node) throw new Error('api.pubsub.publish: node value required');
@@ -188,7 +189,7 @@ export default {
                 if (!supports_pep) {
                     log.warn(`api.pubsub.publish: Not publishing via PEP because it's not supported!`);
                     log.warn(stanza);
-                    return;
+                    return false;
                 }
             }
 
@@ -206,7 +207,7 @@ export default {
             if (!supports_publish_options && strict_options) {
                 log.warn(`api.pubsub.publish: #publish-options not supported, refusing to publish item.`);
                 log.warn(stanza);
-                return;
+                return false;
             }
 
             try {
@@ -244,6 +245,7 @@ export default {
                     throw iq;
                 }
             }
+            return true;
         },
 
         /**

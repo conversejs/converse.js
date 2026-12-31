@@ -224,6 +224,7 @@ describe('Message Reactions (XEP-0444)', function () {
                 await u.waitUntil(() => msg_model.get('reactions')?.[_converse.bare_jid]?.includes('👍'));
                 expect(getReactionCounts(view)['👍']).toBe(2);
 
+                await u.waitUntil(() => api.connection.get().send.calls.count() > 0);
                 const sent_stanza = api.connection
                     .get()
                     .send.calls.all()
@@ -280,6 +281,7 @@ describe('Message Reactions (XEP-0444)', function () {
                 await u.waitUntil(() => getReactionEmojis(view).length === 0);
                 expect(getReactionEmojis(view)).toEqual([]);
 
+                await u.waitUntil(() => api.connection.get().send.calls.count() > 0);
                 const sent_stanza = api.connection
                     .get()
                     .send.calls.all()
@@ -1438,6 +1440,7 @@ describe('Message Reactions (XEP-0444)', function () {
 
                 // Should have sent an empty reactions stanza to the MUC,
                 // referencing the message by its MUC stanza_id.
+                await u.waitUntil(() => api.connection.get().send.calls.count() > 0);
                 const sent_stanza = api.connection
                     .get()
                     .send.calls.all()

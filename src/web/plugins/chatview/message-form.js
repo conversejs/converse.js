@@ -378,6 +378,9 @@ export default class MessageForm extends CustomElement {
             failed = true;
             alertSendError(/** @type {Error} */ (e));
         }
+        // The chat is gone if the user has logged out meanwhile.
+        if (!this.model.collection) return;
+
         if (is_command || message || failed) {
             hint_el.value = '';
             this.clearInput();

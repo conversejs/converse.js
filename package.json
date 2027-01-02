@@ -138,7 +138,7 @@
     "postcss-loader": "^8.1.1",
     "rollup": "^4.67.5",
     "rollup-plugin-dts": "^6.5.1",
-    "sass": "^1.86.2",
+    "sass": "^2.3.0",
     "sass-loader": "^17.0.0",
     "semver": "^7.8.5",
     "sirv": "^3.0.2",
